@@ -1,0 +1,17 @@
+{
+  "name": "poketsoul-field",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/atlas.mjs && node tools/build.mjs",
+    "test": "node --test tools/*.test.mjs",
+    "start": "node tools/serve.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.7"
+  }
+}

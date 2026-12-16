@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>피카츄 · 초원</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#a9decf;font:600 15px/1.4 system-ui,sans-serif;color:#fffce3;user-select:none}
+canvas{width:100vw;height:100dvh;display:block;image-rendering:pixelated;cursor:grab;touch-action:none}
+canvas.moving{cursor:grabbing}
+button,aside,output{position:fixed;background:#18382ff0;box-shadow:inset 0 0 0 2px #9cc89a,inset 0 0 0 4px #18382f;outline:2px solid #163a34;border:0;color:inherit}
+button{right:20px;bottom:20px;width:40px;height:40px;cursor:pointer;display:grid;place-items:center;padding:0;opacity:.8}
+button:hover,button:focus-visible,button[aria-expanded=true]{opacity:1;color:#ffec82}
+button:focus-visible{outline:3px solid #fff3a7}
+button:active{transform:translateY(1px)}
+svg{width:21px;height:21px;fill:currentColor;shape-rendering:crispEdges}
+aside{right:20px;bottom:72px;padding:16px 21px;width:min(246px,calc(100vw - 40px));max-height:calc(100dvh - 94px);overflow:auto}
+div{display:flex;justify-content:space-between;align-items:center;gap:14px;height:31px}
+div:nth-child(5){border-top:1px solid #507465;margin-top:8px;padding-top:8px;height:40px}
+kbd{font:700 14px/1.2 system-ui,sans-serif;color:#ffea8f;letter-spacing:.05em}
+output{top:18px;left:50%;transform:translateX(-50%);padding:7px 17px;font-variant-numeric:tabular-nums}
+p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas aria-label="초원의 피카츄"></canvas>
+<button type="button" aria-label="조작키" aria-controls="help" aria-expanded="false">
+<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 1h6v2H4z M2 3h2v3H2z M10 3h2v4h-2z M8 6h2v2H8z M6 7h2v3H6z M6 11h2v2H6z"/></svg>
+</button>
+<aside id="help" hidden>
+<div><span>이동</span><kbd>W A S D</kbd></div>
+<div><span>달리기</span><kbd>Shift</kbd></div>
+<div><span>구르기</span><kbd>Space</kbd></div>
+<div><span>방전</span><kbd>E</kbd></div>
+<div><span>시점</span><kbd>드래그</kbd></div>
+<div><span>확대</span><kbd>휠</kbd></div>
+<div><span>정면 · 옆 · 뒤</span><kbd>1 2 3</kbd></div>
+<div><span>삼면도</span><kbd>4</kbd></div>
+<div><span>만세</span><kbd>T</kbd></div>
+<div><span>후방 시점</span><kbd>C</kbd></div>
+<div><span>자동 회전</span><kbd>V</kbd></div>
+<div><span>도트 크기</span><kbd>P</kbd></div>
+<div><span>처음 위치</span><kbd>R</kbd></div>
+</aside>
+<output id="status" hidden></output>
+<p id="error" hidden>WebGL 2를 사용할 수 없습니다. 브라우저의 하드웨어 가속 설정을 확인해 주세요.</p>
+<script>/* APP */</script>
+</body>
+</html>

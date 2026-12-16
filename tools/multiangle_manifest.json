@@ -1,0 +1,84 @@
+{
+  "description": "PoketSoul 4단계 고도(-30°, 0°, +30°, +60°) × 8방향(고유 5방위 + 3미러링) Qwen-Image-Edit-2511 Multiple-Angles LoRA 생성 매니페스트",
+  "models": {
+    "baseModel": "Qwen/Qwen-Image-Edit-2511 (GGUF Q4_K_M 권장 for RX 9070 XT 16GB)",
+    "cameraLora": "fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA (strength: 0.9)",
+    "speedLora": "lightx2v/Qwen-Image-Edit-2511-Lightning (4-step)"
+  },
+  "mirrorMap": {
+    "NW": "mirror(NE)",
+    "W": "mirror(E)",
+    "SW": "mirror(SE)"
+  },
+  "elevations": [
+    {
+      "tier": 0,
+      "id": "m30",
+      "degrees": -30,
+      "label": "로우앵글 (공중 적 조준)",
+      "qwenElevation": "low-angle shot",
+      "targetSheet": "sprites/pikachu_idle_m30_poketsoul.png",
+      "status": "todo",
+      "prompts": [
+        { "dir": "S",  "azimuthDeg": 0,   "file": "S_0.png",  "prompt": "<sks> front view low-angle shot medium shot" },
+        { "dir": "SE", "azimuthDeg": 45,  "file": "SE_0.png", "prompt": "<sks> front-right quarter view low-angle shot medium shot" },
+        { "dir": "E",  "azimuthDeg": 90,  "file": "E_0.png",  "prompt": "<sks> right side view low-angle shot medium shot" },
+        { "dir": "NE", "azimuthDeg": 135, "file": "NE_0.png", "prompt": "<sks> back-right quarter view low-angle shot medium shot" },
+        { "dir": "N",  "azimuthDeg": 180, "file": "N_0.png",  "prompt": "<sks> back view low-angle shot medium shot" }
+      ]
+    },
+    {
+      "tier": 1,
+      "id": "00",
+      "degrees": 0,
+      "label": "아이레벨 (기본 시점)",
+      "qwenElevation": "eye-level shot",
+      "targetSheet": "sprites/pikachu_idle_8dir_poketsoul.png",
+      "status": "done",
+      "prompts": [
+        { "dir": "S",  "azimuthDeg": 0,   "file": "S_0.png",  "prompt": "<sks> front view eye-level shot medium shot" },
+        { "dir": "SE", "azimuthDeg": 45,  "file": "SE_0.png", "prompt": "<sks> front-right quarter view eye-level shot medium shot" },
+        { "dir": "E",  "azimuthDeg": 90,  "file": "E_0.png",  "prompt": "<sks> right side view eye-level shot medium shot" },
+        { "dir": "NE", "azimuthDeg": 135, "file": "NE_0.png", "prompt": "<sks> back-right quarter view eye-level shot medium shot" },
+        { "dir": "N",  "azimuthDeg": 180, "file": "N_0.png",  "prompt": "<sks> back view eye-level shot medium shot" }
+      ]
+    },
+    {
+      "tier": 2,
+      "id": "p30",
+      "degrees": 30,
+      "label": "쿼터뷰 (기본 액션 3인칭)",
+      "qwenElevation": "elevated shot",
+      "targetSheet": "sprites/pikachu_idle_p30_poketsoul.png",
+      "status": "todo",
+      "prompts": [
+        { "dir": "S",  "azimuthDeg": 0,   "file": "S_0.png",  "prompt": "<sks> front view elevated shot medium shot" },
+        { "dir": "SE", "azimuthDeg": 45,  "file": "SE_0.png", "prompt": "<sks> front-right quarter view elevated shot medium shot" },
+        { "dir": "E",  "azimuthDeg": 90,  "file": "E_0.png",  "prompt": "<sks> right side view elevated shot medium shot" },
+        { "dir": "NE", "azimuthDeg": 135, "file": "NE_0.png", "prompt": "<sks> back-right quarter view elevated shot medium shot" },
+        { "dir": "N",  "azimuthDeg": 180, "file": "N_0.png",  "prompt": "<sks> back view elevated shot medium shot" }
+      ]
+    },
+    {
+      "tier": 3,
+      "id": "p60",
+      "degrees": 60,
+      "label": "하이앵글 (탑다운)",
+      "qwenElevation": "high-angle shot",
+      "targetSheet": "sprites/pikachu_idle_p60_poketsoul.png",
+      "status": "todo",
+      "prompts": [
+        { "dir": "S",  "azimuthDeg": 0,   "file": "S_0.png",  "prompt": "<sks> front view high-angle shot medium shot" },
+        { "dir": "SE", "azimuthDeg": 45,  "file": "SE_0.png", "prompt": "<sks> front-right quarter view high-angle shot medium shot" },
+        { "dir": "E",  "azimuthDeg": 90,  "file": "E_0.png",  "prompt": "<sks> right side view high-angle shot medium shot" },
+        { "dir": "NE", "azimuthDeg": 135, "file": "NE_0.png", "prompt": "<sks> back-right quarter view high-angle shot medium shot" },
+        { "dir": "N",  "azimuthDeg": 180, "file": "N_0.png",  "prompt": "<sks> back view high-angle shot medium shot" }
+      ]
+    }
+  ],
+  "postProcessExamples": {
+    "fromComfySingleFrames": "python tools/pixelize_sprites.py --mode frames --input-dir raw/idle_p30 --cols 4 --name pikachu_idle_p30 --out-dir sprites --poketsoul --preview --meta",
+    "fromHorizontalStrips": "python tools/pixelize_sprites.py --mode strip --input-dir raw/idle_p30 --cols 4 --name pikachu_idle_p30 --out-dir sprites --poketsoul --preview --gif --meta",
+    "from10FrameQuadrupedRun": "python tools/pixelize_sprites.py --mode strip --input-dir raw/run_00 --cols 5 --grid-rows 2 --cell-width 80 --cell-height 64 --target-height 44 --blink-frame -1 --name pikachu_run_00 --out-dir sprites --poketsoul --preview --gif --meta"
+  }
+}

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {sprites} from './sprites.js';
-import {animation} from './animation.js';
+import {animation,elevations} from './animation.js';
 import {pixelRenderer} from './pixel.js';
 import {meadow} from './meadow.js';
 import {particles} from './fx.js';
@@ -16,12 +16,13 @@ let output;
 try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 
-let mode=0, t=0,az=0,elevation=.119,range=6.32,drag=null, orbit=false;
+let mode=0, t=0,az=0,elevation=.119,pitch=1,range=6.32,drag=null, orbit=false;
 let cheer=0, targetCheer=0, sheet=false;
 const centers=new T.Vector3(-2.13,.14,2.1);
 function compareViews(show){sheet=show;}
 let previous=0, noticeTimer, orbitDelay=0;
-const focus=new T.Vector3(), eye=new T.Vector3();
+const focus=new T.Vector3(), eye=new T.Vector3(), look=new T.Vector3();
+const pitchNames=['로우앵글','아이레벨','쿼터뷰','하이앵글'];
 const message=document.querySelector('#status');
 function resize(){
   output.resize(mode);
@@ -44,7 +45,7 @@ function reset(){
   compareViews(false);
   player.reset();
   focus.copy(player.position);
-  az=0;elevation=.119;range=6.32;cheer=targetCheer=0;orbit=false;orbitDelay=0;
+  az=0;elevation=.119;pitch=1;range=6.32;cheer=targetCheer=0;orbit=false;orbitDelay=0;
   keys.clear();
 }
 addEventListener('keydown',e=>{
@@ -82,7 +83,7 @@ canvas.addEventListener('pointerdown',e=>{
 canvas.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return;
   az-=(e.clientX-drag.x)*.008;
-  elevation=T.MathUtils.clamp(elevation+(e.clientY-drag.y)*.005,-.035,1.09);
+  elevation=T.MathUtils.clamp(elevation+(e.clientY-drag.y)*.005,-.55,1.12);
   drag.x=e.clientX;drag.y=e.clientY;
 });
 canvas.addEventListener('lostpointercapture',()=>{drag=null;canvas.classList.remove('moving');});
@@ -93,6 +94,7 @@ canvas.addEventListener('wheel',e=>{
 },{passive:false});
 addEventListener('resize',resize);
 resize();
+const tanHalfFov=Math.tan(T.MathUtils.degToRad(camera.fov*.5));
 function tick(now){
   const dt=Math.min(.05,(now-previous)/1000);
   previous=now;
@@ -104,7 +106,12 @@ function tick(now){
   const lift=Math.sin(Math.PI*player.roll), glow=Math.sin(Math.PI*player.spark);
   if(player.speed>.12||player.roll) targetCheer=0;
   cheer=T.MathUtils.damp(cheer,targetCheer,10,dt);
-  const state=animation(player,t,az,cheer>.5);
+  const state=animation(player,t,az,cheer>.5,elevation,pitch);
+  if(state.pitch!==pitch){
+    pitch=state.pitch;
+    const deg=elevations[pitch];
+    tell(`고도 ${deg>0?'+':''}${deg}° · ${pitchNames[pitch]}`);
+  }
   root.position.copy(player.position);
   root.rotation.y=player.yaw;
   display(state,sheet?centers:null,glow);
@@ -113,8 +120,22 @@ function tick(now){
   eye.copy(focus);
   eye.y=.97-.136*player.speed;
   const distance=range*Math.max(1,(sheet?1.78:.91)/camera.aspect);
-  camera.position.set(Math.sin(az)*Math.cos(elevation),Math.sin(elevation),Math.cos(az)*Math.cos(elevation)).multiplyScalar(distance).add(eye);
-  camera.lookAt(eye);
+  const minCamY=.24;
+  const rawY=eye.y+distance*Math.sin(elevation);
+  let camY=rawY, horiz=distance*Math.cos(elevation);
+  look.copy(eye);
+  if(rawY<minCamY){
+    // 공중 시야(-30° 로우앵글)에서는 카메라가 지면에 박히지 않도록 풀밭 위로 고정하고 상공을 올려다본다.
+    camY=minCamY;
+    horiz=Math.sqrt(Math.max(1,distance*distance-(eye.y-camY)*(eye.y-camY)));
+    const under=minCamY-rawY;
+    const footAng=Math.atan2(-camY,horiz);
+    const maxLookY=camY+horiz*Math.tan(footAng+Math.atan(.76*tanHalfFov));
+    const maxExtra=Math.max(0,maxLookY-eye.y);
+    if(maxExtra>0) look.y=eye.y+maxExtra*Math.tanh(under/(maxExtra+.001));
+  }
+  camera.position.set(eye.x+Math.sin(az)*horiz,camY,eye.z+Math.cos(az)*horiz);
+  camera.lookAt(look);
   camera.updateMatrixWorld();
   field(t,camera,lift,glow,sheet?centers:null,player.speed);
   fx(t,dt,player,camera);

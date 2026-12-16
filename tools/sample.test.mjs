@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Box3,AnimationMixer} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Player,maxRadius} from '../src/movement.js';
+import {elevationTier,elevations} from '../src/animation.js';
 import {pikachu,pose} from '../src/pikachu.js';
 
 const directions=['S','SD','D','DW','W','WA','A','AS'].map(s=>new Set([...s].map(c=>'Key'+c)));
@@ -74,4 +75,21 @@ test('단일 실행 파일과 내보낸 GLB를 다시 불러와 동작 확인',a
     if(clip.name==='Run')assert.ok(height<.18);
     if(clip.name==='Cheer')assert.ok(scene.getObjectByName('Laugh').scale.x>.99);
   }
+});
+test('4단계 고도(-30°, 0°, +30°, +60°) 전환 및 경계 히스테리시스',()=>{
+  const rad=d=>d*Math.PI/180;
+  assert.deepEqual(elevations,[-30,0,30,60]);
+  assert.equal(elevationTier(rad(-30),1),0);
+  assert.equal(elevationTier(rad(0),1),1);
+  assert.equal(elevationTier(rad(30),1),2);
+  assert.equal(elevationTier(rad(60),1),3);
+  // 경계값(15°) ±2.5° 이내 미세 흔들림에서는 기존 단계가 유지되어야 한다.
+  assert.equal(elevationTier(rad(16.5),1),1);
+  assert.equal(elevationTier(rad(18),1),2);
+  assert.equal(elevationTier(rad(13.5),2),2);
+  assert.equal(elevationTier(rad(12),2),1);
+  assert.equal(elevationTier(rad(-16.5),1),1);
+  assert.equal(elevationTier(rad(-18),1),0);
+  assert.equal(elevationTier(rad(-13.5),0),0);
+  assert.equal(elevationTier(rad(-12),0),1);
 });

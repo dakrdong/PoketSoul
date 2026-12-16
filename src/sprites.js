@@ -1,5 +1,5 @@
 import * as T from 'three';
-import idle from '../sprites/idle.png';
+import idle from '../sprites/pikachu_idle_8dir_poketsoul.png';
 import run from '../sprites/run.png';
 import cheer from '../sprites/cheer.png';
 import {columns,rows} from './animation.js';
@@ -29,8 +29,8 @@ export function sprites(scene,canvas) {
         varying vec2 coord;
         void main(){
           vec4 foot=projectionMatrix*modelViewMatrix*vec4(0.,0.,0.,1.);
-          float ratio=screenSize.y/180.*6.32/foot.w;
-          if(abs(ratio-round(ratio))<.085)ratio=round(ratio);
+          vec4 center=projectionMatrix*modelViewMatrix*vec4(0.,.97,0.,1.);
+          float ratio=screenSize.y/180.*6.32/max(.5,center.w);
           vec2 px=round((.5+foot.xy/foot.w*.5)*screenSize);
           vec2 p=position.xy*vec2(144.,104.);
           float sn=sin(turn),cs=cos(turn);

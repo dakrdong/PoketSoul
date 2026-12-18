@@ -1,5 +1,7 @@
 # PoketSoul 스프라이트 제작 가이드
 
+다음 캐릭터 제작은 [Tripo + Rokoko 거북왕 검증 계획](docs/TRIPO_ROKOKO.md)에서 이어갑니다. 새 리깅과 모션을 검수하기 전까지 아래 게임 시트를 기준으로 비교합니다.
+
 현재 게임의 원본, 시트 조립 순서, 조작법과 검수 방법은 [AutoSprite 제작 가이드](tools/autosprite/README.md)에 있습니다. 게임만 다시 빌드할 때는 `npm.cmd run build`를 실행합니다. 현재 정본 시트와 게임 빌드에는 로컬 생성 모델이 필요하지 않습니다.
 
 ## 보관용 문서 · 초기 ComfyUI 실험

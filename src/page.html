@@ -3,49 +3,197 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>피카츄 · 초원</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;overflow:hidden;background:#a9decf;font:600 15px/1.4 system-ui,sans-serif;color:#fffce3;user-select:none}
+:root{--edge:clamp(14px,3.1vmin,44px);--vitals:min(42vw,51vh,560px);--gear:min(21vw,25vh,286px);--coin:min(24vw,20vh,228px);--paper:#ffe5aa;--gold:#cca069;--ink:#1b1820}
+body{margin:0;overflow:hidden;background:#a9decf;font:600 14px/1.4 system-ui,sans-serif;color:#fff2cc;user-select:none}
 canvas{width:100vw;height:100dvh;display:block;image-rendering:pixelated;cursor:grab;touch-action:none}
 canvas.moving{cursor:grabbing}
-button,aside,output{position:fixed;background:#18382ff0;box-shadow:inset 0 0 0 2px #9cc89a,inset 0 0 0 4px #18382f;outline:2px solid #163a34;border:0;color:inherit}
-button{right:20px;bottom:20px;width:40px;height:40px;cursor:pointer;display:grid;place-items:center;padding:0;opacity:.8}
-button:hover,button:focus-visible,button[aria-expanded=true]{opacity:1;color:#ffec82}
+[hidden]{display:none!important}
+#relics{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 84% 85% at 50% 46%,transparent 62%,#17132938 100%)}
+#relics img{position:absolute;display:block;image-rendering:pixelated;filter:drop-shadow(0 3px 0 #2115266b)}
+#vitals{left:var(--edge);top:var(--edge);width:var(--vitals)}
+#gear{left:var(--edge);bottom:var(--edge);width:var(--gear)}
+#souls{right:var(--edge);bottom:var(--edge);width:var(--coin)}
+#ruler:not([hidden])~#relics{display:none}
+button,aside,output,#power,#enemy{color:inherit;border:1px solid var(--gold);background:#151520ef;box-shadow:0 0 0 2px #231927,0 4px 0 #17142555,inset 0 0 0 2px #423038;font-variant-numeric:tabular-nums}
+button{cursor:pointer;padding:7px 9px;font:inherit;touch-action:manipulation}
+button:hover,button:focus-visible,button[aria-pressed=true],button.held{color:#fff4bc;border-color:#ffdc77;background:#573323}
 button:focus-visible{outline:3px solid #fff3a7}
 button:active{transform:translateY(1px)}
-svg{width:21px;height:21px;fill:currentColor;shape-rendering:crispEdges}
-aside{right:20px;bottom:72px;padding:16px 21px;width:min(246px,calc(100vw - 40px));max-height:calc(100dvh - 94px);overflow:auto}
-div{display:flex;justify-content:space-between;align-items:center;gap:14px;height:31px}
-div:nth-child(5){border-top:1px solid #507465;margin-top:8px;padding-top:8px;height:40px}
-kbd{font:700 14px/1.2 system-ui,sans-serif;color:#ffea8f;letter-spacing:.05em}
-output{top:18px;left:50%;transform:translateX(-50%);padding:7px 17px;font-variant-numeric:tabular-nums}
+#helpToggle{position:fixed;right:var(--edge);top:var(--edge);width:36px;height:36px;display:grid;place-items:center;padding:0;color:var(--paper);opacity:.88}
+#helpToggle i{width:16px;height:2px;background:currentColor;box-shadow:0 -5px,0 5px}
+#helpToggle[aria-expanded=true] i{box-shadow:none}
+aside{position:fixed;z-index:5;top:calc(var(--edge) + 48px);right:var(--edge);width:min(330px,100vw - 2 * var(--edge));max-height:calc(100dvh - 2 * var(--edge) - 54px);overflow:auto;padding:16px 19px;scrollbar-color:#91704e #18131a}
+aside>div{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:30px}
+aside a{color:#ffe6a0;text-decoration:none}
+aside a:hover{text-decoration:underline}
+.turtle #rollTip{display:none}
+#heights{margin-bottom:10px}
+#heights button{font-size:13px;flex:1}
+#chainPreview canvas{max-height:260px;image-rendering:pixelated}
+#reviewPitch,#chainRoute{font:inherit;color:#ffe9b0;background:#232433;border:1px solid #946542;padding:7px;cursor:pointer}
+#switcher{border-bottom:1px solid #755138;margin-bottom:12px;padding-bottom:10px}
+kbd{font:700 13px/1.2 system-ui,sans-serif;color:#ffcf70;letter-spacing:.04em}
+#training,#speedbar{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:11px;gap:8px;font-size:12px;text-align:center}
+#training button,#speedbar button{padding:7px 1px;white-space:nowrap}
+#speedbar{padding-bottom:13px;border-bottom:1px solid #755138;grid-template-columns:repeat(6,1fr)}
+#speedbar button{grid-column:span 2}
+#speedbar label{cursor:pointer;color:var(--paper)}
+#speedbar input{grid-column:span 4;accent-color:var(--paper);width:100%;cursor:pointer;margin:0}
+#speedbar span{font-variant-numeric:tabular-nums}
+output{position:fixed;left:50%;top:18%;transform:translateX(-50%);pointer-events:none;font-size:13px;padding:6px 15px;text-align:center;max-width:90vw;width:max-content}
 p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
-[hidden]{display:none}
+#power,#enemy{position:fixed;font-size:13px;padding:11px 14px 13px;width:220px;pointer-events:none;max-width:43vw}
+#power{top:calc(var(--edge) + var(--vitals)*.231 + 10px);left:var(--edge);color:#ffed9d}
+#enemy{right:var(--edge);top:calc(var(--edge) + 48px)}
+.meterTitle{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.meterTitle small{font-size:11px;color:#fdd676}
+.rail{height:10px;margin-top:6px;background:#100e18;position:relative;border:1px solid #684743}
+.rail:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#143436af calc(10% - 2px) 10%)}
+.rail b{display:block;height:100%;background:linear-gradient(#fff7b7 28%,#ffcf30 28% 73%,#f19624 73%)}
+#power.boost,#enemy.stun{border-color:#9cf5ff;color:#adf6ff}
+.boost #watts,.stun #shock{background:linear-gradient(#fff 26%,#50e3ff 26% 76%,#158edc 76%)}
+#enemy .rail{height:7px}
+#hp{background:#ec5861}#enemy.struck #hp{background:white}
+#enemy .meterTitle:nth-of-type(3){margin-top:6px;color:#ffed9d;font-size:12px}
+#damage{color:white}
+@media(max-width:760px){
+  :root{--vitals:min(62vw,50vh);--gear:min(31vw,25vh);--coin:min(31vw,21vh)}
+  #power,#enemy{font-size:11px;padding:8px}#powerPhase{display:none}
+  output{top:28%}
+}
+@media(max-height:510px){:root{--edge:10px;--vitals:min(46vw,63vh);--gear:28vh;--coin:28vh}}
+#ruler{position:fixed;pointer-events:none;border-right:3px solid #163a34;box-shadow:2px 0 #fffa;display:flex;flex-direction:column;justify-content:space-between;width:min(19vw,23vh);font:700 14px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#ruler[hidden]{display:none}
+#ruler div{position:relative;height:0;border-top:2px dashed #163a3499;box-shadow:0 1px #fffa}
+#ruler span{position:absolute;left:100%;transform:translateY(-50%);padding:4px 9px;background:#18382ff2;color:#fffce3;white-space:nowrap}
+#ruler div:first-child span,#ruler div:nth-child(4) span{color:#ffea8f}
+#ruler div:nth-child(4),#ruler div:last-child{border-top-style:solid}
+.turtle .combat,.turtle #training,.turtle #speedbar button{display:none}
+#hold{touch-action:none}
+#routes{margin:0 0 12px;gap:6px}
+#routes button{flex:1;padding:6px 1px;font-size:12px;color:#ffe68d}
+#training button.held,#training button[aria-pressed=true]{color:#fff1a4;border-color:#fff1a4;background:#513b23}
+#switcher a[aria-current]{color:white;border-bottom:2px solid #ffcf70}
+.inspecting{overflow:auto;background:#161620;color:#ffedc1}
+.inspecting> :not(#inspection){display:none}
+#inspection{width:min(96%,1450px);margin:auto;padding:clamp(14px,2vh,26px) 0}
+#inspection header,#inspection nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#inspection header{justify-content:space-between;border-bottom:1px solid #6f5949;padding-bottom:16px;margin-bottom:16px}
+#inspection nav{position:sticky;top:0;background:#161620;padding:8px 2px;z-index:1}
+#inspection h1{font-size:clamp(20px,2.2vw,30px);margin:0}
+#inspection a{color:#ffda7c;text-decoration:none}
+#inspection button{min-width:65px}
+#inspection label{cursor:pointer}
+#inspection input{accent-color:#ffc663;cursor:pointer}
+#frameSeek{flex:1;min-width:120px}
+#inspection h2{margin:12px 0 6px;font-size:16px}
+#inspection small{color:#ceaa76;font:12px monospace}
+#turnaround img{width:min(100%,900px);display:block;background:linear-gradient(#8db8b7,#bad0bf);image-rendering:pixelated}
+.angles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.angles figure{margin:0;background:#232433;min-width:0}
+.angles canvas{width:100%;height:auto;max-height:max(94px,calc((100dvh - 330px)/3));object-fit:contain;background:linear-gradient(#8db8b7,#bad0bf);cursor:default;touch-action:auto}
+.angles figcaption{text-align:center;padding:6px;font-size:12px}
+@media(max-width:760px){.angles canvas{max-height:none}.angles{grid-template-columns:repeat(4,minmax(0,1fr))}#inspection nav{gap:6px}#inspection button{min-width:0;font-size:12px}}
+#paused{position:fixed;top:auto;bottom:var(--edge);left:50%;transform:translateX(-50%);padding:7px 11px;color:#ffde95;font-size:12px;pointer-events:none}
+#inspection.compareIdle{max-width:1160px}
+#idleFocus{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
+#idleFocus figure{margin:0;background:#282737;border:1px solid #62513d}
+#idleFocus figure[data-selected=true]{border-color:#ffd469;color:#ffd469}
+#idleFocus figcaption,#idleChoice{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:10px 14px;gap:5px}
+#idleFocus span,#idleChoice span{font-size:12px;color:#e0d1bb}
+#idleFocus canvas,.compareIdle .angles canvas{display:block;image-rendering:pixelated;width:100%;background:linear-gradient(#94bbb8,#acc6bc);object-fit:contain}
+#idleFocus canvas{max-height:42vh}
+#idleChoice{padding:8px 0 3px}
+#inspection.compareIdle .angles{gap:8px}
+#inspection.compareIdle .angles button{min-width:0;padding:0 0 6px;cursor:pointer;background:#252435;border-color:#655648}
+#inspection.compareIdle .angles button[aria-pressed=true]{background:#60422a;border-color:#ffdc75;color:#ffdc75}
+.compareIdle .angles canvas{height:auto;max-height:17vh;margin-bottom:6px}
+@media(max-width:650px){#idleFocus{gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}#idleFocus figcaption{padding:6px;font-size:12px}#idleFocus span{font-size:10px}}
 </style>
 </head>
 <body>
 <canvas aria-label="초원의 피카츄"></canvas>
-<button type="button" aria-label="조작키" aria-controls="help" aria-expanded="false">
-<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 1h6v2H4z M2 3h2v3H2z M10 3h2v4h-2z M8 6h2v2H8z M6 7h2v3H6z M6 11h2v2H6z"/></svg>
-</button>
+<div id="ruler" aria-label="대기 자세의 정수리 높이 기준 눈금" hidden>
+  <div><span>1.6 m · 4×</span></div>
+  <div><span>1.2 m</span></div>
+  <div><span>0.8 m</span></div>
+  <div><span>0.4 m · 1×</span></div>
+  <div><span>0 m</span></div>
+</div>
+<div id="relics" aria-hidden="true">
+  <img id="vitals" alt=""><img id="gear" alt=""><img id="souls" alt="">
+</div>
+<button id="helpToggle" type="button" aria-label="조작키와 시연 메뉴" title="조작키와 시연 메뉴 (H)" aria-controls="help" aria-expanded="false"><i></i></button>
+<output id="paused" hidden>시간 정지　9 재개</output>
 <aside id="help" hidden>
+<div id="switcher"><a href="?hero=auto">피카츄</a><a href="?hero=blastoise">거북왕</a><a id="reviewLink" href="?review=1">8방향 검수 ↗</a></div>
+<div id="heights" role="group" aria-label="카메라 고도"><button>−30°</button><button>0°</button><button>+30°</button><button>+60°</button></div>
+<div id="training">
+  <button type="button" id="hold" title="제자리에서 길게 눌러 충전">Y · 기 모으기</button>
+  <button type="button" id="practice" aria-pressed="false" title="현재 전방에 허수아비를 소환하거나 해제">N · 허수아비</button>
+  <button type="button" id="measure" aria-pressed="false" aria-controls="ruler" title="정수리 기준 4배 눈금 · 드래그 또는 V로 회전">M · 높이</button>
+</div>
+<div class="combat" id="routes" role="group" aria-label="강공격 분기 시연">
+  <button data-level="1">1타 → 강</button><button data-level="2">2타 → 강</button>
+  <button data-level="3">3타 → 강</button><button data-level="4">4타 → 강</button>
+</div>
+<div id="speedbar" title="재생 속도 조절 (라벨 클릭 시 1.0x 초기화)">
+<button id="combo" type="button" title="I 키로 현재 시점에서 1~3타 시연">I · 3연타</button>
+<button id="finish" type="button" title="O 키로 현재 시점에서 1~5타 시연">O · 5연타</button>
+<button id="electric" type="button" title="누를 때마다 1~4타 뒤 전기 강공격을 순서대로 시연">B · 전격</button>
+<label for="speed">속도</label>
+<input id="speed" type="range" min="0.1" max="2.0" step="0.05" value="1.0" aria-label="재생 속도">
+<span id="speedVal">1.00x</span>
+</div>
 <div><span>이동</span><kbd>W A S D</kbd></div>
 <div><span>달리기</span><kbd>Shift</kbd></div>
-<div><span>구르기</span><kbd>Space</kbd></div>
-<div><span>방전</span><kbd>E</kbd></div>
+<div id="rollTip"><span>앞구르기</span><kbd>Space</kbd></div>
+<div class="combat"><span>기본 공격 (5타)</span><kbd>좌클릭 / J</kbd></div>
+<div class="combat"><span>3연타 / 5연타 시연</span><kbd>I / O</kbd></div>
+<div class="combat"><span>공격 궤적 · 진동</span><kbd>G</kbd></div>
+<div class="combat"><span>1~4타 뒤 강공격</span><kbd>우클릭 / U</kbd></div>
+<div class="combat"><span>1~4타 강공격 시연</span><kbd>B</kbd></div>
+<div class="combat"><span>기 모으기</span><kbd>Y 길게</kbd></div>
+<div class="combat"><span>허수아비 소환 · 해제</span><kbd>N</kbd></div>
+<div><span>시간 정지 · 재개</span><kbd>9</kbd></div>
 <div><span>시점</span><kbd>드래그</kbd></div>
+<div><span>고도 4단</span><kbd>5 6 7 8</kbd></div>
 <div><span>확대</span><kbd>휠</kbd></div>
 <div><span>정면 · 옆 · 뒤</span><kbd>1 2 3</kbd></div>
 <div><span>삼면도</span><kbd>4</kbd></div>
-<div><span>만세</span><kbd>T</kbd></div>
 <div><span>후방 시점</span><kbd>C</kbd></div>
 <div><span>자동 회전</span><kbd>V</kbd></div>
+<div class="combat"><span>높이 눈금</span><kbd>M</kbd></div>
 <div><span>도트 크기</span><kbd>P</kbd></div>
 <div><span>처음 위치</span><kbd>R</kbd></div>
 </aside>
+<div id="power" role="meter" aria-label="전력" aria-valuemin="0" aria-valuemax="100" hidden>
+  <div class="meterTitle"><span id="powerLabel">전력</span><small id="powerPhase"></small><span id="powerAmount"></span></div>
+  <div class="rail"><b id="watts"></b></div>
+</div>
+<div id="enemy" hidden>
+  <div class="meterTitle"><span>허수아비</span><small id="health"></small></div>
+  <div class="rail"><b id="hp"></b></div>
+  <div class="meterTitle"><span id="condition"></span><span id="damage"></span></div>
+  <div class="rail"><b id="shock"></b></div>
+</div>
 <output id="status" hidden></output>
 <p id="error" hidden>WebGL 2를 사용할 수 없습니다. 브라우저의 하드웨어 가속 설정을 확인해 주세요.</p>
+<main id="inspection" hidden>
+  <header><h1>8방향 동작</h1><a id="otherHero" href="?hero=blastoise&amp;review=1">거북왕 보기</a><a id="toGame" href="?hero=auto">초원에서 직접 조작하기 ↗</a></header>
+  <nav aria-label="재생 설정">
+    <select id="reviewPitch" aria-label="카메라 고도"><option>−30°</option><option>0°</option><option>+30°</option><option>+60°</option></select>
+    <button id="freeze">일시정지</button><button id="rewind">처음부터</button>
+    <button data-rate="0.25">0.25×</button><button data-rate="1">1×</button>
+    <input type="range" id="frameSeek" min="0" max="55" value="0" aria-label="동작 진행률">
+    <label><input type="checkbox" id="source"> 시트 전체 반복</label>
+  </nav>
+  <div id="strips"></div>
+</main>
 <script>/* APP */</script>
 </body>
 </html>

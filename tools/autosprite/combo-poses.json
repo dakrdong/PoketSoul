@@ -1,0 +1,1338 @@
+{
+  "m30": {
+    "atk4": [
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",6],
+          ["air",6],
+          ["air",6],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["air",30],
+          ["air",30],
+          ["air",30],
+          ["air",31]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",6],
+          ["air",6],
+          ["air",6],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",18],
+          ["tumble",17],
+          ["tumble",16],
+          ["air",29],
+          ["air",30]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",5],
+          ["tumble",35],
+          ["tumble",34],
+          ["tumble",33],
+          ["tumble",32],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",28],
+          ["tumble",26],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["air",30],
+          ["air",30],
+          ["air",30],
+          ["air",31]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",5],
+          ["tumble",37],
+          ["tumble",36],
+          ["tumble",35],
+          ["tumble",34],
+          ["tumble",33],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["air",31],
+          ["air",31],
+          ["air",31],
+          ["air",31]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",5],
+          ["tumble",35],
+          ["tumble",34],
+          ["tumble",32],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",22],
+          ["tumble",21],
+          ["air",30],
+          ["air",30],
+          ["air",30],
+          ["air",31]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",6],
+          ["air",6],
+          ["tumble",40],
+          ["tumble",39],
+          ["tumble",38],
+          ["tumble",37],
+          ["tumble",36],
+          ["tumble",35],
+          ["tumble",32],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["air",29],
+          ["air",30],
+          ["air",30],
+          ["air",31]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",5],
+          ["tumble",29],
+          ["tumble",26],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",18],
+          ["tumble",15],
+          ["tumble",14],
+          ["tumble",13],
+          ["air",30],
+          ["air",30],
+          ["air",30],
+          ["air",31]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",5],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",19],
+          ["tumble",17],
+          ["tumble",16],
+          ["tumble",15],
+          ["air",29],
+          ["air",30],
+          ["air",31]
+        ]
+      }
+    ],
+    "atk5": [
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["tumble",48],
+          ["tumble",48],
+          ["tumble",48],
+          ["tumble",48],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",37],
+          ["air",37],
+          ["air",37],
+          ["air",38],
+          ["air",39],
+          ["tumble",42],
+          ["tumble",42],
+          ["tumble",42],
+          ["tumble",42],
+          ["tumble",42],
+          ["tumble",42],
+          ["tumble",42],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",37],
+          ["air",37],
+          ["air",37],
+          ["air",38],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["air",44],
+          ["air",44],
+          ["air",44],
+          ["air",44],
+          ["air",44]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",37],
+          ["air",37],
+          ["air",37],
+          ["tumble",44],
+          ["tumble",44],
+          ["tumble",44],
+          ["tumble",44],
+          ["tumble",48],
+          ["tumble",48],
+          ["tumble",48],
+          ["tumble",48],
+          ["tumble",48],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",37],
+          ["air",37],
+          ["air",37],
+          ["air",37],
+          ["tumble",48],
+          ["tumble",48],
+          ["tumble",48],
+          ["tumble",48],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",37],
+          ["air",37],
+          ["air",37],
+          ["air",38],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["spin",4],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",37],
+          ["air",37],
+          ["air",37],
+          ["air",38],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["idle",0]
+        ]
+      }
+    ]
+  },
+  "00": {
+    "atk4": [
+      {
+        "start": 4,
+        "poses": [
+          ["h4",9],
+          ["h4",9],
+          ["h4",11],
+          ["tumble",32],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["air",20],
+          ["air",21],
+          ["air",21],
+          ["air",22]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",9],
+          ["air",10],
+          ["air",10],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",19],
+          ["tumble",18],
+          ["tumble",17],
+          ["tumble",16],
+          ["tumble",15],
+          ["tumble",14],
+          ["air",22],
+          ["air",22]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",9],
+          ["air",10],
+          ["air",10],
+          ["air",10],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",19],
+          ["tumble",18],
+          ["air",20],
+          ["air",21],
+          ["air",21],
+          ["air",22]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",9],
+          ["air",10],
+          ["air",11],
+          ["air",11],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",19],
+          ["tumble",18],
+          ["tumble",17],
+          ["air",20],
+          ["air",21],
+          ["air",21],
+          ["air",22]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",9],
+          ["air",10],
+          ["air",10],
+          ["air",10],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["air",20],
+          ["air",21],
+          ["air",21],
+          ["air",22]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",9],
+          ["air",10],
+          ["air",10],
+          ["tumble",35],
+          ["tumble",33],
+          ["tumble",30],
+          ["tumble",27],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",19],
+          ["tumble",18],
+          ["air",22],
+          ["air",22],
+          ["air",22]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",10],
+          ["air",10],
+          ["air",10],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",19],
+          ["air",20],
+          ["air",21],
+          ["air",22]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",10],
+          ["air",11],
+          ["air",12],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",18],
+          ["tumble",17],
+          ["tumble",15],
+          ["tumble",14],
+          ["air",22],
+          ["air",22],
+          ["air",22]
+        ]
+      }
+    ],
+    "atk5": [
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",40],
+          ["air",40],
+          ["air",41],
+          ["air",42],
+          ["air",42],
+          ["air",42],
+          ["air",43],
+          ["air",43],
+          ["air",44],
+          ["air",44],
+          ["air",44],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",40],
+          ["air",40],
+          ["air",41],
+          ["air",42],
+          ["air",42],
+          ["air",43],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",48],
+          ["h4",55],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",40],
+          ["air",40],
+          ["air",41],
+          ["air",42],
+          ["air",42],
+          ["air",43],
+          ["air",43],
+          ["air",43],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",48]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",40],
+          ["air",41],
+          ["air",41],
+          ["air",42],
+          ["air",42],
+          ["air",43],
+          ["air",43],
+          ["air",44],
+          ["air",44],
+          ["air",44],
+          ["air",45],
+          ["air",46]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",40],
+          ["air",40],
+          ["air",41],
+          ["air",42],
+          ["air",42],
+          ["air",42],
+          ["air",43],
+          ["air",43],
+          ["air",43],
+          ["air",43],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",40],
+          ["air",40],
+          ["air",41],
+          ["air",41],
+          ["air",42],
+          ["air",43],
+          ["air",44],
+          ["air",44],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",47]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",40],
+          ["air",41],
+          ["air",41],
+          ["air",42],
+          ["air",42],
+          ["air",43],
+          ["air",43],
+          ["air",44],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",48]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",40],
+          ["air",40],
+          ["air",41],
+          ["air",41],
+          ["air",42],
+          ["air",43],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",48],
+          ["h4",4],
+          ["tumble",53]
+        ]
+      }
+    ]
+  },
+  "p30": {
+    "atk4": [
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["tumble",39],
+          ["tumble",38],
+          ["tumble",36],
+          ["tumble",35],
+          ["tumble",34],
+          ["tumble",32],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",27],
+          ["tumble",25],
+          ["tumble",23],
+          ["tumble",21],
+          ["tumble",20],
+          ["air",22],
+          ["air",23],
+          ["air",24]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",4],
+          ["tumble",35],
+          ["tumble",34],
+          ["tumble",33],
+          ["tumble",31],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",22],
+          ["tumble",19],
+          ["tumble",17],
+          ["tumble",14],
+          ["air",25],
+          ["air",25]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",5],
+          ["tumble",37],
+          ["tumble",36],
+          ["tumble",33],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",26],
+          ["tumble",24],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",18],
+          ["air",24],
+          ["air",24],
+          ["air",24]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",3],
+          ["tumble",32],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["air",22],
+          ["air",23],
+          ["air",24],
+          ["air",24]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",4],
+          ["tumble",33],
+          ["tumble",32],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",24],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",18],
+          ["tumble",16],
+          ["air",23],
+          ["air",24],
+          ["air",24]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["tumble",36],
+          ["tumble",35],
+          ["tumble",34],
+          ["tumble",33],
+          ["tumble",32],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["air",22],
+          ["air",23],
+          ["air",24],
+          ["air",24]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",5],
+          ["tumble",39],
+          ["tumble",36],
+          ["tumble",33],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",23],
+          ["tumble",20],
+          ["tumble",19],
+          ["air",24],
+          ["air",24],
+          ["air",24],
+          ["air",24]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",5],
+          ["air",3],
+          ["tumble",35],
+          ["tumble",34],
+          ["tumble",32],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["air",24],
+          ["air",24],
+          ["air",24],
+          ["air",24]
+        ]
+      }
+    ],
+    "atk5": [
+      {
+        "start": 20,
+        "poses": [
+          ["air",39],
+          ["air",40],
+          ["air",40],
+          ["air",40],
+          ["air",40],
+          ["air",44],
+          ["air",44],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",46],
+          ["air",46],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",39],
+          ["air",39],
+          ["air",40],
+          ["air",41],
+          ["air",42],
+          ["air",43],
+          ["air",44],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",47],
+          ["air",48],
+          ["air",49],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",39],
+          ["air",39],
+          ["air",40],
+          ["air",41],
+          ["air",42],
+          ["air",43],
+          ["air",44],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",46],
+          ["air",47],
+          ["air",48],
+          ["air",48]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",39],
+          ["air",40],
+          ["air",41],
+          ["air",41],
+          ["air",42],
+          ["air",43],
+          ["air",44],
+          ["air",45],
+          ["air",45],
+          ["air",46],
+          ["air",46],
+          ["air",47],
+          ["air",48],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["air",39],
+          ["spin",55],
+          ["spin",55],
+          ["spin",55],
+          ["spin",55],
+          ["spin",55],
+          ["spin",55],
+          ["spin",55],
+          ["spin",55],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",39],
+          ["air",40],
+          ["air",41],
+          ["air",41],
+          ["air",42],
+          ["air",43],
+          ["air",44],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",46],
+          ["air",47],
+          ["air",48],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",38],
+          ["air",39],
+          ["air",40],
+          ["air",41],
+          ["air",42],
+          ["air",43],
+          ["air",44],
+          ["air",45],
+          ["air",45],
+          ["air",46],
+          ["air",46],
+          ["air",47],
+          ["air",48],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["air",39],
+          ["air",40],
+          ["air",40],
+          ["air",41],
+          ["air",43],
+          ["air",44],
+          ["air",44],
+          ["air",45],
+          ["air",46],
+          ["air",46],
+          ["air",46],
+          ["air",47],
+          ["air",48],
+          ["air",49]
+        ]
+      }
+    ]
+  },
+  "p60": {
+    "atk4": [
+      {
+        "start": 4,
+        "poses": [
+          ["tumble",38],
+          ["tumble",37],
+          ["tumble",35],
+          ["tumble",33],
+          ["tumble",32],
+          ["tumble",30],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",24],
+          ["tumble",22],
+          ["tumble",19],
+          ["tumble",18],
+          ["tumble",16],
+          ["tumble",14],
+          ["air",27],
+          ["air",27]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",2],
+          ["tumble",34],
+          ["tumble",33],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",19],
+          ["air",25],
+          ["air",26],
+          ["air",27],
+          ["air",27]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",3],
+          ["tumble",36],
+          ["tumble",35],
+          ["tumble",34],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["air",25],
+          ["air",26],
+          ["air",27],
+          ["air",27]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",2],
+          ["tumble",32],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["air",25],
+          ["air",26],
+          ["air",27],
+          ["air",27]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",3],
+          ["air",2],
+          ["tumble",32],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",26],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["air",25],
+          ["air",26],
+          ["air",27],
+          ["air",27]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",3],
+          ["air",1],
+          ["tumble",36],
+          ["tumble",34],
+          ["tumble",33],
+          ["tumble",31],
+          ["tumble",30],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["air",25],
+          ["air",26],
+          ["air",27],
+          ["air",27]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",3],
+          ["air",2],
+          ["tumble",29],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",19],
+          ["air",26],
+          ["air",26],
+          ["air",27],
+          ["air",27]
+        ]
+      },
+      {
+        "start": 4,
+        "poses": [
+          ["air",3],
+          ["air",3],
+          ["tumble",28],
+          ["tumble",27],
+          ["tumble",26],
+          ["tumble",25],
+          ["tumble",24],
+          ["tumble",23],
+          ["tumble",22],
+          ["tumble",21],
+          ["tumble",20],
+          ["tumble",19],
+          ["tumble",18],
+          ["air",26],
+          ["air",26],
+          ["air",27],
+          ["air",27]
+        ]
+      }
+    ],
+    "atk5": [
+      {
+        "start": 20,
+        "poses": [
+          ["h4",25],
+          ["h4",26],
+          ["h4",26],
+          ["h4",28],
+          ["air",38],
+          ["air",39],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["tumble",53],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["h4",26],
+          ["h4",26],
+          ["h4",26],
+          ["h4",27],
+          ["h4",27],
+          ["h4",28],
+          ["h4",29],
+          ["h4",30],
+          ["h4",30],
+          ["h4",31],
+          ["h4",32],
+          ["h4",33],
+          ["pair",4],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["h4",26],
+          ["h4",28],
+          ["h4",28],
+          ["h4",29],
+          ["h4",29],
+          ["h4",29],
+          ["h4",29],
+          ["h4",29],
+          ["h4",29],
+          ["h4",29],
+          ["h4",32],
+          ["h4",33],
+          ["h4",34],
+          ["h4",34]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["h4",25],
+          ["h4",28],
+          ["h4",28],
+          ["air",35],
+          ["air",36],
+          ["tumble",40],
+          ["tumble",42],
+          ["tumble",42],
+          ["tumble",42],
+          ["tumble",42],
+          ["tumble",44],
+          ["tumble",44],
+          ["tumble",44],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["h4",25],
+          ["h4",26],
+          ["h4",26],
+          ["h4",27],
+          ["h4",27],
+          ["h4",28],
+          ["h4",29],
+          ["h4",29],
+          ["h4",30],
+          ["h4",31],
+          ["h4",31],
+          ["h4",31],
+          ["idle",0],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["h4",26],
+          ["h4",28],
+          ["h4",28],
+          ["h4",29],
+          ["air",35],
+          ["air",35],
+          ["air",35],
+          ["air",35],
+          ["air",35],
+          ["h4",32],
+          ["h4",34],
+          ["h4",34],
+          ["pair",4],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["h4",27],
+          ["h4",28],
+          ["h4",28],
+          ["h4",28],
+          ["h4",28],
+          ["h4",29],
+          ["h4",29],
+          ["h4",29],
+          ["h4",29],
+          ["h4",29],
+          ["h4",32],
+          ["h4",34],
+          ["spin",55],
+          ["idle",0]
+        ]
+      },
+      {
+        "start": 20,
+        "poses": [
+          ["h4",25],
+          ["h4",26],
+          ["h4",26],
+          ["h4",27],
+          ["h4",27],
+          ["h4",28],
+          ["h4",29],
+          ["h4",30],
+          ["h4",30],
+          ["h4",31],
+          ["h4",31],
+          ["tumble",48],
+          ["idle",0],
+          ["idle",0]
+        ]
+      }
+    ]
+  }
+}

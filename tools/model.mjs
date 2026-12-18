@@ -1,4 +1,3 @@
-import {writeFile} from 'node:fs/promises';
 import * as T from 'three';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -59,6 +58,5 @@ for(const joint of switchable) {
   if(!joint.visible)joint.scale.setScalar(.00001);
   joint.visible=true;
 }
-const bin=await new GLTFExporter().parseAsync(root,{binary:true,animations});
-await writeFile('Pikachu.glb',Buffer.from(bin));
-console.log('GLB',bin.byteLength,'바이트');
+// Keep the round-trip test in memory without writing the retired model.
+export const bin=await new GLTFExporter().parseAsync(root,{binary:true,animations});

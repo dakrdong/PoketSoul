@@ -1,0 +1,110 @@
+{
+  "refs": {
+    "front": {
+      "file": "pikachu_ref_S.png",
+      "sha256": "c7758a4d897157528ae41ae4e1b0aa023007a530e6c7f0b9b860f9a9b8e052ae"
+    },
+    "right": {
+      "file": "pikachu_ref_E.png",
+      "sha256": "7f1e3fc8fe42c0afbe4a6f050d32e26d5c263308e4d3dde6dac2136a56ab9468"
+    },
+    "back": {
+      "file": "pikachu_ref_N.png",
+      "sha256": "1a244d9abe529307d46ab8296c767227706d735e9aa5193d907b0321925352db"
+    }
+  },
+  "jobs": [
+    {
+      "clip": "idle",
+      "jobId": "rose_b3d3d403960db2c1ac6b2a46601113a2d2abdf789767272e",
+      "params": {
+        "characterId": "cmxsrhl1700226swf6zyq16ja",
+        "action": "idle",
+        "frameCount": 0,
+        "frameSize": 256,
+        "idempotencyKey": "poketsoul-cmxsrhl1700226swf6zyq16ja-v1-idle"
+      },
+      "credits": 15,
+      "sheets": {
+        "af1f2902-237e-43e4-9ae4-9e770ea0a49e": "northwest",
+        "09070b3b-d804-4cdf-88fd-1b9662fd8717": "up",
+        "b7147f23-32f7-44ea-bc8c-aa254b4f6c5c": "northeast",
+        "22a659fe-d1ea-4666-b3b2-65a0266f92e4": "left",
+        "072412e9-d698-4017-bb43-9ccc776b5854": "right",
+        "41ca1f50-59c1-42af-8074-03ca4dba6c6c": "southwest",
+        "b7b2b174-9922-46ac-8d27-1b2b612fa605": "down",
+        "7e5d4467-d3d7-4f2b-9a49-b73e57c8098d": "southeast"
+      }
+    },
+    {
+      "clip": "run",
+      "jobId": "rose_c39bcd92bdfbd8cb6aaf87f1c7bc8515671e94be3ef2fc26",
+      "params": {
+        "characterId": "cmxsrhl1700226swf6zyq16ja",
+        "action": "run",
+        "frameCount": 0,
+        "frameSize": 256,
+        "idempotencyKey": "poketsoul-cmxsrhl1700226swf6zyq16ja-v1-run"
+      },
+      "credits": 15,
+      "sheets": {
+        "7c85cd92-9405-45ab-924b-59819196ce03": "northwest",
+        "be9deb02-f0e4-4459-895e-cbe82d9f2c02": "up",
+        "4978d42f-d26e-4fe4-be30-78dc5092c61b": "northeast",
+        "0e10fae1-540c-44fb-94dc-39770312ffdc": "left",
+        "757c57c2-7fff-4176-b457-df43bf830ad9": "right",
+        "3390d5b6-bbd5-4637-8554-c83a7045c28a": "southwest",
+        "d4ca34a1-71f9-4d40-9d00-986dcb79fa4b": "down",
+        "9f746e9e-0f62-4e6d-8e57-c6af7b7f221a": "southeast"
+      }
+    },
+    {
+      "clip": "roll",
+      "jobId": "rose_3e82e14cf22737ba1b43e4a71df6b478a5cedfa29dc03014",
+      "params": {
+        "characterId": "cmxsrhl1700226swf6zyq16ja",
+        "action": "custom",
+        "frameCount": 0,
+        "frameSize": 256,
+        "idempotencyKey": "poketsoul-cmxsrhl1700226swf6zyq16ja-v1-roll",
+        "name": "Dodge Roll",
+        "loop": false,
+        "prompt": "One single quick forward somersault dodge in the facing direction, full body always visible. Start upright, crouch deeply on short paws, tuck chin and knees into a compact round ball, carry the momentum over the shoulders for one complete forward rotation, land softly in a crouch on both feet then spring back into the original alert upright stance. The long black tipped ears naturally fold back during the tumble. One lightning-bolt shaped tail sweeps after the rump. Constant proportions, crisp pixel sprite with the original colors and dark outline. Centered in place, steady camera, same facing at both ends."
+      },
+      "credits": 15,
+      "sheets": {
+        "f5ebb092-1826-4d00-9666-e855cd43adcc": "northwest",
+        "de084fea-020e-43d6-9b4d-1b2b30bff650": "up",
+        "f13a150b-7109-4040-b183-f60274b4f9d0": "northeast",
+        "25a149aa-a986-40d6-8806-28a8b357b23b": "left",
+        "a299a407-ffcd-48fb-836d-7294cb0becc8": "right",
+        "b17be911-2d59-4c7e-9edd-cad385c52174": "southwest",
+        "76b20ee6-598b-446b-b897-e03d38191e55": "down",
+        "a86204a5-d205-4606-8b30-6e077785438d": "southeast"
+      }
+    },
+    {
+      "clip": "roll_v2",
+      "jobId": "rose_b5833a1aa33c3121e219fe3b9b837a87011a5a913d4e35f4",
+      "params": {
+        "characterId": "cmxsrhl1700226swf6zyq16ja",
+        "action": "roll",
+        "frameCount": 0,
+        "frameSize": 256,
+        "loop": false,
+        "idempotencyKey": "poketsoul-cmxsrhl1700226swf6zyq16ja-v2-roll"
+      },
+      "credits": 15,
+      "sheets": {
+        "8c95ef29-869d-4e4c-89cc-d0e6d769f7cd": "northwest",
+        "9494e867-12b9-4ae0-9afa-ade7ed1812b5": "up",
+        "b5945d7d-a215-48e1-a866-a773bb50408d": "northeast",
+        "a2e92367-e3e0-43fd-818a-5b034e0fd36a": "left",
+        "ff11256d-f07f-4be8-bd77-2db6004cbbd3": "right",
+        "f474479f-c8a0-4302-bb31-290caf28306a": "southwest",
+        "3776ecbb-da74-4537-a784-5971d9e645a7": "down",
+        "aa46533c-9e54-43dc-b763-9f8064b4e99f": "southeast"
+      }
+    }
+  ]
+}

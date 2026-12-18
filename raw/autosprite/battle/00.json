@@ -1,0 +1,361 @@
+{
+  "tier": "00",
+  "views": {
+    "front": {
+      "pose": "cmxt9by4s000v5uy63hpyji4m",
+      "source": "down",
+      "frame": 0,
+      "set": true
+    },
+    "right": {
+      "pose": "cmxt9c0cz000z5uy62q6pl4dp",
+      "source": "right",
+      "frame": 0,
+      "set": true
+    },
+    "back": {
+      "pose": "cmxt9c2fk00135uy6m1efti5a",
+      "source": "up",
+      "frame": 0,
+      "set": true
+    },
+    "left": {
+      "pose": "cmxt9c4ta004mgx8l949m8dag",
+      "source": "left",
+      "frame": 0,
+      "set": true
+    }
+  },
+  "camera": "Fixed level horizontal camera at the height of the waist.",
+  "jobs": {
+    "spin": {
+      "job": "rose_2969c8715284ffac401ff14f282a6116badefe683b41cf2d",
+      "params": {
+        "characterId": "cmxt9bw9x004igx8lxv0a952i",
+        "action": "custom",
+        "name": "Battle 00 spin",
+        "loop": false,
+        "prompt": "Fixed level horizontal camera at the height of the waist. One powerful 360 degree grounded spinning tail attack. Squat deeply and twist shoulders to wind up, kick off one foot, then turn the entire character LEFT around its upright axis through a single FULL revolution. Extend the huge lightning-shaped tail nearly horizontally at waist height, its tip whipping in a wide circular sweep from right to left, entire body leaning against the swing. Follow through into a compact crouch and face the original direction again. Track the action in place with fixed camera angle and magnification. Keep one complete character inside its frame including ears and tail, thick dark outlines, golden yellow pixel art on plain background. Pure body animation with empty air around the figure.",
+        "frameSize": 256,
+        "frameCount": 0,
+        "idempotencyKey": "poketsoul-directfight-v1-cmxt9bw9x004igx8lxv0a952i-spin"
+      },
+      "usage": {
+        "creditsUsed": 15,
+        "creditsRemaining": 463
+      },
+      "start": 1797614674816,
+      "status": "succeeded",
+      "sheets": {
+        "32f86dbd-5ab4-43b9-bbb4-b42a8f2b6fb7": "northeast",
+        "67d0c2a1-2c90-4976-b6da-11a3a7f831d9": "up",
+        "04e48247-76ef-4101-824d-732b81bc05f9": "left",
+        "7a73bd86-7817-450d-bc9b-dee2325cadee": "northwest",
+        "c66d1b21-0b98-49c1-b181-80e1b9461a3e": "right",
+        "45545a32-34fb-4607-a54c-f24acf9dade1": "down",
+        "9fa7712c-ece0-43ef-960a-1618b8c0ec67": "southeast",
+        "f8a5e729-8f4a-43b1-a020-8dd68046b8b2": "southwest"
+      },
+      "checked": 1797615090564,
+      "ids": [
+        "7a73bd86-7817-450d-bc9b-dee2325cadee",
+        "67d0c2a1-2c90-4976-b6da-11a3a7f831d9",
+        "32f86dbd-5ab4-43b9-bbb4-b42a8f2b6fb7",
+        "04e48247-76ef-4101-824d-732b81bc05f9",
+        "c66d1b21-0b98-49c1-b181-80e1b9461a3e",
+        "f8a5e729-8f4a-43b1-a020-8dd68046b8b2",
+        "45545a32-34fb-4607-a54c-f24acf9dade1",
+        "9fa7712c-ece0-43ef-960a-1618b8c0ec67"
+      ],
+      "done": true
+    },
+    "h1": {
+      "job": "rose_33697461fb1edd937e0b20d44584de4e8ed10a9966cfc2ef",
+      "params": {
+        "characterId": "cmxt9bw9x004igx8lxv0a952i",
+        "action": "custom",
+        "name": "Battle 00 h1",
+        "loop": false,
+        "prompt": "Fixed level horizontal camera at the height of the waist. Single electric spear casting attack. Coil low, both paws tight to the ribs, then lunge far forward, rotate the shoulders, punch both front paws straight out together in a decisive two-handed thrust. Hold, recoil to guard. Track the action in place with fixed camera angle and magnification. Keep one complete character inside its frame including ears and tail, thick dark outlines, golden yellow pixel art on plain background. Pure body animation with empty air around the figure.",
+        "frameSize": 256,
+        "frameCount": 0,
+        "idempotencyKey": "poketsoul-directfight-v1-cmxt9bw9x004igx8lxv0a952i-h1"
+      },
+      "usage": {
+        "creditsUsed": 15,
+        "creditsRemaining": 448
+      },
+      "start": 1797614676661,
+      "status": "succeeded",
+      "sheets": {
+        "ff78252c-77c1-4112-97b7-d8f852d1a9b8": "northeast",
+        "8130c3bf-5b35-42a5-a2de-c115cfc610a8": "northwest",
+        "0d8a8616-64cd-4ffb-af30-78b2d067e0ec": "up",
+        "bf77229b-4da2-4b15-a3de-05f0eecfaf13": "left",
+        "8159b0b1-e085-429e-8e3a-c97360215d94": "southeast",
+        "112364b9-81d7-4e97-8d96-ef7d61243a2f": "down",
+        "6f4262c7-f8de-4c57-8f48-0b1e2f5ec603": "right",
+        "92eb61d7-6f1b-439f-8585-b17ee99709c2": "southwest"
+      },
+      "checked": 1797614864723,
+      "ids": [
+        "8130c3bf-5b35-42a5-a2de-c115cfc610a8",
+        "0d8a8616-64cd-4ffb-af30-78b2d067e0ec",
+        "ff78252c-77c1-4112-97b7-d8f852d1a9b8",
+        "bf77229b-4da2-4b15-a3de-05f0eecfaf13",
+        "6f4262c7-f8de-4c57-8f48-0b1e2f5ec603",
+        "92eb61d7-6f1b-439f-8585-b17ee99709c2",
+        "112364b9-81d7-4e97-8d96-ef7d61243a2f",
+        "8159b0b1-e085-429e-8e3a-c97360215d94"
+      ],
+      "done": true
+    },
+    "h2": {
+      "job": "rose_74419cb51aa0d92dc008f2a737d40da901fac7dcee201b84",
+      "params": {
+        "characterId": "cmxt9bw9x004igx8lxv0a952i",
+        "action": "custom",
+        "name": "Battle 00 h2",
+        "loop": false,
+        "prompt": "Fixed level horizontal camera at the height of the waist. Single broad fan-shaped shock attack. Sink onto bent legs with arms crossed tight before the chest. Forcefully sweep BOTH arms wide apart and flare the chest in an expansive fan casting gesture. Strong follow-through, settle to guard. Track the action in place with fixed camera angle and magnification. Keep one complete character inside its frame including ears and tail, thick dark outlines, golden yellow pixel art on plain background. Pure body animation with empty air around the figure.",
+        "frameSize": 256,
+        "frameCount": 0,
+        "idempotencyKey": "poketsoul-directfight-v1-cmxt9bw9x004igx8lxv0a952i-h2"
+      },
+      "usage": {
+        "creditsUsed": 15,
+        "creditsRemaining": 433
+      },
+      "start": 1797614678862,
+      "status": "succeeded",
+      "sheets": {
+        "10355796-db33-408f-a8be-4884ceedd7b1": "northeast",
+        "b5c4a8f9-a3a3-4f74-92ed-3e070e48a980": "left",
+        "39bdb204-019d-4725-aa5e-5690597672d6": "northwest",
+        "18ebed93-bfde-49e8-8ed9-3a4c61595ee6": "up",
+        "8458e7e7-6ad3-4f24-b357-0974c5d13cf9": "southeast",
+        "45768d4b-0d61-4320-9eea-622c2ade1d3d": "right",
+        "7b7b27ec-1afd-43cb-ae39-9963b106ab76": "down",
+        "2758e26e-c3a0-4cc0-8e8c-43c829e452be": "southwest"
+      },
+      "checked": 1797614997214,
+      "ids": [
+        "39bdb204-019d-4725-aa5e-5690597672d6",
+        "18ebed93-bfde-49e8-8ed9-3a4c61595ee6",
+        "10355796-db33-408f-a8be-4884ceedd7b1",
+        "b5c4a8f9-a3a3-4f74-92ed-3e070e48a980",
+        "45768d4b-0d61-4320-9eea-622c2ade1d3d",
+        "2758e26e-c3a0-4cc0-8e8c-43c829e452be",
+        "7b7b27ec-1afd-43cb-ae39-9963b106ab76",
+        "8458e7e7-6ad3-4f24-b357-0974c5d13cf9"
+      ],
+      "done": true
+    },
+    "h3": {
+      "job": "rose_eff052d6acf423c74cf788ca66bd4a739c87ee0a6d9dab19",
+      "params": {
+        "characterId": "cmxt9bw9x004igx8lxv0a952i",
+        "action": "custom",
+        "name": "Battle 00 h3",
+        "loop": false,
+        "prompt": "Fixed level horizontal camera at the height of the waist. A whole-body circular discharge. Gather power in a deep crouch, spring into a fast complete upright-axis 360 degree spinning turn with tail flared wide, and finish by opening both paws in a wide radial shock burst. Recover facing the original direction. Track the action in place with fixed camera angle and magnification. Keep one complete character inside its frame including ears and tail, thick dark outlines, golden yellow pixel art on plain background. Pure body animation with empty air around the figure.",
+        "frameSize": 256,
+        "frameCount": 0,
+        "idempotencyKey": "poketsoul-directfight-v1-cmxt9bw9x004igx8lxv0a952i-h3"
+      },
+      "usage": {
+        "creditsUsed": 15,
+        "creditsRemaining": 418
+      },
+      "start": 1797614680377,
+      "status": "succeeded",
+      "sheets": {
+        "24228b0e-856f-4cbc-9af9-778dd819e93f": "northeast",
+        "3de8f17c-663d-45e1-9ddd-a52b588d7727": "up",
+        "519c309c-3ced-4a95-82e7-3c617d11eaf5": "northwest",
+        "cab22276-23ed-4ea5-be8e-eaeb6ac86c74": "left",
+        "9d0e684c-d0df-46e1-a26e-80cb5da38c21": "southwest",
+        "10aab8fb-9745-4d50-bfc8-d46952f08dc1": "southeast",
+        "4a9142d8-9fa4-44b8-ac37-9f22da3c8ab8": "right",
+        "ab615d99-93df-49dc-801d-d53fad674dbd": "down"
+      },
+      "checked": 1797614997219,
+      "ids": [
+        "519c309c-3ced-4a95-82e7-3c617d11eaf5",
+        "3de8f17c-663d-45e1-9ddd-a52b588d7727",
+        "24228b0e-856f-4cbc-9af9-778dd819e93f",
+        "cab22276-23ed-4ea5-be8e-eaeb6ac86c74",
+        "4a9142d8-9fa4-44b8-ac37-9f22da3c8ab8",
+        "9d0e684c-d0df-46e1-a26e-80cb5da38c21",
+        "ab615d99-93df-49dc-801d-d53fad674dbd",
+        "10aab8fb-9745-4d50-bfc8-d46952f08dc1"
+      ],
+      "done": true
+    },
+    "h4": {
+      "job": "rose_c14561c82522564defeea860298328485487388d544a6192",
+      "params": {
+        "characterId": "cmxt9bw9x004igx8lxv0a952i",
+        "action": "custom",
+        "name": "Battle 00 h4",
+        "loop": false,
+        "prompt": "Fixed level horizontal camera at the height of the waist. Aerial thunder finisher. Spring up tucking both legs. Raise both paws high overhead, then plunge down and slam both palms against the ground together with the tail high and ears trailing. Deep compression at impact, hold low and push back to standing. Track the action in place with fixed camera angle and magnification. Keep one complete character inside its frame including ears and tail, thick dark outlines, golden yellow pixel art on plain background. Pure body animation with empty air around the figure.",
+        "frameSize": 256,
+        "frameCount": 0,
+        "idempotencyKey": "poketsoul-directfight-v1-cmxt9bw9x004igx8lxv0a952i-h4"
+      },
+      "usage": {
+        "creditsUsed": 15,
+        "creditsRemaining": 403
+      },
+      "start": 1797614681797,
+      "status": "succeeded",
+      "sheets": {
+        "1c94564d-78ca-4996-8d1c-50965bea0986": "northeast",
+        "949f2779-6a86-489f-b34b-4ed4416208fe": "up",
+        "48b28c89-917b-4c68-9271-65ade4da72a8": "left",
+        "6d5d41da-c3de-4032-b2e1-5a925642ffb0": "northwest",
+        "073b1c69-f845-4cc5-af0e-3018eb13facb": "down",
+        "8ada78e1-ccb6-4c93-8644-e6aa5820aec8": "southeast",
+        "14d9d392-29e2-437a-907e-4d480c0da974": "southwest",
+        "659713fd-a0b1-4714-84d1-8146bc5829a2": "right"
+      },
+      "checked": 1797615167184,
+      "ids": [
+        "6d5d41da-c3de-4032-b2e1-5a925642ffb0",
+        "949f2779-6a86-489f-b34b-4ed4416208fe",
+        "1c94564d-78ca-4996-8d1c-50965bea0986",
+        "48b28c89-917b-4c68-9271-65ade4da72a8",
+        "659713fd-a0b1-4714-84d1-8146bc5829a2",
+        "14d9d392-29e2-437a-907e-4d480c0da974",
+        "073b1c69-f845-4cc5-af0e-3018eb13facb",
+        "8ada78e1-ccb6-4c93-8644-e6aa5820aec8"
+      ],
+      "done": true
+    },
+    "charge": {
+      "job": "rose_c0d1259fb43c7865c68dfd1bdccffb02ef57de7d0a91eff5",
+      "params": {
+        "characterId": "cmxt9bw9x004igx8lxv0a952i",
+        "action": "custom",
+        "name": "Battle 00 charge",
+        "loop": true,
+        "prompt": "Fixed level horizontal camera at the height of the waist. Stationary power charging loop. Brace both short hind feet wide. Sink the hips, tightly clench both forepaws beside the chest. Tight, rhythmic pulses of the chest, ears twitch back and tail bristles upward with effort. Stay planted through the sustained charge and breathe. Track the action in place with fixed camera angle and magnification. Keep one complete character inside its frame including ears and tail, thick dark outlines, golden yellow pixel art on plain background. Pure body animation with empty air around the figure.",
+        "frameSize": 256,
+        "frameCount": 0,
+        "idempotencyKey": "poketsoul-directfight-v1-cmxt9bw9x004igx8lxv0a952i-charge"
+      },
+      "usage": {
+        "creditsUsed": 15,
+        "creditsRemaining": 388
+      },
+      "start": 1797614683272,
+      "status": "succeeded",
+      "sheets": {
+        "8d3193fb-65ac-4b6a-8929-841126a79357": "northwest",
+        "41d694f3-f177-4471-892d-8740c1f1f102": "left",
+        "efef33c8-baa1-47bc-8495-371d99251a13": "northeast",
+        "bb5caa35-51e1-46a3-92e8-f797221144d1": "up",
+        "1e52ebdc-d1f6-4db0-a325-c530380ec5c7": "down",
+        "32189e2f-e5d7-40ec-8b93-c2744ee1646f": "southwest",
+        "9aa4f4b9-a224-4ba8-9ed2-a22267822ade": "southeast",
+        "9774140e-a21b-4e0d-b4f0-e11518d3cee8": "right"
+      },
+      "checked": 1797614997226,
+      "ids": [
+        "8d3193fb-65ac-4b6a-8929-841126a79357",
+        "bb5caa35-51e1-46a3-92e8-f797221144d1",
+        "efef33c8-baa1-47bc-8495-371d99251a13",
+        "41d694f3-f177-4471-892d-8740c1f1f102",
+        "9774140e-a21b-4e0d-b4f0-e11518d3cee8",
+        "32189e2f-e5d7-40ec-8b93-c2744ee1646f",
+        "1e52ebdc-d1f6-4db0-a325-c530380ec5c7",
+        "9aa4f4b9-a224-4ba8-9ed2-a22267822ade"
+      ],
+      "done": true
+    },
+    "pair": {
+      "job": "rose_0e4a6d085f340512bf2be2cdd41c43779e7d2df7c27d4442",
+      "params": {
+        "characterId": "cmxt9bw9x004igx8lxv0a952i",
+        "action": "custom",
+        "name": "Battle 00 pair",
+        "loop": false,
+        "prompt": "Fixed level horizontal camera at the height of the waist. A huge two-strike boxing combo. Beat ONE: load deeply left with left forepaw far behind shoulder, step out, pivot the hips and shoulders explosively and swing that entire left arm in a wide sweeping horizontal haymaker across to the right. Carry the body far across. Beat TWO: immediately raise the opposite right paw high behind the ear, then make a second huge diagonal overhand swipe DOWN to the left hip, bending the whole torso low. Paws clearly sweep outside body silhouette. Two different hits, large readable arcs and follow-through, ears and tail counterbalance. Recover. Track the action in place with fixed camera angle and magnification. Keep one complete character inside its frame including ears and tail, thick dark outlines, golden yellow pixel art on plain background. Pure body animation with empty air around the figure.",
+        "frameSize": 256,
+        "frameCount": 0,
+        "idempotencyKey": "poketsoul-directfight-v1-cmxt9bw9x004igx8lxv0a952i-pair"
+      },
+      "usage": {
+        "creditsUsed": 15,
+        "creditsRemaining": 43
+      },
+      "start": 1797614970627,
+      "status": "succeeded",
+      "sheets": {
+        "fa215bd0-33fa-4ea2-b8bb-ae3c7194077b": "northwest",
+        "73bd2ca6-df5b-409f-b22a-d370da1ec627": "northeast",
+        "eae83004-e580-4d80-b543-e6ab8246ebb1": "left",
+        "9b21f6c6-e4dc-45de-8cce-f1ba6c474c91": "up",
+        "2562feec-4aee-407d-8bf8-7ceb2dd1ea48": "southwest",
+        "c4d1ec5e-5f61-4e63-b4f1-cfe190b00a59": "southeast",
+        "ea9694e6-28c8-4e6e-9cfd-6efb60f14d1f": "down",
+        "dc3326c8-3538-464c-b9ef-cd6c01996a92": "right"
+      },
+      "checked": 1797616334960,
+      "ids": [
+        "fa215bd0-33fa-4ea2-b8bb-ae3c7194077b",
+        "9b21f6c6-e4dc-45de-8cce-f1ba6c474c91",
+        "73bd2ca6-df5b-409f-b22a-d370da1ec627",
+        "eae83004-e580-4d80-b543-e6ab8246ebb1",
+        "dc3326c8-3538-464c-b9ef-cd6c01996a92",
+        "2562feec-4aee-407d-8bf8-7ceb2dd1ea48",
+        "ea9694e6-28c8-4e6e-9cfd-6efb60f14d1f",
+        "c4d1ec5e-5f61-4e63-b4f1-cfe190b00a59"
+      ],
+      "done": true
+    },
+    "air": {
+      "job": "rose_c1cb5572677c41e34052932e982fdbc413fd46447abfebb0",
+      "params": {
+        "characterId": "cmxt9bw9x004igx8lxv0a952i",
+        "action": "custom",
+        "name": "Battle 00 air",
+        "loop": false,
+        "prompt": "Fixed level horizontal camera at the height of the waist. One acrobatic BACKFLIP into a diving ground slam. Crouch with tail low, launch UP and BACK rotating heels over head, the lightning shaped tail uppercuts from low to high. In the middle of the clip show the whole body UPSIDE DOWN, ears pointing down and hind feet overhead. Complete the backflip, tuck in midair facing the initial direction, then dive forward and DOWN. Land in a very low superhero kneel with one short front paw planted. Hold briefly, rise into the starting pose. Track the action in place with fixed camera angle and magnification. Keep one complete character inside its frame including ears and tail, thick dark outlines, golden yellow pixel art on plain background. Pure body animation with empty air around the figure.",
+        "frameSize": 256,
+        "frameCount": 0,
+        "idempotencyKey": "poketsoul-directfight-v1-cmxt9bw9x004igx8lxv0a952i-air"
+      },
+      "usage": {
+        "creditsUsed": 15,
+        "creditsRemaining": 28
+      },
+      "start": 1797614973721,
+      "status": "succeeded",
+      "sheets": {
+        "86706c1a-2ded-4481-bfd7-7894e5f1af3c": "northwest",
+        "f4b8113d-df21-4672-b5d0-f9b233d4cb28": "northeast",
+        "af91d92d-4bbc-42c9-8b84-27205475de57": "up",
+        "dacfcb68-0259-4704-ba8e-21f2a6a3b155": "left",
+        "377bafed-9e68-4515-ac4a-4755e5b1eb32": "southeast",
+        "dfe3782d-a952-4313-a8ec-558575b1c149": "southwest",
+        "0702e59b-72da-428f-8800-77fd7e90043d": "down",
+        "dc2efdc9-99d1-44fc-9191-c267e5630c05": "right"
+      },
+      "checked": 1797616411693,
+      "ids": [
+        "86706c1a-2ded-4481-bfd7-7894e5f1af3c",
+        "af91d92d-4bbc-42c9-8b84-27205475de57",
+        "f4b8113d-df21-4672-b5d0-f9b233d4cb28",
+        "dacfcb68-0259-4704-ba8e-21f2a6a3b155",
+        "dc2efdc9-99d1-44fc-9191-c267e5630c05",
+        "dfe3782d-a952-4313-a8ec-558575b1c149",
+        "0702e59b-72da-428f-8800-77fd7e90043d",
+        "377bafed-9e68-4515-ac4a-4755e5b1eb32"
+      ],
+      "done": true
+    }
+  },
+  "characterId": "cmxt9bw9x004igx8lxv0a952i"
+}

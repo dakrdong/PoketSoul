@@ -60,8 +60,8 @@ test('네 발 보행 중 대각선 접지와 일어설 때 지면 관통 검사'
 test('단일 실행 파일과 내보낸 GLB를 다시 불러와 동작 확인',async()=>{
   const html=await readFile('index.html','utf8');
   assert.ok(!/<script[^>]+src=|<link[^>]+href=|<img[^>]+src=/.test(html));
-  const bytes=await readFile('Pikachu.glb');
-  const {scene,animations}=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+  const {bin}=await import('./model.mjs');
+  const {scene,animations}=await new GLTFLoader().parseAsync(bin,'');
   const mixer=new AnimationMixer(scene);
   assert.deepEqual(animations.map(a=>a.name),['Idle','Cheer','Run','Dodge','Spark']);
   for(const clip of animations) {

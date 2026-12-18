@@ -1,4 +1,10 @@
-# PoketSoul HD-2D 다각도 도트 스프라이트 생성 파이프라인 가이드
+# PoketSoul 스프라이트 제작 가이드
+
+현재 게임의 원본, 시트 조립 순서, 조작법과 검수 방법은 [AutoSprite 제작 가이드](tools/autosprite/README.md)에 있습니다. 게임만 다시 빌드할 때는 `npm.cmd run build`를 실행합니다. 현재 정본 시트와 게임 빌드에는 로컬 생성 모델이 필요하지 않습니다.
+
+## 보관용 문서 · 초기 ComfyUI 실험
+
+아래는 이전 제작 방식입니다. 일부 모델과 중간 시트는 정리했습니다.
 
 생성형 AI(로컬 **ComfyUI + Qwen-Image-Edit-2511 Multi-Angle LoRA**, 무료·무제한)로 **4단계 고도(`-30° · 0° · +30° · +60°`) × 8방향** 캐릭터 원화를 생성하고, [`tools/pixelize_sprites.py`](tools/pixelize_sprites.py)로 도트 후처리해 `PoketSoul` 3D 초원 씬에 적용하는 전체 가이드입니다.
 

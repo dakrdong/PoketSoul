@@ -61,7 +61,11 @@ function terrain(scene,hero) {
   }
   g.computeVertexNormals();
   const mat=new T.ShaderMaterial({
-    uniforms:{stride:{value:new T.Vector3()},centers:{value:new T.Vector3()},hero:{value:hero.position},lift:{value:0},charge:{value:0}},
+    uniforms:{stride:{value:new T.Vector3()},centers:{value:new T.Vector3()},hero:{value:hero.position},lift:{value:0},charge:{value:0},
+      flash:{value:new T.Vector3()},sunAxis:{value:new T.Vector2()},
+      reflection:{value:new T.Vector4()},
+      atlas:hero.material.uniforms.atlas,cell:hero.material.uniforms.index,
+      cellSize:hero.material.uniforms.cellSize,padding:hero.material.uniforms.padding,flipX:hero.material.uniforms.flipX},
     vertexShader:`
       varying vec3 v;
       varying float shade;
@@ -71,6 +75,14 @@ function terrain(scene,hero) {
     fragmentShader:`varying vec3 v;
       varying float shade;
       uniform vec3 hero;
+      uniform vec3 flash;
+      uniform vec4 reflection;
+      uniform vec2 sunAxis;
+      uniform sampler2D atlas;
+      uniform vec4 cell;
+      uniform vec2 cellSize;
+      uniform float padding;
+      uniform float flipX;
       uniform vec3 centers;
       uniform vec3 stride;
       uniform float lift;
@@ -96,13 +108,35 @@ function terrain(scene,hero) {
           if(v.x<-.9) offset.x=v.x-centers.x;
           if(v.x>1.15) offset.x=v.x-centers.z;
         }
+        // Use the current ink silhouette for a short cast shadow. The two
+        // concentric, soft contact shadows below still anchor the feet.
+        vec2 groundUV=vec2(dot(offset,sunAxis),dot(offset,vec2(sunAxis.y,-sunAxis.x)));
+        float up=(groundUV.y+.11)/.58-hero.y;
+        vec2 texel=vec2(cellSize.x*.5+(groundUV.x-.39*(up+hero.y))*41.,cellSize.y-7.-padding-up*41.);
+        if(flipX>.5)texel.x=cellSize.x-texel.x;
+        if(centers.z<=0. && min(texel.x,texel.y)>0. && texel.x<cellSize.x && texel.y<cellSize.y){
+          vec2 uv=(cell.xy+texel/cellSize)/cell.zw;
+          float coverage=texture2D(atlas,uv).a;
+          c=mix(c,vec3(.06,.29,.29),coverage*.28*(1.-lift*.65));
+        }
+        // Warm reflected flash on the ground, with a cool shadow opposite the blow.
+        vec2 groundDelta=offset+flash.xy*(.25+.2*lift);
+        float penumbra=1.-smoothstep(.32,.98,length(groundDelta*vec2(1.,1.35)));
+        float falloff=1.-smoothstep(.15,1.78,length(p-hero.xz-flash.xy));
+        c=mix(c,vec3(1.,.94,.49),flash.z*falloff*.84);
+        c=mix(c,vec3(.07,.31,.27),penumbra*flash.z*.56);
         vec2 moving=vec2(dot(offset,stride.yx*vec2(1.,-1.)),dot(offset,stride.xy));
         offset=mix(vec2(length(offset*vec2(1.,1.46)),0.),vec2(length(moving*vec2(1.,.663)),0.),stride.z);
+        offset.x/=cellSize.x>200.?2.8:1.;
         float shadow=offset.x;
         float contact=offset.x;
         c=mix(c,vec3(.151,.47,.346),.62*(1.-smoothstep(.55,.68,shadow))*(1.-lift*.42));
         c=mix(c,vec3(.099,.319,.228),.78*(1.-smoothstep(.26,.485,contact))*(1.-lift));
-        c+=charge*vec3(.46,.30,.04)*(1.-smoothstep(.05,1.95,contact));
+        vec3 light=reflection.w>0.?vec3(.10,.54,.76):vec3(.52,.31,.045);
+        float halo=1.-smoothstep(.08,1.95,contact);
+        c+=charge*light*floor(halo*5.+.5)*.2;
+        float spill=1.-smoothstep(.04,.94,length(v.xz-hero.xz-reflection.xy));
+        c+=light*reflection.z*floor(spill*4.+.5)*.25;
         gl_FragColor=vec4(c,1.);
       }`
   });
@@ -158,7 +192,7 @@ function scenery(scene) {
   scene.add(new T.Mesh(geo,flatMaterial()));
 }
 
-function grass(scene) {
+function grass(scene,plants) {
   const rng=seedRandom(541);
   const parts=[];
   function tuft(g,col) {
@@ -180,12 +214,14 @@ function grass(scene) {
     const a=rng()*Math.PI*2,r=1.1+Math.pow(rng(),.6)*13.4;
     const x=Math.sin(a)*r,z=Math.cos(a)*r;
     const h=(.042+.12*rng())*Math.min(1,r*.36);
+    plants.push(new T.Vector3(x,h,z));
     const palette=rng()<.62?[0x55a34e,0x73ba45,0x93d348]:[0x91c641,0xbadd52,0xe5ec7a];
     for(let q=-1;q<=1;q++){
       blade(x+q*.034,z,h*(1-.34*Math.abs(q)),.045,rng()*.9,q*h*.44,palette[q+1]);
     }
   }
   function flower(x,z,h,col) {
+    plants.push(new T.Vector3(x,h,z));
     blade(x,z,h,.023,0,.005,0x428749);
     blade(x,z,h*.61,.041,0,-.061,0x499842);
     const angle=rng()*1.34-.67;
@@ -208,12 +244,20 @@ function grass(scene) {
   scene.add(new T.Mesh(mergeGeometries(parts),flatMaterial()));
 }
 
-export function meadow(scene,hero) {
+export function meadow(scene,hero,plants=[]) {
   const dome=sky(scene);
   const ground=terrain(scene,hero);
   scenery(scene);
-  grass(scene);
-  return (t,camera,jump,charge,centers,running)=>{
+  grass(scene,plants);
+  return (t,camera,jump,charge,centers,running,impact,tip,boost)=>{
+    ground.flash.value.copy(impact);
+    const yaw=hero.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw);
+    const reflected=ground.reflection.value;
+    if(tip)reflected.set(tip.x*cs+tip.z*sn,tip.z*cs-tip.x*sn,
+      .93/(1+Math.max(0,hero.position.y+tip.y)*1.3),Number(boost));
+    else reflected.set(0,0,0,Number(boost));
+    const axis=camera.matrixWorld.elements;
+    ground.sunAxis.value.set(axis[0],axis[2]).normalize();
     ground.stride.value.set(Math.sin(hero.rotation.y),Math.cos(hero.rotation.y),running);
     if(centers)ground.centers.value.copy(centers);
     else ground.centers.value.setScalar(0);

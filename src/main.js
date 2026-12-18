@@ -1,29 +1,127 @@
 import * as T from 'three';
 import {sprites} from './sprites.js';
-import {animation,elevations} from './animation.js';
+import {animation,elevations,facing} from './animation.js';
+import {pixelEffects} from './pixel-effects.js';
+import {Opponent} from './combat.js';
+import {battleHud} from './hud.js';
+import {motionClock,turtle,heroName,query,initialPitch,contactInset} from './auto-motion.js';
+import {reviewMotions} from './auto-review.js';
+import vitalsArt from '../sprites/hud/vitals.png';
+import gearArt from '../sprites/hud/gear.png';
+import currencyArt from '../sprites/hud/souls.png';
 import {pixelRenderer} from './pixel.js';
 import {meadow} from './meadow.js';
-import {particles} from './fx.js';
+import {particles,attackTrails} from './fx.js';
 import {Player} from './movement.js';
+import {electricFX} from './electric.js';
+import {electric,pilot} from './attacks.js';
 
 const canvas=document.querySelector('canvas'), help=document.querySelector('#help');
-const button=document.querySelector('button'), keys=new Set();
+const button=document.querySelector('#helpToggle'), keys=new Set();
+for(const [id,url] of Object.entries({vitals:vitalsArt,gear:gearArt,souls:currencyArt})){
+  document.getElementById(id).src=url;
+}
+const motion=motionClock();
+const review=query.has('review');
+document.querySelectorAll('#switcher a')[turtle?1:0].setAttribute('aria-current','page');
+document.body.classList.add('demo',turtle?'turtle':'mouse');
+document.title=heroName+' · 초원';
+canvas.setAttribute('aria-label',document.title);
+const reviewLink=document.querySelector('#reviewLink');
+const heightControls=document.querySelectorAll('#heights button');
+function showHeight(tier){
+  heightControls.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===tier)));
+  document.querySelectorAll('#switcher a').forEach((link,i)=>{if(i<2)link.href='?hero='+(i?'blastoise':'auto')+'&pitch='+elevations[tier];});
+  reviewLink.href='?hero='+(turtle?'blastoise':'auto')+'&review=1&pitch='+elevations[tier];
+}
+if(review)reviewMotions();
+else startGame();
+function startGame(){
+function selectHeight(tier){
+  elevation=elevations[tier]*Math.PI/180;
+  pitch=tier;
+  showHeight(tier);
+  tell('고도 '+(elevations[tier]>0?'+':'')+elevations[tier]+'° · '+pitchNames[tier]);
+}
+heightControls.forEach((b,i)=>b.onclick=()=>{selectHeight(i);b.blur();});
+showHeight(initialPitch);
+const speedInput=document.querySelector('#speed'), speedVal=document.querySelector('#speedVal');
+const speedLabel=document.querySelector('#speedbar label');
+let timeScale=1,frozen=false;
+function freeze(value){
+  frozen=value;
+  canvas.dataset.paused=String(frozen);
+  document.getElementById('paused').hidden=!frozen;
+}
+function setSpeed(v){
+  timeScale=Math.max(.1,Math.min(2,Math.round(v*20)/20));
+  if(speedInput) speedInput.value=String(timeScale);
+  if(speedVal) speedVal.textContent=timeScale.toFixed(2)+'x';
+}
+if(new URLSearchParams(location.search).get('speed')==='0.25')setSpeed(.25);
+if(speedInput){
+  speedInput.addEventListener('input',()=>setSpeed(parseFloat(speedInput.value)));
+  speedInput.addEventListener('change',()=>speedInput.blur());
+  speedInput.addEventListener('pointerup',()=>speedInput.blur());
+  speedInput.addEventListener('keydown',e=>{if(e.code==='Space'||e.code.startsWith('Arrow')){e.preventDefault();speedInput.blur();}});
+}
+if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
+addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
 const player=new Player();
-const {root,display}=sprites(scene,canvas);
-const field=meadow(scene,root),fx=particles(scene);
+const {root,display,silhouette,displayTarget,ready}=sprites(scene,canvas);
+const pixels=pixelEffects(scene,canvas,silhouette);
+const updateHud=battleHud();
+const plants=[];
+const field=meadow(scene,root,plants),fx=particles(scene,plants);
+const slash=attackTrails(scene);
+const discharge=electricFX(scene,canvas);
+let previewCombo=0,previewStrong=false,previewLevel=0,showTrails=true;
+const impact=new T.Vector3();
 let output;
 try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 
-let mode=0, t=0,az=0,elevation=.119,pitch=1,range=6.32,drag=null, orbit=false;
+const homeRange=turtle?12.64:6.32;
+let mode=turtle?3:0, t=0,az=0,elevation=elevations[initialPitch]*Math.PI/180,pitch=initialPitch,range=homeRange,drag=null, orbit=false;
+if(!turtle&&/^[0-7]$/.test(query.get('dir')))az=-Number(query.get('dir'))*Math.PI/4;
 let cheer=0, targetCheer=0, sheet=false;
-const centers=new T.Vector3(-2.13,.14,2.1);
+const centers=turtle?new T.Vector3(-5.6,.14,5.6):new T.Vector3(-2.13,.14,2.1);
 function compareViews(show){sheet=show;}
 let previous=0, noticeTimer, orbitDelay=0;
 const focus=new T.Vector3(), eye=new T.Vector3(), look=new T.Vector3();
 const pitchNames=['로우앵글','아이레벨','쿼터뷰','하이앵글'];
 const message=document.querySelector('#status');
+const ruler=document.querySelector('#ruler'),measure=document.querySelector('#measure');
+let measureRange=10.8;
+const projectedFoot=new T.Vector3(), depthPoint=new T.Vector3();
+// Eye-level crown heights in the eight idle views. Keep the same reference at other pitches.
+const standingHeights=[45,43,46,44,44,44,46,43];
+function setMeasure(on){
+  ruler.hidden=!on;
+  measure.setAttribute('aria-pressed',String(on));
+  if(on){
+    sheet=false;
+    measureRange=10.8;
+    tell('정수리 기준 4배 · 드래그 / V 회전 · 5~8 고도');
+  }else if(camera.view?.enabled)camera.clearViewOffset();
+}
+measure.onclick=()=>{setMeasure(ruler.hidden);measure.blur();};
+function positionRuler(dir){
+  // Use the sprite shader's projection depth and pixel snapping for the ground line.
+  projectedFoot.copy(player.position).setY(0).project(camera);
+  depthPoint.copy(player.position).setY(.97).applyMatrix4(camera.matrixWorldInverse);
+  const scale=6.32/(180*Math.max(.5,-depthPoint.z));
+  const height=standingHeights[dir]*4*scale;
+  const y=Math.min(.78,1-Math.min(.36,(innerWidth<=560?150:116)/innerHeight));
+  const x=innerWidth<560?.32:.41;
+  camera.setViewOffset(innerWidth,innerHeight,
+    ((1+projectedFoot.x)*.5-x)*innerWidth,((1-projectedFoot.y)*.5-y)*innerHeight,
+    innerWidth,innerHeight);
+  ruler.style.left=(x+Math.min(.09,32*scale/camera.aspect))*100+'%';
+  ruler.style.bottom=Math.round((1-y)*canvas.height)/canvas.height*100+'%';
+  ruler.style.height=height*100+'%';
+}
 function resize(){
   output.resize(mode);
   camera.aspect=innerWidth/innerHeight;
@@ -38,21 +136,90 @@ function tell(s) {
 function toggle(show) {
   help.hidden=!show;
   button.setAttribute('aria-expanded',String(show));
-  button.querySelector('path').setAttribute('d',show?'M2 2h2v2H2z M4 4h2v2H4z M6 6h2v2H6z M8 8h2v2H8z M10 10h2v2h-2z M10 2h2v2h-2z M8 4h2v2H8z M4 8h2v2H4z M2 10h2v2H2z':'M4 1h6v2H4z M2 3h2v3H2z M10 3h2v4h-2z M8 6h2v2H8z M6 7h2v3H6z M6 11h2v2H6z');
+  button.setAttribute('aria-label',show?'메뉴 닫기':'조작키와 시연 메뉴');
 }
 button.onclick=()=>{toggle(help.hidden);button.blur();};
+function practice(){
+  if(player.combat.targets[0]?.hp===0)player.combat.targets.length=0;
+  if(player.combat.targets.length){
+    player.combat.targets.length=0;
+    tell('허수아비 해제');
+    return;
+  }
+  sheet=orbit=false;
+  // Position a training partner just within reach of a first forward swipe.
+  const yaw=player.yaw;
+  const x=player.position.x+1.65*Math.sin(yaw),z=player.position.z+1.65*Math.cos(yaw);
+  player.combat.targets.push(new Opponent(x,z,yaw+Math.PI*1.25));
+  az=yaw-Math.PI*.39;
+  selectHeight(2);
+  tell('허수아비 · J 기본 공격 / U 강공격');
+}
 function reset(){
+  freeze(false);
+  setMeasure(false);
+  previewCombo=0;
   compareViews(false);
   player.reset();
   focus.copy(player.position);
-  az=0;elevation=.119;pitch=1;range=6.32;cheer=targetCheer=0;orbit=false;orbitDelay=0;
+  az=0;elevation=elevations[initialPitch]*Math.PI/180;pitch=initialPitch;showHeight(pitch);range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
   keys.clear();
+}
+function previewElectric(){
+  previewLevel=previewLevel%4+1;
+  playCombo(previewLevel,true);
+}
+const electricButton=document.querySelector('#electric');
+electricButton.onclick=()=>{previewElectric();toggle(false);electricButton.blur();};
+for(const b of document.querySelectorAll('#routes button')){
+  b.onclick=()=>{playCombo(Number(b.dataset.level),true);toggle(false);b.blur();};
+}
+function playCombo(count=3,strong=false){
+  freeze(false);
+  previewStrong=strong;
+  // Replay the pilot without changing the current camera, direction or speed.
+  sheet=false;orbit=false;
+  const yaw=player.yaw;
+  const origin=player.position.clone();
+  player.reset(true);
+  if(player.combat.targets.length)player.position.copy(origin);
+  player.yaw=yaw;
+  focus.copy(player.position);
+  previewCombo=count;
+  player.lightAttack(keys,az);
+}
+const practiceButton=document.querySelector('#practice');
+practiceButton.onclick=()=>{practice();practiceButton.blur();};
+const hold=document.querySelector('#hold');
+hold.onpointerdown=e=>{hold.setPointerCapture(e.pointerId);keys.add('KeyY');};
+hold.onlostpointercapture=()=>keys.delete('KeyY');
+const finishButton=document.querySelector('#finish');
+finishButton.onclick=()=>{playCombo(5);toggle(false);finishButton.blur();};
+const comboButton=document.querySelector('#combo');
+comboButton.onclick=()=>{playCombo();toggle(false);comboButton.blur();};
+const demo=query.get('demo');
+if(!turtle&&/^(combo|heavy[1-4])$/.test(demo)){
+  ready.then(()=>{
+    practice();
+    if(query.has('pitch'))selectHeight(initialPitch);
+    if(demo==='combo')playCombo(5);
+    else playCombo(Number(demo.at(-1)),true);
+  });
 }
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey) return;
-  if(e.code==='Escape'){toggle(false);button.blur();return;}
-  if(e.target===button && (e.code==='Space'||e.code==='Enter')) return;
-  if(sheet && /^(Key[WASDCEV]|Space|Arrow)/.test(e.code))reset();
+  if(e.code==='Escape'){if(help.hidden)setMeasure(false);toggle(false);button.blur();return;}
+  if(e.target instanceof HTMLButtonElement && (e.code==='Space'||e.code==='Enter'))return;
+  if(e.code==='Digit9'||e.code==='Pause'){
+    if(!e.repeat)freeze(!frozen);
+    return;
+  }
+  if(frozen&&/^(Key[JUYN]|Space)$/.test(e.code))return;
+  if(/^Key[EFKLQTXZ]$/.test(e.code))return;
+  if(turtle&&/^Key[BGIJMNOUY]$/.test(e.code))return;
+  if(turtle&&e.code==='Space'){e.preventDefault();return;}
+  if(sheet && /^(Key[WASDCVJUNY]|Space|Arrow)/.test(e.code))reset();
+  if(!ruler.hidden&&/^Key[BIJNOUY]$/.test(e.code))setMeasure(false);
   keys.add(e.code);
   if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();
   if(e.repeat)return;
@@ -62,11 +229,27 @@ addEventListener('keydown',e=>{
     case 'Digit2':reset();az=-Math.PI/2;break;
     case 'Digit3':reset();az=Math.PI;break;
     case 'Digit4':{const show=!sheet;reset();compareViews(show);break;}
+    case 'Digit5':case 'Digit6':case 'Digit7':case 'Digit8':selectHeight(Number(e.code.at(-1))-5);break;
     case 'KeyT':if(sheet)reset();targetCheer=1-targetCheer;break;
-    case 'KeyC':targetCheer=0;az=player.yaw+Math.PI;range=10.55;elevation=.245;orbit=false;break;
+    case 'KeyN':practice();break;
+    case 'KeyY':sheet=false;targetCheer=0;break;
+    case 'KeyC':targetCheer=0;az=player.yaw+Math.PI;range=turtle?15:10.55;elevation=.245;orbit=false;break;
     case 'KeyV':orbit=!orbit;break;
+    case 'KeyM':setMeasure(ruler.hidden);break;
     case 'KeyP':mode=(mode+1)%output.levels;resize();tell(canvas.width+' × '+canvas.height);break;
     case 'Space':player.dodge();break;
+    case 'KeyF':player.startJump();break;
+    case 'KeyQ':player.startDashFwd(keys,az);break;
+    case 'KeyZ':player.startDashSide(1);break;
+    case 'KeyX':player.startDashSide(-1);break;
+    case 'KeyI':playCombo();break;
+    case 'KeyO':playCombo(5);break;
+    case 'KeyB':previewElectric();break;
+    case 'KeyG':showTrails=!showTrails;tell(showTrails?'공격 연출 켜짐':'공격 연출 꺼짐');break;
+    case 'KeyJ':player.lightAttack(keys,az);break;
+    case 'KeyU':player.heavyAttack(keys,az);break;
+    case 'KeyK':player.startHit();break;
+    case 'KeyL':player.startKnockdown();break;
     case 'KeyE':player.zap();break;
   }
 });
@@ -75,51 +258,94 @@ addEventListener('blur',()=>{keys.clear();drag=null;canvas.classList.remove('mov
 canvas.addEventListener('pointerdown',e=>{
   if(!help.hidden){toggle(false);return;}
   if(sheet) reset();
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,btn:e.button,moved:false};
   orbit=false;
   canvas.setPointerCapture(e.pointerId);
-  canvas.classList.add('moving');
+  if(e.button===0) canvas.classList.add('moving');
 });
 canvas.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return;
-  az-=(e.clientX-drag.x)*.008;
-  elevation=T.MathUtils.clamp(elevation+(e.clientY-drag.y)*.005,-.55,1.12);
+  if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6) drag.moved=true;
+  if(drag.btn===0 && drag.moved){
+    az-=(e.clientX-drag.x)*.008;
+    elevation=T.MathUtils.clamp(elevation+(e.clientY-drag.y)*.005,-.55,1.12);
+  }
   drag.x=e.clientX;drag.y=e.clientY;
+});
+canvas.addEventListener('pointerup',e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  if(!frozen&&!turtle&&!drag.moved&&ruler.hidden&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=6){
+    if(drag.btn===0)player.lightAttack(keys,az);
+    if(drag.btn===2)player.heavyAttack(keys,az);
+  }
+  drag=null;canvas.classList.remove('moving');
 });
 canvas.addEventListener('lostpointercapture',()=>{drag=null;canvas.classList.remove('moving');});
 canvas.addEventListener('wheel',e=>{
   e.preventDefault();
   if(sheet) reset();
-  range=T.MathUtils.clamp(range*Math.exp(.0011*e.deltaY*(e.deltaMode===1?16:1)),3.65,12.5);
+  const zoom=Math.exp(.0011*e.deltaY*(e.deltaMode===1?16:1));
+  if(!ruler.hidden)measureRange=T.MathUtils.clamp(measureRange*zoom,10.2,17);
+  else range=T.MathUtils.clamp(range*zoom,turtle?9:3.65,turtle?24:12.5);
 },{passive:false});
 addEventListener('resize',resize);
 resize();
 const tanHalfFov=Math.tan(T.MathUtils.degToRad(camera.fov*.5));
 function tick(now){
-  const dt=Math.min(.05,(now-previous)/1000);
+  const rawDt=Math.min(.05,(now-previous)/1000);
   previous=now;
+  if(previewCombo&&!frozen){
+    if(previewStrong && player.comboStep===previewCombo)player.heavyAttack(keys,az);
+    if(!player.atk||!player.comboStep||player.comboStep>=previewCombo)previewCombo=0;
+    else if(!player.queuedAtk)player.lightAttack(keys,az);
+  }
+  const dt=frozen?0:player.advance(rawDt*timeScale,keys,az);
   t+=dt;
-  player.advance(dt,keys,az);
-  if(player.speed>.01 || player.roll) orbitDelay=.85;
-  orbitDelay-=dt;
+  if(player.atkEvent){
+    tell(player.atkEvent);
+    player.atkEvent=null;
+  }
+  const acting=player.speed>.01 || player.busy() || player.jump;
+  if(acting) orbitDelay=.85;
+  orbitDelay-=rawDt;
   if(orbit && orbitDelay<=0)az+=.42*dt;
-  const lift=Math.sin(Math.PI*player.roll), glow=Math.sin(Math.PI*player.spark);
-  if(player.speed>.12||player.roll) targetCheer=0;
+  const lift=Math.min(1,player.height/1.12);
+  const dashGlow=Math.sin(Math.PI*(player.dashFwd||player.dashSide))*.75;
+  const atkGlow=(player.atk==='atk5'||player.atk==='atk_heavy')?Math.sin(Math.PI*player.atkT)*.85:0;
+  const combat=player.combat,target=sheet?null:combat.targets[0];
+  const voltage=combat.powered?.84+.14*Math.sin(t*23):combat.charging?.2+combat.energy*.006:0;
+  const glow=Math.max(Math.sin(Math.PI*player.spark),dashGlow,atkGlow,showTrails?voltage:0);
+  updateHud(combat,target);
+  if(player.speed>.12||player.busy()||player.jump) targetCheer=0;
   cheer=T.MathUtils.damp(cheer,targetCheer,10,dt);
   const state=animation(player,t,az,cheer>.5,elevation,pitch);
+  state.motion=motion(player,t,state);
+  const action=state.motion.clip;
+  if(canvas.dataset.motion!==action)canvas.dataset.motion=action;
+  canvas.dataset.cel=state.motion.index;
   if(state.pitch!==pitch){
     pitch=state.pitch;
+    showHeight(pitch);
     const deg=elevations[pitch];
     tell(`고도 ${deg>0?'+':''}${deg}° · ${pitchNames[pitch]}`);
   }
   root.position.copy(player.position);
   root.rotation.y=player.yaw;
-  display(state,sheet?centers:null,glow);
-  root.position.y=lift*.28;
+  display(state,sheet?centers:null,glow,showTrails?player:null);
+  root.position.y=player.height;
+  displayTarget(target,target?facing(target.yaw,az):0,pitch);
   focus.lerp(player.position,1-Math.exp(-dt*17));
   eye.copy(focus);
-  eye.y=.97-.136*player.speed;
-  const distance=range*Math.max(1,(sheet?1.78:.91)/camera.aspect);
+  if(target&&target.position.distanceTo(player.position)<3.6)eye.lerp(target.position,.35);
+  const strong=player.atk==='atk_heavy'?(player._atkChainFrom||1):0;
+  // Show the leading edge of a wide discharge without changing manual zoom.
+  const frameWide=strong>=2 && showTrails
+    ? T.MathUtils.smoothstep(player.atkT,0,pilot.atk_heavy.impact)*
+      (1-T.MathUtils.smoothstep(player.atkT,.64,1)):0;
+  eye.y=(turtle?1.92:.97)-.136*player.speed-.46*frameWide;
+  const pullback=frameWide?(electric[strong].reach-1.8)*frameWide*(1.1+2.4*Math.max(0,Math.sin(elevation))):0;
+  const distance=ruler.hidden?(range+pullback)*Math.max(1,(sheet?(turtle?2.26:1.78):.91)/camera.aspect)
+    :measureRange*Math.max(1,.6/camera.aspect,480/innerHeight);
   const minCamY=.24;
   const rawY=eye.y+distance*Math.sin(elevation);
   let camY=rawY, horiz=distance*Math.cos(elevation);
@@ -134,12 +360,43 @@ function tick(now){
     const maxExtra=Math.max(0,maxLookY-eye.y);
     if(maxExtra>0) look.y=eye.y+maxExtra*Math.tanh(under/(maxExtra+.001));
   }
+  // Frame a standing character around 62% of screen height. Project the
+  // neutral ground plane only so the jump, follow lag and hit shake still read.
+  if(!sheet&&ruler.hidden){
+    const slope=(camY-look.y)/horiz;
+    const projected=.5+look.y/(2*tanHalfFov*(horiz+camY*slope));
+    const feet=turtle?Math.min(.91,.60+.235*homeRange/distance):Math.min(.86,.62+.15*6.32/distance)-.05*frameWide;
+    const inset=contactInset[pitch]*6.32/(180*(distance+(eye.y-.97)*Math.sin(elevation)));
+    camera.setViewOffset(innerWidth,innerHeight,0,Math.round((projected-feet+inset)*innerHeight),innerWidth,innerHeight);
+  }else if(camera.view?.enabled)camera.clearViewOffset();
   camera.position.set(eye.x+Math.sin(az)*horiz,camY,eye.z+Math.cos(az)*horiz);
+  if(showTrails && (strong||['atk3','atk4','atk5'].includes(player.atk)) && player.impactAge<.135){
+    const phase=player.impactAge/.135;
+    const amplitude=distance*2*tanHalfFov/180*(strong?1.15+strong*.45:player.atk==='atk5'?2.9:1.7)*(1-phase)**2;
+    const dx=amplitude*Math.cos(phase*20),dy=amplitude*Math.sin(phase*26)*.75;
+    const shake=new T.Vector3(Math.cos(az)*dx,dy,-Math.sin(az)*dx);
+    camera.position.add(shake);
+    look.add(shake);
+  }
   camera.lookAt(look);
   camera.updateMatrixWorld();
-  field(t,camera,lift,glow,sheet?centers:null,player.speed);
-  fx(t,dt,player,camera);
+  if(!ruler.hidden){
+    camera.clearViewOffset();
+    positionRuler(state.dir);
+  }
+  const power=showTrails && player.atk && !sheet
+    ? Math.max(0,1-player.impactAge/.165)**2*(strong?.56+strong*.21:player.atk==='atk5'?1.35:player.atk==='atk3'?1:.57):0;
+  const bearing=player.yaw+(strong?0:player.atk==='atk1'?-.55:.55);
+  const offset=player.atk==='atk5'||strong>=3?0:.98;
+  impact.set(Math.sin(bearing)*offset,Math.cos(bearing)*offset,power);
+  const tip=slash(state,player,showTrails&&!sheet&&!!player.atk);
+  field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered);
+  if(showTrails||!player.atk)fx(t,dt,player,camera);
+  else fx(t,dt,{...player,atk:null},camera);
+  discharge(player,showTrails&&!sheet&&!turtle,tip);
+  pixels(player,state,dt,showTrails&&!sheet&&!turtle);
   output.render(scene,camera);
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
+}

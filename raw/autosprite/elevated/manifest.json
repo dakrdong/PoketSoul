@@ -1,0 +1,24 @@
+{
+  "p30": {
+    "packJob": "rose_61b0d7f89a018dedce2cab66ab70be9a21a1fc641a500617",
+    "sheets": {
+      "northwest": "b8069dda-610e-41b8-9cb8-ed4401e46736",
+      "up": "8b4ef917-ca40-40a2-a537-368fe2ffc743",
+      "northeast": "f400c61a-e37d-4517-bbe5-ad814332f4be",
+      "left": "bd4b4c6a-b0d5-45a6-a139-2b3b98faa951",
+      "right": "293d00f1-aca9-4c9d-95af-84375f5d97b1",
+      "southwest": "bd5635a0-7594-409a-94af-f78cfc51ce33",
+      "down": "716e5708-664d-42e8-ad1e-6db7c47b77f0",
+      "southeast": "5ba67d00-a69c-411f-93e2-54e8570cc4fe"
+    }
+  },
+  "p60": {
+    "sheets": {
+      "down": "cmxsyzy13008yrtycx6e9yqfy",
+      "southeast": "cmxsz064u00dvvdy8zv0m5f9m",
+      "right": "cmxsz5jyu00dwbwh9v3zgkckx",
+      "northeast": "cmxsz5jy100dubwh9yp13b7nc",
+      "up": "cmxsyzyrg0092rtyc0paambsh"
+    }
+  }
+}

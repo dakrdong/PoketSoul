@@ -46,17 +46,24 @@ export async function modelMotion(renderer){
   ink.frustumCulled=false;
   const frames=[];
   const clear=new T.Color();
-  function draw(slot,dir,look=0){
+  const facing=new T.Vector3();
+  function draw(slot,dir,look=0,profile=0){
     const target=frames[slot]??=new T.WebGLRenderTarget(width,height,{...nearest,depthBuffer:false});
     scene.rotation.y=dir*Math.PI/4;
     renderer.setRenderTarget(samples);
-    // Only the side view turns the head. Keep its collar adjustment local
-    // to this draw, as the comparison views share the same mixer.
+    const collarWeight=Math.abs(look)/fullTurn;
+    // Keep the near eye visible in profile. Follow the actual turn, so
+    // the face turns away with the body during a spin or somersault.
+    if(profile){
+      head.getWorldDirection(facing);
+      const edge=1-T.MathUtils.smoothstep(Math.abs(facing.z),.04,.62);
+      look+=profile*edge*Math.sign(head.matrixWorld.elements[2]);
+    }
     const collar=look<0?shapes.CollarRight:shapes.CollarLeft;
     if(look){
       forward.copy(head.quaternion);
       head.rotateY(look);
-      weights[collar]=Math.abs(look)/fullTurn;
+      weights[collar]=collarWeight;
     }
     try{renderer.render(scene,camera);}
     finally{
@@ -141,7 +148,8 @@ export async function modelMotion(renderer){
     mesh.material.uniforms.moving.value=stride;
     try{
       prepareDive(player,!compare && action==='atk5' && progress>=pilot.atk5.push[0] && progress<pilot.atk5.impact);
-      draw(0,dir,gaitHeadYaw(dir,pitchDegrees,stride));
+      const profile=rolling?0:Math.abs(gaitHeadYaw(dir,pitchDegrees,(1-stride)*.49));
+      draw(0,dir,gaitHeadYaw(dir,pitchDegrees,stride),profile);
       if(compare)draw(1,0);
       if(compare)draw(2,4);
       present(show,compare);

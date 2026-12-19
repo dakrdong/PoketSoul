@@ -409,7 +409,15 @@ function tick(now){
     camera.setViewOffset(innerWidth,innerHeight,0,Math.round((projected-feet+inset)*innerHeight),innerWidth,innerHeight);
   }else if(camera.view?.enabled)camera.clearViewOffset();
   camera.position.set(eye.x+Math.sin(az)*horiz,camY,eye.z+Math.cos(az)*horiz);
-  if(showTrails && (strong||['atk3','atk4','atk5'].includes(player.atk)) && player.impactAge<.135){
+  if(showTrails && pilot[player.atk]?.contactStop && combat.strike?.hits.length && player.impactAge<.085){
+    // One short impulse along the attack, damped before the next wind-up.
+    const phase=player.impactAge/.085;
+    const kick=distance*2*tanHalfFov/180*(player.atk==='atk1'?1.1:1.45)*(1-phase)**2;
+    const shake=new T.Vector3(Math.sin(player.yaw),player.atk==='atk1'?.36:-.55,Math.cos(player.yaw))
+      .multiplyScalar(kick*Math.cos(phase*7));
+    camera.position.add(shake);
+    look.add(shake);
+  }else if(showTrails && (strong||['atk3','atk4','atk5'].includes(player.atk)) && player.impactAge<.135){
     const phase=player.impactAge/.135;
     const amplitude=distance*2*tanHalfFov/180*(strong?1.15+strong*.45:player.atk==='atk5'?2.9:1.7)*(1-phase)**2;
     const dx=amplitude*Math.cos(phase*20),dy=amplitude*Math.sin(phase*26)*.75;

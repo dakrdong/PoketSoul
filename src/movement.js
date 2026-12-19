@@ -214,9 +214,10 @@ export class Player {
       this.impactAge+=step;
       if(step===until && track===pilot[this.atk]){
         this.atkT=track.impact;
-        this.hitStop=track.stop/1000;
         this.impactAge=0;
         this.combat.impact(this);
+        const connected=this.combat.strike.hits.length>0;
+        this.hitStop=(connected ? track.contactStop??track.stop : track.stop)/1000;
       }
     }
     return advanced;

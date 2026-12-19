@@ -2,9 +2,9 @@
 export const pilot={
   // Exposures 0–12 play in a buffered chain. The rest recover to idle.
   atk1:{ms:[26,23,23,17,12,9,33,12,11,12,13,14,16,19,20,22,26,32],
-    hit:6,stroke:[3,9],stop:0,push:[.20,.49]},
+    hit:6,stroke:[3,9],stop:0,contactStop:24,push:[.20,.49]},
   atk2:{ms:[27,25,24,18,14,10,36,13,11,12,13,14,17,19,21,23,27,36],
-    hit:6,stroke:[3,9],stop:0,push:[.21,.50]},
+    hit:6,stroke:[3,9],stop:0,contactStop:32,push:[.21,.50]},
   atk3:{ms:[22,25,15,14,14,14,13,13,9,8,9,8,9,8,9,8,14,9,9,8,9,8,9,8,
             10,11,11,12,13,17,22,23,36,53],
     hit:16,stroke:[8,24],stop:46,push:[.21,.64]},

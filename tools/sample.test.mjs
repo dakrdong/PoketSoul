@@ -8,6 +8,7 @@ import {surfaceDepth,index} from './field-registration.mjs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {ATK_SPEC,Player,maxRadius,modelStrides} from '../src/movement.js';
 import {pilot,electric} from '../src/attacks.js';
+import {Opponent} from '../src/combat.js';
 import {animation,cameraFloor,elevationTier,elevations,facing,gaitHeadYaw,modelElevations,modelPitchDegrees,orbitPitch} from '../src/animation.js';
 import {pikachu,pose} from '../src/pikachu.js';
 
@@ -166,6 +167,14 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
   }
   assert.deepEqual(raised,['FootR','PawR','FootL','PawL','FootR']);
   mixer.stopAllAction();
+  for(const clip of [clips.atk5,clips.heavy4,clips.heavy5]){
+    mixer.clipAction(clip).play();
+    const frame=(pilot[clip.name]??pilot.atk_heavy).impact;
+    for(const [joint,y] of contactHeights(clip,frame)){
+      assert.ok(Math.abs(y)<.002,`${clip.name} 착지 중 ${joint} 접지 높이 ${y}`);
+    }
+    mixer.stopAllAction();
+  }
   mixer.clipAction(clips.Run).play();
   for(const [phase,support] of [[0,'Foot'],[.21,null],[.43,'Paw'],[.72,null]]){
     for(const [joint,y] of contactHeights(clips.Run,phase)){
@@ -213,6 +222,28 @@ test('뒷발로 밀거나 발을 접을 때 허벅지 바깥쪽이 발목과 등
     const [ankle,hip,backTop]=back;
     assert.ok(back.every(Number.isFinite)&&hip<Math.min(ankle,backTop)-1.2,`${name} ${phase} 뒷선 ${back}`);
     mixer.stopAllAction();
+  }
+});
+test('1·2타는 명중할 때만 멈추고 그동안 받은 연속 입력을 한 번만 처리한다',()=>{
+  const keys=new Set();
+  for(const distance of [1.65,6]){
+    const player=new Player(modelStrides),target=new Opponent(0,distance,Math.PI);
+    player.combat.targets.push(target);
+    player.lightAttack(keys,0);
+    for(const [name,stop,next] of [['atk1',.024,'atk2'],['atk2',.032,'atk3']]){
+      const track=pilot[name],duration=track.duration/1000;
+      player.advance((track.impact-player.atkT)*duration+.001,keys,0);
+      const pause=distance===6?0:stop-.001;
+      assert.ok(Math.abs(player.hitStop-pause)<1e-6);
+      if(pause)assert.equal(player.atkT,track.impact);
+      player.lightAttack(keys,0);
+      const link=ATK_SPEC[name].cancelAt;
+      player.advance((link-player.atkT)*duration+pause+.001,keys,0);
+      assert.equal(player.atk,next);
+      assert.ok(Math.abs(player.atkT*pilot[next].duration-1)<1e-6);
+    }
+    assert.equal(target.hits,distance===6?0:2);
+    assert.equal(target.totalDamage,distance===6?0:22);
   }
 });
 test('5타와 각 강공격의 연결 자세, 길이, 공중회전과 실제 타격 시점',async()=>{
@@ -298,7 +329,7 @@ test('몸을 낮추고 고개를 돌려도 목과 허벅지 표면이 급하게 
     assert.ok(mesh.morphTargetInfluences.every(w=>w===0));
   }
 });
-test('달리는 옆모습의 볼이 2D 이동 원화의 높이와 좌우 위치를 따라간다',async()=>{
+test('걷기 양쪽 디딤과 달리기에서 볼이 이동 원화 아홉 장의 높이와 좌우 위치를 따라간다',async()=>{
   const {scene,animations}=await loadFieldModel();
   const sheet=PNG.sync.read(await readFile('sprites/autosprite/direct/run_00.png'));
   const {run}=JSON.parse(await readFile('sprites/autosprite/clips.json','utf8'));
@@ -308,8 +339,7 @@ test('달리는 옆모습의 볼이 2D 이동 원화의 높이와 좌우 위치�
     if(position.getX(i)<0 && color.getX(i)>.7 && color.getX(i)<.8)cheek.push(i);
   }
   assert.ok(cheek.length>0);
-  const mixer=new AnimationMixer(scene),clip=animations.find(c=>c.name==='Run');
-  mixer.clipAction(clip).play();
+  const mixer=new AnimationMixer(scene);
   const point=new Vector3(),center=new Vector3();
   const yaw=gaitHeadYaw(2,0,1);
   assert.equal(gaitHeadYaw(6,0,1),-yaw);
@@ -317,6 +347,7 @@ test('달리는 옆모습의 볼이 2D 이동 원화의 높이와 좌우 위치�
   assert.ok(Math.abs(gaitHeadYaw(2,60,1))<Math.abs(yaw));
   // Right-facing cels 9–17, zero based. Measure the red cheek around the
   // field anchor (72, 81) and project the matching 3D vertices at 56 dots/unit.
+  const samples=[];
   for(let i=0;i<9;i++){
     const cell=2*run.count+9+i,ox=cell%run.cols*144,oy=Math.floor(cell/run.cols)*104;
     let sumX=0,sumY=0,n=0;
@@ -326,7 +357,10 @@ test('달리는 옆모습의 볼이 2D 이동 원화의 높이와 좌우 위치�
         sumX+=x-72;sumY+=80-y;n++;
       }
     }
-    mixer.setTime(clip.duration*i/9);
+    samples.push([sumX/n,sumY/n]);
+  }
+  function check(clip,phase,x,y,i){
+    mixer.setTime(clip.duration*phase);
     const forward=head.quaternion.clone();
     head.rotateY(yaw);
     scene.updateMatrixWorld(true);
@@ -334,8 +368,19 @@ test('달리는 옆모습의 볼이 2D 이동 원화의 높이와 좌우 위치�
     for(const j of cheek)center.add(mesh.getVertexPosition(j,point));
     center.multiplyScalar(56/cheek.length);
     head.quaternion.copy(forward);
-    const error=Math.hypot(center.z-sumX/n,center.y-sumY/n);
-    assert.ok(error<1,`원화 ${9+i}번 칸의 볼 중심과 ${error.toFixed(2)}도트 차이`);
+    const error=Math.hypot(center.z-x,center.y-y);
+    assert.ok(error<1,`${clip.name} 원화 ${9+i}번 칸의 볼 중심과 ${error.toFixed(2)}도트 차이`);
+  }
+  for(const clip of animations.filter(c=>c.name==='Run'||c.name==='Walk')){
+    mixer.clipAction(clip).play();
+    samples.forEach(([x,y],i)=>{
+      if(clip.name==='Run')return check(clip,i/9,x,y,i);
+      // Each grounded step follows the same nine cels with a smaller arc.
+      for(const foot of [0,1]){
+        check(clip,(foot+i/9+.055)/2,10.35+.5*(x-9.5),17.55+.38*(y-16.8),i);
+      }
+    });
+    mixer.stopAllAction();
   }
 });
 test('꼬리 뿌리와 회전축이 골반 중앙에 있고 구르기 중 지면을 관통하지 않는다',async()=>{
@@ -391,11 +436,19 @@ test('게임용 모델은 원화 투영 없이 양쪽 볼과 눈, 노란 발과 
   scene.updateMatrixWorld(true);
   const eyes=[new Box3(),new Box3()],cheeks=[new Box3(),new Box3()];
   const tail=new Box3(),soles=[0,0];
+  let nose=-Infinity,mouth=-Infinity,bridge=-Infinity,brow=-Infinity;
   const xyz=[];
   for(let i=0;i<position.count;i++){
     mesh.getVertexPosition(i,point).multiplyScalar(56);
     xyz.push(point.x,point.y,point.z);
     const side=point.x>0?1:0,id=part.getX(i);
+    const y=position.getY(i),z=56*position.getZ(i);
+    if(id===3 && y>.58)nose=Math.max(nose,z);
+    if(id===3 && y<.58)mouth=Math.max(mouth,z);
+    if(id===0 && Math.abs(position.getX(i))<.04){
+      if(y>.626 && y<.642)bridge=Math.max(bridge,z);
+      if(y>.674 && y<.71)brow=Math.max(brow,z);
+    }
     if(id===2)tail.expandByPoint(point);
     if(point.y<.1){
       assert.ok(color.getX(i)>.99 && color.getY(i)>.6 && color.getZ(i)<.05);
@@ -406,6 +459,8 @@ test('게임용 모델은 원화 투영 없이 양쪽 볼과 눈, 노란 발과 
     assert.equal(mesh.skeleton.bones[skinIndex.getX(i)].name,'Head');
     marks[side].expandByPoint(point);
   }
+  assert.ok([nose,mouth,bridge,brow].every(Number.isFinite));
+  assert.ok(nose-mouth>1.15 && nose-bridge>2 && brow>bridge,'이마에서 콧등으로 들어갔다가 코끝이 입보다 앞으로 나와야 함');
   for(const side of [0,1]){
     assert.ok(soles[side]>0);
     const eye=eyes[side].getCenter(new Vector3()),cheek=cheeks[side].getCenter(new Vector3());

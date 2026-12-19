@@ -8,6 +8,8 @@
 
 ## 피카츄
 
+기본 게임의 대기·이동·앞구르기는 [실시간 3D 도트 렌더링](../../docs/TRIPO_ROKOKO.md)을 사용합니다. 이 문서의 해당 시트는 [기존 모습 비교](../../index.html?sprite=1)와 시트 검수, 모델 로드 실패 시 사용합니다. 공격과 충전에는 계속 아래 시트가 쓰입니다.
+
 사용자가 지정한 `C:\ComfyUI\input\pikachu_ref_S.png`, `pikachu_ref_E.png`, `pikachu_ref_N.png`를 각각 정면, 오른쪽, 후면으로 등록했습니다. [생성 기록](manifest.json)에 원화별 SHA-256, 작업별 매개변수, 작업 ID와 방향별 시트 ID가 있습니다. [AutoSprite MCP 설정](https://www.autosprite.io/mcp)으로 OAuth 로그인한 뒤 `get_account`로 연결을 확인했습니다. 로컬 원화에는 `request_upload_url`, `upload_character`, `save_pose`, `set_reference_view`를 사용했습니다.
 
 `generate_isometric_pack`으로 대기와 이동을 한 번씩, 구르기를 두 번 생성했습니다. 구르기 재생성에 15크레딧을 사용했고 0° 정본 네 건의 누적 사용량은 60크레딧입니다. 기존 작업은 `get_job_status`, `get_spritesheet`로 조회합니다. 다시 생성하면 크레딧이 소비될 수 있습니다. 아래 로컬 빌드는 다운로드해 둔 결과만 사용합니다.

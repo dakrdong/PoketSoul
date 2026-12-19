@@ -1,8 +1,8 @@
 # PoketSoul
 
-3D 초원에서 2D 도트 캐릭터를 조작하는 [무료 비상업 팬 프로젝트](FAN_PROJECT.md)입니다. 카메라를 돌리면 8방향과 4개 고도에 맞춰 스프라이트가 바뀝니다.
+3D 초원에서 도트 캐릭터를 조작하는 [무료 비상업 팬 프로젝트](FAN_PROJECT.md)입니다. 피카츄는 대기·이동·앞구르기 중 [3D 모델](models/pikachu.glb)을 현재 시점에서 실시간 도트로 그립니다. 공격과 충전, 거북왕 보행에는 기존 시트를 사용합니다.
 
-**다음 작업은 [Tripo + Rokoko로 거북왕 보행 검증하기](docs/TRIPO_ROKOKO.md)입니다.** 기존 게임은 그대로 플레이할 수 있습니다. 새 모델을 게임에 적용하기 전에 리깅된 파일을 Blender에서 열고 보행 한 주기를 검수합니다.
+[피카츄 3면도와 모션 제작 기록](docs/TRIPO_ROKOKO.md)에서 원본과 게임 적용 범위를 확인할 수 있습니다.
 
 ## 실행
 
@@ -23,6 +23,7 @@ npm.cmd start
 | 입력 | 동작 |
 | --- | --- |
 | WASD 또는 방향키 / Shift | 이동 / 가속 |
+| 1·2·3 / 4 / 9 | 정면·측면·후면 초기화 / 세 방향 비교 / 정지·재개 |
 | 마우스 드래그 / 5·6·7·8 | 카메라 회전 / −30°·0°·+30°·+60° |
 | H | 캐릭터와 카메라 설정 |
 | Space | 피카츄 앞구르기 |
@@ -30,10 +31,11 @@ npm.cmd start
 | Y 길게 / N | 전력 충전 / 허수아비 소환·해제 |
 | O / I | 5타 / 3타 자동 시연 |
 
-기본 서버에서 [피카츄 콤보 0.25배속](http://127.0.0.1:4317/index.html?hero=auto&review=1&set=combat&pitch=30&speed=0.25)과 [거북왕 8방향 보행](http://127.0.0.1:4317/index.html?hero=blastoise&review=1&pitch=30&speed=0.25)을 비교할 수 있습니다. 검수 화면에서 재생 속도를 1배로 바꾸거나 일시정지한 채 고도를 바꿀 수 있습니다.
+[새 모델 0.25배속](http://127.0.0.1:4317/?speed=0.25)에서 2를 누르고 Space로 구른 다음 9로 멈추면 회전 중인 자세를 볼 수 있습니다. [기존 시트 모드](http://127.0.0.1:4317/?sprite=1)로 열면 이전 모습과 비교할 수 있습니다.
+
+시트 검수 화면은 기존 원화 전용입니다. [피카츄 콤보 0.25배속](http://127.0.0.1:4317/index.html?hero=auto&review=1&set=combat&pitch=30&speed=0.25)과 [거북왕 8방향 보행](http://127.0.0.1:4317/index.html?hero=blastoise&review=1&pitch=30&speed=0.25)을 비교할 수 있습니다.
 
 ## 제작 기록
 
 - [현재 게임 시트, 전투 규칙과 검수 방법](tools/autosprite/README.md)
-- [거북왕 실험 결과와 Tripo + Rokoko 제작 계획](docs/TRIPO_ROKOKO.md)
 - [스프라이트 제작 가이드와 초기 ComfyUI 실험 기록](SPRITE_PIPELINE.md)

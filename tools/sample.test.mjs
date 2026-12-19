@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {Box3,AnimationMixer} from 'three';
+import {Box3,AnimationMixer,Texture} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Player,maxRadius} from '../src/movement.js';
 import {elevationTier,elevations} from '../src/animation.js';
@@ -75,6 +75,39 @@ test('단일 실행 파일과 내보낸 GLB를 다시 불러와 동작 확인',a
     if(clip.name==='Run')assert.ok(height<.18);
     if(clip.name==='Cheer')assert.ok(scene.getObjectByName('Laugh').scale.x>.99);
   }
+});
+test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이동에 맞는다',async()=>{
+  const data=await readFile('models/pikachu.glb');
+  const html=await readFile('index.html','utf8');
+  assert.ok(html.includes(data.toString('base64')),'단일 HTML에 최신 모델을 포함해야 합니다');
+  // Node has no image decoder. Exercise the same skinned mesh and tracks as the browser.
+  const loader=new GLTFLoader().register(()=>({name:'test-texture',loadTexture:async()=>new Texture()}));
+  const {scene,animations}=await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),'');
+  const body=scene.getObjectByName('Pikachu');
+  assert.equal(body.skeleton.bones.length,19);
+  assert.deepEqual(animations.map(a=>a.name),['Idle','Walk','Run','Roll','Roll_InPlace']);
+  const clips=Object.fromEntries(animations.map(a=>[a.name,a]));
+  const player=new Player();
+  for(let i=0;i<30;i++)player.advance(clips.Run.duration/30,directions[0],0);
+  assert.ok(Math.abs(player.position.z-1.16)<1e-6 && Math.cos(player.step)>.99999);
+  player.reset();
+  player.dodge();
+  const mixer=new AnimationMixer(scene),root=scene.getObjectByName('Root');
+  const roll=clips.Roll_InPlace;
+  assert.ok(Math.abs(roll.duration-.465)<1e-6);
+  mixer.clipAction(roll).play();
+  for(let i=0;i<30;i++){
+    player.advance(roll.duration/30,new Set(),0);
+    mixer.setTime(player.roll*roll.duration);
+    assert.ok(Math.abs(root.position.z)<1e-6,'클립이 게임의 전진 거리를 중복 적용함');
+    if(i===14){
+      assert.ok(root.position.y>.2);
+      assert.ok(scene.getObjectByName('Pivot').quaternion.x>.98);
+    }
+  }
+  assert.equal(player.roll,0);
+  assert.ok(Math.abs(player.position.z-2.6)<.001);
+  assert.ok(Math.abs(root.position.y)<1e-6);
 });
 test('4단계 고도(-30°, 0°, +30°, +60°) 전환 및 경계 히스테리시스',()=>{
   const rad=d=>d*Math.PI/180;

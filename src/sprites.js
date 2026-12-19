@@ -115,7 +115,21 @@ export function sprites(scene,canvas) {
     node.renderOrder=3;
   });
   const history=[];
+  let modelTarget;
+  function displayModel(center,ground,front,back){
+    modelTarget=center;
+    function bind(node,frame){
+      const u=node.material.uniforms;
+      u.atlas.value=frame.texture;
+      u.index.value.set(0,0,1,1);
+      u.padding.value=frame.height-7-ground;
+    }
+    bind(root,center);
+    if(front)bind(left,front);
+    if(back)bind(right,back);
+  }
   function display(state,centers,charge,player) {
+    modelTarget=null;
     for(const ghost of ghosts)ghost.visible=false;
     if(!centers && player && state.action==='atk5' && player.atkT>=pilot.atk5.push[0] && player.atkT<pilot.atk5.impact){
       const ms=player.atkT*pilot.atk5.duration;
@@ -150,8 +164,14 @@ export function sprites(scene,canvas) {
   sample.width=width;sample.height=height;
   const ctx=sample.getContext('2d',{willReadFrequently:true});
   let previousKey,actor;
-  function silhouette(){
+  function silhouette(renderer){
     const u=root.material.uniforms,{x,y}=u.index.value;
+    if(modelTarget){
+      // Only the powered aura needs a CPU mask. The render texture already has atlas orientation.
+      const pixels=new Uint32Array(width*height);
+      renderer.readRenderTargetPixels(modelTarget,0,0,width,height,new Uint8Array(pixels.buffer));
+      return contour(pixels,u.padding.value);
+    }
     const image=u.atlas.value.image;
     if(!image?.width)return null;
     const key=[u.atlas.value.uuid,x,y,u.flipX.value,u.padding.value].join('/');
@@ -160,11 +180,14 @@ export function sprites(scene,canvas) {
     if(u.flipX.value)ctx.setTransform(-1,0,0,1,width,0);
     ctx.drawImage(image,x*width,y*height,width,height,0,0,width,height);
     const pixels=new Uint32Array(ctx.getImageData(0,0,width,height).data.buffer);
-    const data=Uint8Array.from(pixels,c=>c>>>24?1:0);
-    if(!data.includes(1))return null;
-    actor={mask:{data,w:width,h:height},x:-width/2,y:7+u.padding.value-height,w:width,h:height,k:2,pixels};
+    actor=contour(pixels,u.padding.value);
     previousKey=key;
     return actor;
   }
-  return {root,display,silhouette,displayTarget,ready};
+  function contour(pixels,padding){
+    const data=Uint8Array.from(pixels,c=>c>>>24?1:0);
+    if(!data.includes(1))return null;
+    return {mask:{data,w:width,h:height},x:-width/2,y:7+padding-height,w:width,h:height,k:2,pixels};
+  }
+  return {root,display,displayModel,silhouette,displayTarget,ready};
 }

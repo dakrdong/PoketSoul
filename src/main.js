@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {sprites} from './sprites.js';
+import {modelMotion} from './model-motion.js';
 import {animation,elevations,facing} from './animation.js';
 import {pixelEffects} from './pixel-effects.js';
 import {Opponent} from './combat.js';
@@ -69,8 +70,7 @@ if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
 const player=new Player();
-const {root,display,silhouette,displayTarget,ready}=sprites(scene,canvas);
-const pixels=pixelEffects(scene,canvas,silhouette);
+const {root,display,displayModel,silhouette,displayTarget,ready}=sprites(scene,canvas);
 const updateHud=battleHud();
 const plants=[];
 const field=meadow(scene,root,plants),fx=particles(scene,plants);
@@ -81,6 +81,10 @@ const impact=new T.Vector3();
 let output;
 try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
+const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
+let drawModel;
+const modelReady=turtle||query.get('sprite')==='1'?Promise.resolve():modelMotion(output.renderer)
+  .catch(error=>console.warn('피카츄 모델을 불러오지 못해 기존 시트를 사용합니다.',error));
 
 const homeRange=turtle?12.64:6.32;
 let mode=turtle?3:0, t=0,az=0,elevation=elevations[initialPitch]*Math.PI/180,pitch=initialPitch,range=homeRange,drag=null, orbit=false;
@@ -333,6 +337,10 @@ function tick(now){
   root.rotation.y=player.yaw;
   display(state,sheet?centers:null,glow,showTrails?player:null);
   root.position.y=player.height;
+  const useModel=drawModel&&(action==='idle'||action==='run'||action==='roll');
+  if(useModel)drawModel(player,t,az,elevation,sheet,displayModel);
+  const source=useModel?'model':'sprite';
+  if(canvas.dataset.source!==source)canvas.dataset.source=source;
   displayTarget(target,target?facing(target.yaw,az):0,pitch);
   focus.lerp(player.position,1-Math.exp(-dt*17));
   eye.copy(focus);
@@ -398,5 +406,8 @@ function tick(now){
   output.render(scene,camera);
   requestAnimationFrame(tick);
 }
-requestAnimationFrame(tick);
+modelReady.then(draw=>{
+  drawModel=draw;
+  requestAnimationFrame(tick);
+});
 }

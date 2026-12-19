@@ -123,7 +123,7 @@ const ruler=document.querySelector('#ruler'),measure=document.querySelector('#me
 let measureRange=10.8;
 const projectedFoot=new T.Vector3(), depthPoint=new T.Vector3();
 // Eye-level crown heights in the eight idle views. Keep the same reference at other pitches.
-const standingHeights=dalsom?[39,39,39,39,39,39,39,39]:[45,43,46,44,44,44,46,43];
+const standingHeights=dalsom?[50,50,50,50,50,50,50,50]:[45,43,46,44,44,44,46,43];
 function setMeasure(on){
   ruler.hidden=!on;
   measure.setAttribute('aria-pressed',String(on));

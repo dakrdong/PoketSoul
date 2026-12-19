@@ -106,6 +106,29 @@ test('달솜 지상 동작: 발이 땅을 뚫지 않는다',()=>{
   assert.ok(lowest(byName.get('Roll'),u=>u<start||u>end)>-1);
 });
 
+test('달솜 대기와 공격: 뒷발로 서고 앞발은 든다',()=>{
+  // Standing drawings: the whole idle loop, and the first and last moment of every strike from the field.
+  const moments=[];
+  for(let i=0;i<16;i++)moments.push(['Idle',byName.get('Idle').pose(i/16)]);
+  for(const name of ['atk1','atk2','atk3','heavy1','heavy2','heavy3','heavy5','Charge']){
+    const clip=byName.get(name);
+    moments.push([name+' 시작',clip.pose(0)],[name+' 끝',clip.pose(clip.duration)]);
+  }
+  for(const name of ['atk4','atk5','heavy4'])moments.push([name+' 끝',byName.get(name).pose(byName.get(name).duration)]);
+  for(const [label,pose] of moments){
+    const solved=solve(pose);
+    for(const key of ['HL','HR']){
+      assert.equal(pose[key].pin,1,label);
+      assert.ok(Math.abs(ankle(solved,legs[key]).y-legs[key].ankle[1])*px<1,label+' '+key);
+    }
+    for(const key of ['FL','FR'])assert.ok((ankle(solved,legs[key]).y-legs[key].ankle[1])*px>8,label+' '+key);
+    const head=solved.world.get('Head').p.clone().multiply(solved.rootScale).applyQuaternion(solved.rootQuat).add(solved.rootPos);
+    const hips=solved.world.get('Hips').p.clone().multiply(solved.rootScale).applyQuaternion(solved.rootQuat).add(solved.rootPos);
+    // The neck stands well above the hips instead of ahead of them.
+    assert.ok(head.y-hips.y>.2&&Math.abs(head.z-hips.z)<.14,label+' 몸통');
+  }
+});
+
 test('달솜 포즈 보정: 지정한 셀에만 더해지고 원본은 그대로다',()=>{
   const clip=byName.get('atk1'),at=celStart(clip,6)+1e-6;
   const fixed=corrected(clip,{6:{head:[20,0,0],'root.p':[0,.05,0]}});

@@ -171,6 +171,10 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
       assert.ok(planted?Math.abs(y)<.002:y>.025,`달리기 ${phase}주기 ${joint} 접지 높이 ${y}`);
     }
   }
+  // In the extended side cel the heels trail the haunch at belly height.
+  for(const [joint,y] of contactHeights(clips.Run,3/9)){
+    if(joint.startsWith('Foot'))assert.ok(y*56>8 && y*56<14,`${joint} 뒷발 높이 ${y*56}도트`);
+  }
   mixer.stopAllAction();
   const roll=clips.Roll_InPlace;
   assert.ok(Math.abs(roll.duration-.465)<1e-6);
@@ -187,6 +191,49 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
   assert.equal(player.roll,0);
   assert.ok(Math.abs(player.position.z-2.6)<.001);
   assert.ok(Math.abs(root.position.y)<1e-6);
+});
+test('몸을 낮추고 고개를 돌려도 목과 허벅지 표면이 급하게 접히지 않는다',async()=>{
+  const {scene,animations}=await loadFieldModel();
+  const mesh=scene.getObjectByName('Pikachu'),head=scene.getObjectByName('Head');
+  const {index,attributes:{position,color,_part}}=mesh.geometry;
+  // Compare adjacent triangles on the yellow skin only, excluding markings.
+  const edges=new Map(),pairs=[],triangles=[],points=new Map();
+  for(let i=0;i<index.count;i+=3){
+    const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+    const y=position.getY(a);
+    if(_part.getX(a)!==0 || color.getX(a)<.99)continue;
+    if(!(y>.35 && y<.525 || y>.053 && y<.22))continue;
+    const normal=new Vector3();
+    for(const [u,v] of [[a,b],[b,c],[c,a]]){
+      if(!points.has(u))points.set(u,new Vector3());
+      const edge=Math.min(u,v)*position.count+Math.max(u,v);
+      if(edges.has(edge))pairs.push([edges.get(edge),normal]);
+      else edges.set(edge,normal);
+    }
+    triangles.push([points.get(a),points.get(b),points.get(c),normal]);
+  }
+  assert.ok(pairs.length>1000);
+  const mixer=new AnimationMixer(scene),side=new Vector3();
+  for(const clip of animations.filter(c=>c.name==='Walk'||c.name==='Run')){
+    const action=mixer.clipAction(clip).play();
+    for(const [dir,shape] of [[2,'CollarRight'],[6,'CollarLeft']]){
+      const collar=mesh.morphTargetDictionary[shape];
+      for(const t of [.125,.33,.5,.58,.75]){
+        mixer.setTime(clip.duration*t);
+        const forward=head.quaternion.clone();
+        head.rotateY(gaitHeadYaw(dir,0,1));
+        mesh.morphTargetInfluences[collar]=1;
+        scene.updateMatrixWorld(true);
+        for(const [i,p] of points)mesh.getVertexPosition(i,p);
+        for(const [a,b,c,n] of triangles)n.subVectors(b,a).cross(side.subVectors(c,a));
+        assert.ok(pairs.every(([a,b])=>a.dot(b)>=0),`${clip.name} 방향 ${dir} 주기 ${t}에서 90도 이상 접힘`);
+        head.quaternion.copy(forward);
+        mesh.morphTargetInfluences[collar]=0;
+      }
+    }
+    action.stop();
+    assert.ok(mesh.morphTargetInfluences.every(w=>w===0));
+  }
 });
 test('달리는 옆모습의 볼이 2D 이동 원화의 높이와 좌우 위치를 따라간다',async()=>{
   const {scene,animations}=await loadFieldModel();

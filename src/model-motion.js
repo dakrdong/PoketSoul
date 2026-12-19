@@ -10,11 +10,13 @@ const [width,height]=frameSize, ground=70, scale=56;
 // The ink pass adds one opaque pixel below the mesh. Put its bottom edge on the field.
 const contactRow=ground+1;
 const nearest={minFilter:T.NearestFilter,magFilter:T.NearestFilter};
+const fullTurn=gaitHeadYaw(6,0,1);
 
 export async function modelMotion(renderer){
   const {scene,animations}=await new GLTFLoader().parseAsync(model.buffer,'');
   const mesh=scene.getObjectByName('Pikachu');
   const head=scene.getObjectByName('Head'),forward=new T.Quaternion();
+  const {morphTargetDictionary:shapes,morphTargetInfluences:weights}=mesh;
   mesh.material=fieldMaterial();
   mesh.frustumCulled=false;
   const {position,skinIndex}=mesh.geometry.attributes;
@@ -44,12 +46,21 @@ export async function modelMotion(renderer){
     const target=frames[slot]??=new T.WebGLRenderTarget(width,height,{...nearest,depthBuffer:false});
     scene.rotation.y=dir*Math.PI/4;
     renderer.setRenderTarget(samples);
+    // Only the side view turns the head. Keep its collar adjustment local
+    // to this draw, as the comparison views share the same mixer.
+    const collar=look<0?shapes.CollarRight:shapes.CollarLeft;
     if(look){
       forward.copy(head.quaternion);
       head.rotateY(look);
+      weights[collar]=Math.abs(look)/fullTurn;
     }
     try{renderer.render(scene,camera);}
-    finally{if(look)head.quaternion.copy(forward);}
+    finally{
+      if(look){
+        head.quaternion.copy(forward);
+        weights[collar]=0;
+      }
+    }
     renderer.setRenderTarget(target);
     renderer.render(ink,camera);
   }

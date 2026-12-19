@@ -8,38 +8,53 @@ export function fieldMaterial(){
     uniforms:{blink:{value:false},moving:{value:0}},
     vertexShader:`
       #include <common>
+      #include <morphtarget_pars_vertex>
       #include <skinning_pars_vertex>
       attribute float _part;
-      varying vec3 pigment,normalView;
-      varying float part,restY,viewZ;
+      varying vec3 pigment,normalView,surfaceView;
+      varying float part,restY,viewZ,shade;
       void main(){
         #include <beginnormal_vertex>
         #include <skinbase_vertex>
         #include <skinnormal_vertex>
         #include <begin_vertex>
+        #include <morphtarget_vertex>
         #include <skinning_vertex>
         pigment=color;
         part=_part;
         restY=position.y;
+        // The cheek and thigh cast soft shadows on the tucked torso.
+        float side=smoothstep(.08,.16,abs(position.x));
+        float belly=smoothstep(.055,.17,position.z)*(1.-smoothstep(.24,.34,restY));
+        float collar=side*(1.-smoothstep(.015,.085,abs(restY-.415)));
+        shade=.54*belly+.40*collar;
         normalView=normalMatrix*objectNormal;
         vec4 p=modelViewMatrix*vec4(transformed,1.);
+        surfaceView=p.xyz;
         viewZ=p.z+4.;
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:`
-      varying vec3 pigment,normalView;
-      varying float part,restY,viewZ;
+      varying vec3 pigment,normalView,surfaceView;
+      varying float part,restY,viewZ,shade;
       uniform bool blink;
       uniform float moving;
       void main(){
+        vec3 surface=cross(dFdx(surfaceView),dFdy(surfaceView));
         vec3 color=sRGBTransferOETF(vec4(pigment,1.)).rgb;
         if(blink && part>3.5){
           if(abs(restY-.637)>.011)discard;
           color=vec3(26.,17.,15.)/255.;
         }
-        float light=dot(normalize(normalView),normalize(vec3(-.35,.68,.82)));
+        vec3 normal=normalize(normalView);
+        // Let the moving belly and collar shade from the corrected surface.
+        if(part==0. && moving>0.){
+          float body=smoothstep(.025,.06,restY)*(1.-smoothstep(.47,.54,restY));
+          normal=normalize(mix(normal,normalize(surface),moving*body));
+        }
+        float light=dot(normal,normalize(vec3(-.35,.68,.82)));
         // Separate the tucked feet from the haunch using the same yellow ramp.
-        if(part==0.)light-=moving*.65*(1.-smoothstep(.025,.105,restY));
+        if(part==0.)light-=moving*(shade+.85*(1.-smoothstep(.025,.091,restY)));
         if(color.r>.96 && color.b<.4){
           if(light<-.28)color=vec3(224.,142.,23.)/255.;
           else if(light<.12)color=vec3(247.,185.,31.)/255.;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {Box3,AnimationMixer,Texture} from 'three';
+import {Box3,AnimationMixer,Texture,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Player,maxRadius} from '../src/movement.js';
 import {elevationTier,elevations} from '../src/animation.js';
@@ -90,9 +90,32 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
   const player=new Player();
   for(let i=0;i<30;i++)player.advance(clips.Run.duration/30,directions[0],0);
   assert.ok(Math.abs(player.position.z-1.16)<1e-6 && Math.cos(player.step)>.99999);
+  player.dodge();
+  assert.equal(player.rollStartSpeed,1);
   player.reset();
   player.dodge();
+  assert.equal(player.rollStartSpeed,0);
   const mixer=new AnimationMixer(scene),root=scene.getObjectByName('Root');
+  const point=new Vector3(),indices=body.geometry.attributes.skinIndex;
+  const joints=body.skeleton.bones.map(bone=>bone.name.replace('.',''));
+  mixer.clipAction(clips.Run).play();
+  for(const [phase,front,rear] of [[0,'PawR','FootL'],[.5,'PawL','FootR']]){
+    mixer.setTime(clips.Run.duration*phase);
+    scene.updateMatrixWorld(true);
+    const floor=new Map();
+    for(let i=0;i<indices.count;i++){
+      const joint=joints[indices.getX(i)];
+      if(!/^(Paw|Foot)/.test(joint))continue;
+      const y=body.getVertexPosition(i,point).y;
+      floor.set(joint,Math.min(y,floor.get(joint)??Infinity));
+    }
+    assert.equal(floor.size,4);
+    for(const [joint,y] of floor){
+      const planted=joint===front||joint===rear;
+      assert.ok(planted?Math.abs(y)<.004:y>.04,`${phase}주기 ${joint} 접지 높이 ${y}`);
+    }
+  }
+  mixer.stopAllAction();
   const roll=clips.Roll_InPlace;
   assert.ok(Math.abs(roll.duration-.465)<1e-6);
   mixer.clipAction(roll).play();

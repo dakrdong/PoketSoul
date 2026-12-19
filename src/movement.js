@@ -30,7 +30,7 @@ export class Player {
     this.position.set(0,0,0);
     this.velocity.set(0,0,0);
     this.yaw=0;
-    this.step=this.roll=this.spark=this.lock=this.speed=this.stance=0;
+    this.step=this.roll=this.rollStartSpeed=this.spark=this.lock=this.speed=this.stance=0;
     this.jump=this.dashFwd=this.dashSide=this.hit=this.knockdown=this.height=0;
     this.sideDir=1;
     this.atk=null;
@@ -128,6 +128,7 @@ export class Player {
     if(this.lock<=0 || this.atk){
       this._clearCombat();
       this.height=0;
+      this.rollStartSpeed=this.speed;
       this.roll=.001;
       this.lock=.63;
       this.stance=this.speed=0;

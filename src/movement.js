@@ -4,6 +4,9 @@ import {airWindows,fourthLanding} from './animation.js';
 import {pilot,attackTravel,electric,inElectricRange} from './attacks.js';
 
 export const maxRadius=9.5;
+// World distance per complete cycle. The sprite sheets retain their own cadence.
+export const modelStrides={walk:.94,run:1.44};
+const sheetStrides={walk:1.16,run:1.16};
 const OCTANT=Math.PI/4;
 function airArc(progress,[start,end],height){
   if(progress<=start || progress>=end)return 0;
@@ -20,7 +23,8 @@ export const ATK_SPEC={
 };
 
 export class Player {
-  constructor(){
+  constructor(strides=sheetStrides){
+    this.strides=strides;
     this.position=new Vector3();
     this.velocity=new Vector3();
     this.reset();
@@ -360,7 +364,14 @@ export class Player {
         const room=Math.sqrt(Math.max(0,along*along+maxRadius**2-this.position.lengthSq()))-along;
         const travel=Math.min(speed*dt,Math.max(0,room));
         this.position.addScaledVector(this.velocity,travel/speed);
-        if(!this.jump) this.step=(this.step+travel*2*Math.PI/1.16)%(2*Math.PI);
+        if(!this.jump && travel>=1e-6){
+          // Advance once for both clips so a Shift change never resets the step.
+          this.runBlend=this.stance===0?Number(sprint):
+            MathUtils.clamp(this.runBlend+(sprint?dt:-dt)/.15,0,1);
+          const {walk,run}=this.strides;
+          const stride=MathUtils.lerp(walk,run,MathUtils.smoothstep(this.runBlend,0,1));
+          this.step=(this.step+travel*2*Math.PI/stride)%(2*Math.PI);
+        }
         if(travel<1e-6)this.velocity.set(0,0,0);
       }
       if(this.jump){
@@ -387,11 +398,6 @@ export class Player {
       if(this.spark>=1) this.spark=0;
     }
     const moving=this.velocity.lengthSq()>.0001 && !this.jump && this.height<=.01;
-    // Keep the last gait during braking and the first frames of a roll.
-    if(moving){
-      this.runBlend=this.stance===0?Number(sprint):
-        MathUtils.clamp(this.runBlend+(sprint?dt:-dt)/.15,0,1);
-    }
     this.stance=MathUtils.clamp(this.stance+(moving?dt/.135:-dt/.185),0,1);
     this.speed=MathUtils.smoothstep(this.stance,0,1);
   }

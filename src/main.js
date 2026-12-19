@@ -16,7 +16,7 @@ import currencyArt from '../sprites/hud/souls.png';
 import {pixelRenderer} from './pixel.js';
 import {meadow} from './meadow.js';
 import {particles,attackTrails} from './fx.js';
-import {Player} from './movement.js';
+import {Player,modelStrides} from './movement.js';
 import {electricFX} from './electric.js';
 import {electric,pilot} from './attacks.js';
 
@@ -439,6 +439,7 @@ function tick(now){
 }
 modelReady.then(draw=>{
   drawModel=draw;
+  if(draw)player.strides=modelStrides;
   requestAnimationFrame(tick);
 });
 }

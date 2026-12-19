@@ -6,7 +6,7 @@ import {PNG} from 'pngjs';
 import {projectView,referenceSkin,middleProfile} from '../src/model-views.js';
 import {surfaceDepth,index} from './field-registration.mjs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {Player,maxRadius} from '../src/movement.js';
+import {Player,maxRadius,modelStrides} from '../src/movement.js';
 import {animation,cameraFloor,elevationTier,elevations,facing,modelElevations,modelPitchDegrees,orbitPitch} from '../src/animation.js';
 import {pikachu,pose} from '../src/pikachu.js';
 
@@ -46,7 +46,7 @@ test('느린 프레임을 포함해 이동, 정지, 필드 경계와 복귀',()=
   }
 });
 test('걷기에서 가속과 감속을 거쳐 구를 때 시작 보행을 유지한다',()=>{
-  const p=new Player(),walk=new Set(['KeyD']),run=new Set(['KeyD','ShiftLeft']);
+  const p=new Player(modelStrides),walk=new Set(['KeyD']),run=new Set(['KeyD','ShiftLeft']);
   for(let i=0;i<15;i++)p.advance(dt,walk,0);
   assert.equal(p.runBlend,0);
   assert.equal(p.speed,1);
@@ -120,9 +120,16 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
   assert.equal(body.skeleton.bones.length,19);
   assert.deepEqual(animations.map(a=>a.name),['Idle','Walk','Run','Roll','Roll_InPlace']);
   const clips=Object.fromEntries(animations.map(a=>[a.name,a]));
-  const player=new Player();
-  for(let i=0;i<30;i++)player.advance(clips.Run.duration/30,directions[0],0);
-  assert.ok(Math.abs(player.position.z-1.16)<1e-6 && Math.cos(player.step)>.99999);
+  const player=new Player(modelStrides);
+  assert.ok(clips.Run.duration<clips.Walk.duration && modelStrides.run>modelStrides.walk);
+  for(const [clip,keys,length] of [
+    [clips.Walk,directions[0],modelStrides.walk],
+    [clips.Run,new Set(['KeyS','ShiftLeft']),modelStrides.run]
+  ]){
+    player.reset();
+    for(let i=0;i<30;i++)player.advance(clip.duration/30,keys,0);
+    assert.ok(Math.abs(player.position.z-length)<1e-6 && Math.cos(player.step)>.99999);
+  }
   player.dodge();
   assert.equal(player.rollStartSpeed,1);
   player.reset();
@@ -144,17 +151,27 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
     assert.equal(floor.size,4);
     return floor;
   }
-  for(const clip of [clips.Walk,clips.Run]){
-    mixer.clipAction(clip).play();
-    for(const [phase,front,rear] of [[0,'PawR','FootL'],[.5,'PawL','FootR']]){
-      for(const [joint,y] of contactHeights(clip,phase)){
-        const planted=joint===rear || (clip===clips.Run && joint===front);
-        const minLift=clip===clips.Walk && joint.startsWith('Paw') ? .14 : .04;
-        assert.ok(planted?Math.abs(y)<.004:y>minLift,`${clip.name} ${phase}주기 ${joint} 접지 높이 ${y}`);
-      }
-    }
-    mixer.stopAllAction();
+  // Walking has four independent liftoffs. Running launches from both hind
+  // feet, extends in the air and lands on both front paws.
+  mixer.clipAction(clips.Walk).play();
+  const raised=[];
+  for(let i=0;i<40;i++){
+    const floor=contactHeights(clips.Walk,i/40);
+    const heights=[...floor.values()];
+    assert.ok(Math.min(...heights)>-.001 && heights.filter(y=>y<.002).length>=2);
+    const highest=[...floor].find(([,y])=>y===Math.max(...heights))[0];
+    if(highest!==raised.at(-1))raised.push(highest);
   }
+  assert.deepEqual(raised,['FootR','PawR','FootL','PawL','FootR']);
+  mixer.stopAllAction();
+  mixer.clipAction(clips.Run).play();
+  for(const [phase,support] of [[0,'Foot'],[.21,null],[.43,'Paw'],[.72,null]]){
+    for(const [joint,y] of contactHeights(clips.Run,phase)){
+      const planted=support && joint.startsWith(support);
+      assert.ok(planted?Math.abs(y)<.002:y>.025,`달리기 ${phase}주기 ${joint} 접지 높이 ${y}`);
+    }
+  }
+  mixer.stopAllAction();
   const roll=clips.Roll_InPlace;
   assert.ok(Math.abs(roll.duration-.465)<1e-6);
   mixer.clipAction(roll).play();

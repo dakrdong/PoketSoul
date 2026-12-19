@@ -5,7 +5,7 @@ import * as T from 'three';
 export function fieldMaterial(){
   return new T.ShaderMaterial({
     vertexColors:true,
-    uniforms:{blink:{value:false}},
+    uniforms:{blink:{value:false},moving:{value:0}},
     vertexShader:`
       #include <common>
       #include <skinning_pars_vertex>
@@ -30,6 +30,7 @@ export function fieldMaterial(){
       varying vec3 pigment,normalView;
       varying float part,restY,viewZ;
       uniform bool blink;
+      uniform float moving;
       void main(){
         vec3 color=sRGBTransferOETF(vec4(pigment,1.)).rgb;
         if(blink && part>3.5){
@@ -37,6 +38,8 @@ export function fieldMaterial(){
           color=vec3(26.,17.,15.)/255.;
         }
         float light=dot(normalize(normalView),normalize(vec3(-.35,.68,.82)));
+        // Separate the tucked feet from the haunch using the same yellow ramp.
+        if(part==0.)light-=moving*.65*(1.-smoothstep(.025,.105,restY));
         if(color.r>.96 && color.b<.4){
           if(light<-.28)color=vec3(224.,142.,23.)/255.;
           else if(light<.12)color=vec3(247.,185.,31.)/255.;

@@ -10,6 +10,13 @@ export const groundView=-15;
 export const modelElevations=[0,15,30,45,60];
 export const cameraFloor=.24;
 
+// The side cels show the near eye and cheek together. Turn just the head
+// toward the viewer, easing back to the travel direction as the camera rises.
+export function gaitHeadYaw(dir,pitchDegrees,stride){
+  const side=dir===2?-1:dir===6?1:0;
+  return side*stride*(32*Math.PI/180)*Math.cos(pitchDegrees*Math.PI/180);
+}
+
 // Map the last drag interval onto the available clearance, even after zooming.
 export function orbitPitch(requested,eyeY,distance){
   if(requested>=0)return requested;

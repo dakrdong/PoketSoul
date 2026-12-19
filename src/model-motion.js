@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import model from '../models/pikachu-soft-tail.glb';
 import {fieldMaterial,inkPass} from './model-material.js';
 import {frameSize} from './auto-motion.js';
+import {gaitHeadYaw} from './animation.js';
 
 // Match the original 45 px crown. Reserve extra space under the feet for the tail in high views.
 const [width,height]=frameSize, ground=70, scale=56;
@@ -13,6 +14,7 @@ const nearest={minFilter:T.NearestFilter,magFilter:T.NearestFilter};
 export async function modelMotion(renderer){
   const {scene,animations}=await new GLTFLoader().parseAsync(model.buffer,'');
   const mesh=scene.getObjectByName('Pikachu');
+  const head=scene.getObjectByName('Head'),forward=new T.Quaternion();
   mesh.material=fieldMaterial();
   mesh.frustumCulled=false;
   const {position,skinIndex}=mesh.geometry.attributes;
@@ -38,11 +40,16 @@ export async function modelMotion(renderer){
   ink.frustumCulled=false;
   const frames=[];
   const clear=new T.Color();
-  function draw(slot,dir){
+  function draw(slot,dir,look=0){
     const target=frames[slot]??=new T.WebGLRenderTarget(width,height,{...nearest,depthBuffer:false});
     scene.rotation.y=dir*Math.PI/4;
     renderer.setRenderTarget(samples);
-    renderer.render(scene,camera);
+    if(look){
+      forward.copy(head.quaternion);
+      head.rotateY(look);
+    }
+    try{renderer.render(scene,camera);}
+    finally{if(look)head.quaternion.copy(forward);}
     renderer.setRenderTarget(target);
     renderer.render(ink,camera);
   }
@@ -84,8 +91,9 @@ export async function modelMotion(renderer){
     renderer.getClearColor(clear);
     renderer.setClearColor(0,0);
     mesh.material.uniforms.blink.value=blink;
+    mesh.material.uniforms.moving.value=stride;
     try{
-      draw(0,dir);
+      draw(0,dir,gaitHeadYaw(dir,pitchDegrees,stride));
       if(compare)draw(1,0);
       if(compare)draw(2,4);
       present(show,compare);

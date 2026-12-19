@@ -7,7 +7,7 @@ import {projectView,referenceSkin,middleProfile} from '../src/model-views.js';
 import {surfaceDepth,index} from './field-registration.mjs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Player,maxRadius,modelStrides} from '../src/movement.js';
-import {animation,cameraFloor,elevationTier,elevations,facing,modelElevations,modelPitchDegrees,orbitPitch} from '../src/animation.js';
+import {animation,cameraFloor,elevationTier,elevations,facing,gaitHeadYaw,modelElevations,modelPitchDegrees,orbitPitch} from '../src/animation.js';
 import {pikachu,pose} from '../src/pikachu.js';
 
 const directions=['S','SD','D','DW','W','WA','A','AS'].map(s=>new Set([...s].map(c=>'Key'+c)));
@@ -187,6 +187,46 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
   assert.equal(player.roll,0);
   assert.ok(Math.abs(player.position.z-2.6)<.001);
   assert.ok(Math.abs(root.position.y)<1e-6);
+});
+test('달리는 옆모습의 볼이 2D 이동 원화의 높이와 좌우 위치를 따라간다',async()=>{
+  const {scene,animations}=await loadFieldModel();
+  const sheet=PNG.sync.read(await readFile('sprites/autosprite/direct/run_00.png'));
+  const {run}=JSON.parse(await readFile('sprites/autosprite/clips.json','utf8'));
+  const mesh=scene.getObjectByName('Pikachu'),head=scene.getObjectByName('Head');
+  const {position,color}=mesh.geometry.attributes,cheek=[];
+  for(let i=0;i<position.count;i++){
+    if(position.getX(i)<0 && color.getX(i)>.7 && color.getX(i)<.8)cheek.push(i);
+  }
+  assert.ok(cheek.length>0);
+  const mixer=new AnimationMixer(scene),clip=animations.find(c=>c.name==='Run');
+  mixer.clipAction(clip).play();
+  const point=new Vector3(),center=new Vector3();
+  const yaw=gaitHeadYaw(2,0,1);
+  assert.equal(gaitHeadYaw(6,0,1),-yaw);
+  assert.equal(Math.abs(gaitHeadYaw(2,0,0)),0);
+  assert.ok(Math.abs(gaitHeadYaw(2,60,1))<Math.abs(yaw));
+  // Right-facing cels 9–17, zero based. Measure the red cheek around the
+  // field anchor (72, 81) and project the matching 3D vertices at 56 dots/unit.
+  for(let i=0;i<9;i++){
+    const cell=2*run.count+9+i,ox=cell%run.cols*144,oy=Math.floor(cell/run.cols)*104;
+    let sumX=0,sumY=0,n=0;
+    for(let y=0;y<104;y++)for(let x=0;x<144;x++){
+      const j=((oy+y)*sheet.width+ox+x)*4;
+      if(sheet.data[j+3]>128 && sheet.data[j]>180 && sheet.data[j+1]<88){
+        sumX+=x-72;sumY+=80-y;n++;
+      }
+    }
+    mixer.setTime(clip.duration*i/9);
+    const forward=head.quaternion.clone();
+    head.rotateY(yaw);
+    scene.updateMatrixWorld(true);
+    center.set(0,0,0);
+    for(const j of cheek)center.add(mesh.getVertexPosition(j,point));
+    center.multiplyScalar(56/cheek.length);
+    head.quaternion.copy(forward);
+    const error=Math.hypot(center.z-sumX/n,center.y-sumY/n);
+    assert.ok(error<1,`원화 ${9+i}번 칸의 볼 중심과 ${error.toFixed(2)}도트 차이`);
+  }
 });
 test('꼬리 뿌리와 회전축이 골반 중앙에 있고 구르기 중 지면을 관통하지 않는다',async()=>{
   const {scene,animations}=await loadFieldModel();

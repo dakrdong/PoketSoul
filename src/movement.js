@@ -5,7 +5,7 @@ import {pilot,attackTravel,electric,inElectricRange} from './attacks.js';
 
 export const maxRadius=9.5;
 // World distance per complete cycle. The sprite sheets retain their own cadence.
-export const modelStrides={walk:.94,run:1.44};
+export const modelStrides={walk:.80,run:1.27};
 const sheetStrides={walk:1.16,run:1.16};
 const OCTANT=Math.PI/4;
 function airArc(progress,[start,end],height){

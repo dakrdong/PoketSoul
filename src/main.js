@@ -3,7 +3,7 @@ import {sprites} from './sprites.js';
 import {modelMotion} from './model-motion.js';
 import {
   animation,elevations,elevationTier,facing,groundView,modelElevations,
-  modelPitchDegrees,orbitPitch,cameraFloor,originalIdle
+  modelPitchDegrees,orbitPitch,cameraFloor
 } from './animation.js';
 import {pixelEffects} from './pixel-effects.js';
 import {Opponent} from './combat.js';
@@ -88,7 +88,7 @@ if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
 const player=new Player();
-const {root,display,displayModel,silhouette,displayTarget,ready,idleSheets}=sprites(scene,canvas);
+const {root,display,displayModel,silhouette,displayTarget,ready}=sprites(scene,canvas);
 const updateHud=battleHud();
 const plants=[];
 const field=meadow(scene,root,plants),fx=particles(scene,plants);
@@ -101,10 +101,11 @@ try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
 let drawModel;
-const modelReady=!wantsModel?Promise.resolve():modelMotion(output.renderer,idleSheets)
+const modelReady=!wantsModel?Promise.resolve():modelMotion(output.renderer)
   .catch(error=>console.warn('피카츄 모델을 불러오지 못해 기존 시트를 사용합니다.',error));
 
 const homeRange=turtle?12.64:6.32;
+const framingWidth=.91;
 let mode=turtle?3:0, t=0,az=0,range=homeRange,drag=null, orbit=false;
 if(!turtle&&/^[0-7]$/.test(query.get('dir')))az=-Number(query.get('dir'))*Math.PI/4;
 let cheer=0, targetCheer=0, sheet=false;
@@ -144,7 +145,9 @@ function positionRuler(dir){
   ruler.style.height=height*100+'%';
 }
 function resize(){
-  output.resize(mode);
+  // Match the camera pullback in portrait windows. At the default zoom
+  // every dot of the live face must have at least one screen sample.
+  output.resize(mode,wantsModel && mode===0 ? Math.ceil(180*framingWidth) : 0);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -349,7 +352,7 @@ function tick(now){
       (1-T.MathUtils.smoothstep(player.atkT,.64,1)):0;
   eye.y=(turtle?1.92:.97)-.136*player.speed-.46*frameWide;
   const pullback=frameWide?(electric[strong].reach-1.8)*frameWide*(1.1+2.4*Math.max(0,Math.sin(elevation))):0;
-  const distance=ruler.hidden?(range+pullback)*Math.max(1,(sheet?(turtle?2.26:1.78):.91)/camera.aspect)
+  const distance=ruler.hidden?(range+pullback)*Math.max(1,(sheet?(turtle?2.26:1.78):framingWidth)/camera.aspect)
     :measureRange*Math.max(1,.6/camera.aspect,480/innerHeight);
   const cameraPitch=wantsModel?orbitPitch(elevation,eye.y,distance):elevation;
   // A grounded character cannot show its underside. Keep the contact point
@@ -374,13 +377,12 @@ function tick(now){
   root.rotation.y=player.yaw;
   const useModel=drawModel&&(action==='idle'||action==='run'||action==='roll');
   const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?2:viewDir;
-  const useArt=useModel && originalIdle(action,shownDir,shownPitch);
-  display(state,sheet?centers:null,glow,showTrails?player:null,useArt);
+  display(state,sheet?centers:null,glow,showTrails?player:null,useModel);
   root.position.y=player.height;
-  if(useModel && (!useArt || sheet))drawModel(player,t,viewDir,snapped,sheet,displayModel,useArt);
+  if(useModel)drawModel(player,t,viewDir,snapped,sheet,displayModel);
   if(canvas.dataset.pitch!==String(shownPitch))canvas.dataset.pitch=shownPitch;
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
-  const source=useModel&&!useArt?'model':'sprite';
+  const source=useModel?'model':'sprite';
   if(canvas.dataset.source!==source)canvas.dataset.source=source;
   displayTarget(target,target?facing(target.yaw,az):0,pitch);
   const rawY=eye.y+distance*Math.sin(cameraPitch);

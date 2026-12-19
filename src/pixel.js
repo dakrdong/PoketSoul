@@ -3,8 +3,8 @@ import * as T from 'three';
 export function pixelRenderer(canvas) {
   const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,powerPreference:'low-power',stencil:false});
   const heights=[180,144,270,360];
-  function resize(index){
-    const h=heights[index];
+  function resize(index,minWidth=0){
+    const h=Math.max(heights[index],Math.min(heights.at(-1),Math.ceil(minWidth*innerHeight/innerWidth)));
     renderer.setSize(Math.round(h*innerWidth/innerHeight),h,false);
   }
   function render(scene,camera){

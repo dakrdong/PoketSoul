@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {Box3,AnimationMixer,Matrix4,Texture,Vector3} from 'three';
+import {Box3,AnimationMixer,Matrix4,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Player,maxRadius} from '../src/movement.js';
-import {animation,cameraFloor,elevationTier,elevations,facing,modelElevations,modelPitchDegrees,orbitPitch,originalIdle} from '../src/animation.js';
+import {animation,cameraFloor,elevationTier,elevations,facing,modelElevations,modelPitchDegrees,orbitPitch} from '../src/animation.js';
 import {pikachu,pose} from '../src/pikachu.js';
 
 const directions=['S','SD','D','DW','W','WA','A','AS'].map(s=>new Set([...s].map(c=>'Key'+c)));
@@ -78,8 +78,7 @@ test('단일 실행 파일과 내보낸 GLB를 다시 불러와 동작 확인',a
 });
 async function loadFieldModel(){
   const data=await readFile('models/pikachu.glb');
-  // Node has no image decoder. Exercise the same skinned mesh and tracks as the browser.
-  const loader=new GLTFLoader().register(()=>({name:'test-texture',loadTexture:async()=>new Texture()}));
+  const loader=new GLTFLoader();
   const {scene,animations}=await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),'');
   return {scene,animations,data};
 }
@@ -172,10 +171,38 @@ test('꼬리 뿌리와 회전축이 골반 중앙에 있고 구르기 중 지면
     action.stop();
   }
 });
-test('8방향 원화 대기와 실시간 모델의 표시 범위를 구분한다',()=>{
-  for(let dir=0;dir<8;dir++)for(const pitch of modelElevations){
-    assert.equal(originalIdle('idle',dir,pitch),dir!==4 && [0,30,60].includes(pitch));
-    for(const clip of ['run','roll'])assert.equal(originalIdle(clip,dir,pitch),false);
+test('기본 피카츄 GLB에 얼굴과 노란 발이 동일한 스킨 메시로 들어 있다',async()=>{
+  const {scene,animations}=await loadFieldModel();
+  const mesh=scene.getObjectByName('Pikachu');
+  assert.ok(mesh.isSkinnedMesh && mesh.material.vertexColors);
+  assert.equal(mesh.material.map,null);
+  const {color,position,skinIndex}=mesh.geometry.attributes;
+  assert.equal(color.count,position.count);
+  const eyes=[new Box3(),new Box3()],cheeks=[new Box3(),new Box3()];
+  const point=new Vector3(),mixer=new AnimationMixer(scene);
+  mixer.clipAction(animations.find(c=>c.name==='Idle')).play();
+  mixer.update(0);
+  scene.updateMatrixWorld(true);
+  let toes=0;
+  for(let i=0;i<position.count;i++){
+    const side=position.getX(i)>0?1:0,red=color.getX(i);
+    if(position.getY(i)<.05){
+      assert.ok(red>.99 && color.getY(i)>.6 && color.getZ(i)<.05);
+      toes++;
+    }
+    const marks=red>.017 && red<.04?eyes:red>.65 && red<.85?cheeks:null;
+    if(!marks)continue;
+    assert.equal(mesh.skeleton.bones[skinIndex.getX(i)].name,'Head');
+    marks[side].expandByPoint(mesh.getVertexPosition(i,point));
+  }
+  assert.ok(toes>0);
+  // Compare projected landmarks with the 45-pixel crown of the field reference.
+  for(const side of [0,1]){
+    const eye=eyes[side].getCenter(new Vector3()).multiplyScalar(53);
+    const cheek=cheeks[side].getCenter(new Vector3()).multiplyScalar(53);
+    assert.ok(Math.abs(Math.abs(eye.x)-6.4)<1 && Math.abs(eye.y-34)<1);
+    assert.ok(Math.abs(Math.abs(cheek.x)-9)<1 && Math.abs(cheek.y-29)<1);
+    assert.ok(eyes[side].getSize(point).y*53>4);
   }
 });
 test('카메라 상대 8방향과 15도 고도는 경계에서 흔들리지 않는다',()=>{

@@ -8,7 +8,7 @@
 
 ## 피카츄
 
-기본 게임의 피카츄는 정후면을 제외한 0°·30°·60° 대기에 이 문서의 원화를 사용합니다. 대기의 나머지 각도와 이동·앞구르기는 [실시간 3D 도트 렌더링](../../docs/TRIPO_ROKOKO.md)을 사용합니다. [기존 모습 비교](../../index.html?sprite=1)와 시트 검수, 모델 로드 실패 시에는 세 동작 모두 기존 시트를 사용합니다. 공격과 충전에는 계속 아래 시트가 쓰입니다.
+피카츄의 기본 대기·이동·앞구르기는 모든 각도에서 [실시간 3D 도트 렌더링](../../docs/TRIPO_ROKOKO.md)을 사용합니다. [기존 모습 비교](../../index.html?sprite=1)와 시트 검수, 모델 로드 실패 시에는 세 동작 모두 기존 시트를 사용합니다. 공격과 충전에는 계속 아래 시트가 쓰입니다.
 
 사용자가 지정한 `C:\ComfyUI\input\pikachu_ref_S.png`, `pikachu_ref_E.png`, `pikachu_ref_N.png`를 각각 정면, 오른쪽, 후면으로 등록했습니다. [생성 기록](manifest.json)에 원화별 SHA-256, 작업별 매개변수, 작업 ID와 방향별 시트 ID가 있습니다. [AutoSprite MCP 설정](https://www.autosprite.io/mcp)으로 OAuth 로그인한 뒤 `get_account`로 연결을 확인했습니다. 로컬 원화에는 `request_upload_url`, `upload_character`, `save_pose`, `set_reference_view`를 사용했습니다.
 

@@ -10,12 +10,6 @@ export const groundView=-15;
 export const modelElevations=[0,15,30,45,60];
 export const cameraFloor=.24;
 
-// The back view keeps the centered tail joint. In-between views and
-// locomotion need the rig even when a neighbouring cel exists.
-export function originalIdle(clip,dir,pitch){
-  return clip==='idle' && dir!==4 && (pitch===0 || pitch===30 || pitch===60);
-}
-
 // Map the last drag interval onto the available clearance, even after zooming.
 export function orbitPitch(requested,eyeY,distance){
   if(requested>=0)return requested;

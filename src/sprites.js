@@ -24,7 +24,7 @@ export function sprites(scene,canvas) {
   const sheets=Object.fromEntries(Object.entries(motionSheets).map(([clip,views])=>[clip,views.map(load)]));
   const geometry=new T.PlaneGeometry(1,1);
   function create() {
-    const uniforms={goldFeet:{value:false},ghost:{value:0},atlas:{value:Object.values(sheets)[0][1]},index:{value:new T.Vector4(0,0,1,1)},
+    const uniforms={ghost:{value:0},atlas:{value:Object.values(sheets)[0][1]},index:{value:new T.Vector4(0,0,1,1)},
       cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0}};
     // 발바닥을 3D 좌표에 투영하고 화면 도트 하나에 고정한다.
     // 원근과 깊이 검사는 유지하되 그림 자체는 카메라를 향한다.
@@ -55,20 +55,11 @@ export function sprites(scene,canvas) {
       fragmentShader:`
         varying vec2 coord;
         uniform sampler2D atlas;
-        uniform vec4 index;
-        uniform vec2 cellSize;
-        uniform bool goldFeet;
         uniform float charge;
         uniform float ghost;
         void main(){
           vec4 pixel=texture2D(atlas,coord);
           if(pixel.a<.5)discard;
-          // Preserve the original outline. Only the bottom four rows of
-          // the standing cels contain the shaded toes.
-          if(goldFeet && pixel.r>.30){
-            float above=${frameSize[2]}. - (coord.y*index.w-index.y)*cellSize.y;
-            if(above<4.)pixel.rgb=(above<2.?vec3(246.,180.,32.):vec3(255.,211.,44.))/255.;
-          }
           if(ghost>0.){
             float grid=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,4.);
             if(grid>=ghost*4.)discard;
@@ -105,15 +96,16 @@ export function sprites(scene,canvas) {
     u.charge.value=target.stun?.73:Math.max(0,1-age/.105)*3.6;
   }
   left.visible=right.visible=false;
-  function set(node,state,dir,charge) {
+  function set(node,state,dir,charge,live=false) {
     const u=node.material.uniforms;
     u.screenSize.value.set(canvas.width,canvas.height);
     const [w,h,ground]=frameSize;
+    u.cellSize.value.set(w,h);
+    u.charge.value=charge;
+    if(live)return;
     u.index.value.set(...motionCell(state.motion,dir));
     u.atlas.value=sheets[state.motion.clip][state.pitch];
-    u.cellSize.value.set(w,h);
     u.padding.value=h-7-ground+contactInset[state.pitch];
-    u.charge.value=charge;
   }
   // Reuse previously drawn dive poses at their actual world positions.
   const ghosts=[create(),create(),create()];
@@ -133,13 +125,12 @@ export function sprites(scene,canvas) {
       u.index.value.set(0,0,1,1);
       u.padding.value=frame.height-7-ground;
     }
-    if(center)bind(root,center);
+    bind(root,center);
     if(front)bind(left,front);
     if(back)bind(right,back);
   }
-  function display(state,centers,charge,player,goldFeet=false) {
+  function display(state,centers,charge,player,live=false) {
     modelTarget=null;
-    root.material.uniforms.goldFeet.value=left.material.uniforms.goldFeet.value=goldFeet;
     for(const ghost of ghosts)ghost.visible=false;
     if(!centers && player && state.action==='atk5' && player.atkT>=pilot.atk5.push[0] && player.atkT<pilot.atk5.impact){
       const ms=player.atkT*pilot.atk5.duration;
@@ -163,10 +154,10 @@ export function sprites(scene,canvas) {
       left.position.x=centers.x;
       root.position.x=centers.y;
       right.position.x=centers.z;
-      set(left,state,0,0);
-      set(right,state,4,0);
+      set(left,state,0,0,live);
+      set(right,state,4,0,live);
     }
-    set(root,state,centers?2:state.dir,charge);
+    set(root,state,centers?2:state.dir,charge,live);
   }
   // PixelFX consumes the exact displayed alpha contour, including mirrored dashes.
   const sample=document.createElement('canvas');
@@ -199,5 +190,5 @@ export function sprites(scene,canvas) {
     if(!data.includes(1))return null;
     return {mask:{data,w:width,h:height},x:-width/2,y:7+padding-height,w:width,h:height,k:2,pixels};
   }
-  return {root,display,displayModel,silhouette,displayTarget,ready,idleSheets:sheets.idle};
+  return {root,display,displayModel,silhouette,displayTarget,ready};
 }

@@ -31,6 +31,7 @@ export class Player {
     this.velocity.set(0,0,0);
     this.yaw=0;
     this.step=this.roll=this.rollStartSpeed=this.spark=this.lock=this.speed=this.stance=0;
+    this.runBlend=0;
     this.jump=this.dashFwd=this.dashSide=this.hit=this.knockdown=this.height=0;
     this.sideDir=1;
     this.atk=null;
@@ -386,6 +387,11 @@ export class Player {
       if(this.spark>=1) this.spark=0;
     }
     const moving=this.velocity.lengthSq()>.0001 && !this.jump && this.height<=.01;
+    // Keep the last gait during braking and the first frames of a roll.
+    if(moving){
+      this.runBlend=this.stance===0?Number(sprint):
+        MathUtils.clamp(this.runBlend+(sprint?dt:-dt)/.15,0,1);
+    }
     this.stance=MathUtils.clamp(this.stance+(moving?dt/.135:-dt/.185),0,1);
     this.speed=MathUtils.smoothstep(this.stance,0,1);
   }

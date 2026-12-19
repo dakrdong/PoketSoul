@@ -88,7 +88,7 @@ if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
 const player=new Player();
-const {root,display,displayModel,silhouette,displayTarget,ready,fieldArt}=sprites(scene,canvas);
+const {root,display,displayModel,silhouette,displayTarget,ready}=sprites(scene,canvas);
 const updateHud=battleHud();
 const plants=[];
 const field=meadow(scene,root,plants),fx=particles(scene,plants);
@@ -101,7 +101,7 @@ try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
 let drawModel;
-const modelReady=!wantsModel?Promise.resolve():ready.then(()=>modelMotion(output.renderer,fieldArt))
+const modelReady=!wantsModel?Promise.resolve():ready.then(()=>modelMotion(output.renderer))
   .catch(error=>console.warn('피카츄 모델을 불러오지 못해 기존 시트를 사용합니다.',error));
 
 const homeRange=turtle?12.64:6.32;
@@ -363,7 +363,8 @@ function tick(now){
   viewDir=state.dir;
   state.motion=motion(player,t,state);
   const action=state.motion.clip;
-  if(canvas.dataset.motion!==action)canvas.dataset.motion=action;
+  const shownMotion=drawModel && action==='run' && player.runBlend<.5?'walk':action;
+  if(canvas.dataset.motion!==shownMotion)canvas.dataset.motion=shownMotion;
   canvas.dataset.cel=state.motion.index;
   const snapped=drawModel?modelPitchDegrees(actorPitch,viewPitch):elevations[state.pitch];
   const nextPitch=wantsModel&&elevation<=T.MathUtils.degToRad(groundView)?groundView:snapped;

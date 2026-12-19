@@ -29,7 +29,7 @@ test('8방향의 모든 전환과 카메라 상대각, 즉시 정지',()=>{
     assert.ok(p.position.equals(last));
   }
 });
-test('느린 프레임을 포함해 네 발 이동, 두 발 정지, 필드 경계와 복귀',()=>{
+test('느린 프레임을 포함해 이동, 정지, 필드 경계와 복귀',()=>{
   for(const hz of [20,30,60,120]){
     const p=new Player();
     for(let i=0;i<Math.ceil(hz*.14);i++)p.advance(1/hz,directions[3],0);
@@ -44,6 +44,22 @@ test('느린 프레임을 포함해 네 발 이동, 두 발 정지, 필드 경�
     for(let i=0;i<hz;i++)p.advance(1/hz,new Set(),0);
     assert.ok(p.position.length()<maxRadius && p.roll===0);
   }
+});
+test('걷기에서 가속과 감속을 거쳐 구를 때 시작 보행을 유지한다',()=>{
+  const p=new Player(),walk=new Set(['KeyD']),run=new Set(['KeyD','ShiftLeft']);
+  for(let i=0;i<15;i++)p.advance(dt,walk,0);
+  assert.equal(p.runBlend,0);
+  assert.equal(p.speed,1);
+  p.advance(dt,run,0);
+  assert.ok(p.runBlend>0 && p.runBlend<1);
+  for(let i=0;i<10;i++)p.advance(dt,run,0);
+  assert.equal(p.runBlend,1);
+  for(let i=0;i<10;i++)p.advance(dt,walk,0);
+  assert.equal(p.runBlend,0);
+  p.dodge();
+  p.advance(dt,run,0);
+  assert.equal(p.runBlend,0);
+  assert.equal(p.rollStartSpeed,1);
 });
 test('네 발 보행 중 대각선 접지와 일어설 때 지면 관통 검사',()=>{
   const {root,joints}=pikachu();
@@ -79,8 +95,8 @@ test('단일 실행 파일과 내보낸 GLB를 다시 불러와 동작 확인',a
     if(clip.name==='Cheer')assert.ok(scene.getObjectByName('Laugh').scale.x>.99);
   }
 });
-async function loadFieldModel(){
-  const data=await readFile('models/pikachu.glb');
+async function loadFieldModel(file='models/pikachu-soft-tail.glb'){
+  const data=await readFile(file);
   // Node has no browser ImageBitmap loader. Decode the actual embedded PNG.
   const loader=new GLTFLoader().register(parser=>({
     name:'field-png',
@@ -115,9 +131,8 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
   const mixer=new AnimationMixer(scene),root=scene.getObjectByName('Root');
   const point=new Vector3(),indices=body.geometry.attributes.skinIndex;
   const joints=body.skeleton.bones.map(bone=>bone.name.replace('.',''));
-  mixer.clipAction(clips.Run).play();
-  for(const [phase,front,rear] of [[0,'PawR','FootL'],[.5,'PawL','FootR']]){
-    mixer.setTime(clips.Run.duration*phase);
+  function contactHeights(clip,phase){
+    mixer.setTime(clip.duration*phase);
     scene.updateMatrixWorld(true);
     const floor=new Map();
     for(let i=0;i<indices.count;i++){
@@ -127,12 +142,19 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
       floor.set(joint,Math.min(y,floor.get(joint)??Infinity));
     }
     assert.equal(floor.size,4);
-    for(const [joint,y] of floor){
-      const planted=joint===front||joint===rear;
-      assert.ok(planted?Math.abs(y)<.004:y>.04,`${phase}주기 ${joint} 접지 높이 ${y}`);
-    }
+    return floor;
   }
-  mixer.stopAllAction();
+  for(const clip of [clips.Walk,clips.Run]){
+    mixer.clipAction(clip).play();
+    for(const [phase,front,rear] of [[0,'PawR','FootL'],[.5,'PawL','FootR']]){
+      for(const [joint,y] of contactHeights(clip,phase)){
+        const planted=joint===rear || (clip===clips.Run && joint===front);
+        const minLift=clip===clips.Walk && joint.startsWith('Paw') ? .14 : .04;
+        assert.ok(planted?Math.abs(y)<.004:y>minLift,`${clip.name} ${phase}주기 ${joint} 접지 높이 ${y}`);
+      }
+    }
+    mixer.stopAllAction();
+  }
   const roll=clips.Roll_InPlace;
   assert.ok(Math.abs(roll.duration-.465)<1e-6);
   mixer.clipAction(roll).play();
@@ -154,12 +176,13 @@ test('꼬리 뿌리와 회전축이 골반 중앙에 있고 구르기 중 지면
   const mesh=scene.getObjectByName('Pikachu'),hip=scene.getObjectByName('Hips'),tail=scene.getObjectByName('Tail');
   const {position,skinIndex}=mesh.geometry.attributes;
   const base=[],vertices=[];
+  const socket=tail.getWorldPosition(new Vector3());
   for(let i=0;i<position.count;i++){
     if(!mesh.skeleton.bones[skinIndex.getX(i)].name.startsWith('Tail'))continue;
     vertices.push(i);
     // Cross-section immediately outside the rump, before the first bend.
     const z=position.getZ(i);
-    if(position.getY(i)<.2 && z<-.242 && z>-.27)base.push(i);
+    if(Math.abs(position.getY(i)-socket.y)<.04 && z<socket.z && z>socket.z-.015)base.push(i);
   }
   assert.ok(base.length>20);
   const mixer=new AnimationMixer(scene),point=new Vector3(),local=new Matrix4();
@@ -177,7 +200,7 @@ test('꼬리 뿌리와 회전축이 골반 중앙에 있고 구르기 중 지면
         left=Math.min(left,x);
         right=Math.max(right,x);
       }
-      assert.ok(Math.abs((left+right)*.5)*53<1,clip.name+' 꼬리 중심 오차 1도트 이상');
+      assert.ok(Math.abs((left+right)*.5)*56<1,clip.name+' 꼬리 중심 오차 1도트 이상');
       if(clip.name.startsWith('Roll')){
         for(const i of vertices)assert.ok(mesh.getVertexPosition(i,point).y>-.001,'구르기 중 꼬리 관통');
       }
@@ -185,8 +208,62 @@ test('꼬리 뿌리와 회전축이 골반 중앙에 있고 구르기 중 지면
     action.stop();
   }
 });
-test('기본 피카츄 GLB에 얼굴과 노란 발이 동일한 스킨 메시로 들어 있다',async()=>{
+test('게임용 모델은 원화 투영 없이 양쪽 볼과 눈, 노란 발과 둥근 꼬리 밑동을 유지한다',async()=>{
   const {scene,animations}=await loadFieldModel();
+  const mesh=scene.getObjectByName('Pikachu');
+  assert.ok(mesh.isSkinnedMesh && mesh.material.vertexColors);
+  assert.equal(mesh.userData.sculpt,'SoftTail');
+  assert.equal(mesh.userData.fieldViews,undefined);
+  const {position,color,_part:part,skinIndex}=mesh.geometry.attributes;
+  assert.equal(color.count,position.count);
+  assert.equal(part.count,position.count);
+  assert.ok(mesh.geometry.index.count/3<60000);
+  const mixer=new AnimationMixer(scene),point=new Vector3();
+  mixer.clipAction(animations.find(c=>c.name==='Idle')).play();
+  mixer.update(0);
+  scene.updateMatrixWorld(true);
+  const eyes=[new Box3(),new Box3()],cheeks=[new Box3(),new Box3()];
+  const tail=new Box3(),soles=[0,0];
+  const xyz=[];
+  for(let i=0;i<position.count;i++){
+    mesh.getVertexPosition(i,point).multiplyScalar(56);
+    xyz.push(point.x,point.y,point.z);
+    const side=point.x>0?1:0,id=part.getX(i);
+    if(id===2)tail.expandByPoint(point);
+    if(point.y<.1){
+      assert.ok(color.getX(i)>.99 && color.getY(i)>.6 && color.getZ(i)<.05);
+      soles[side]++;
+    }
+    const marks=id===4?eyes:color.getX(i)>.7&&color.getX(i)<.8?cheeks:null;
+    if(!marks)continue;
+    assert.equal(mesh.skeleton.bones[skinIndex.getX(i)].name,'Head');
+    marks[side].expandByPoint(point);
+  }
+  for(const side of [0,1]){
+    assert.ok(soles[side]>0);
+    const eye=eyes[side].getCenter(new Vector3()),cheek=cheeks[side].getCenter(new Vector3());
+    assert.ok(Math.abs(Math.abs(eye.x)-6.2)<1 && Math.abs(eye.y-35.5)<1);
+    assert.ok(Math.abs(Math.abs(cheek.x)-9.6)<1 && Math.abs(cheek.y-31)<1);
+  }
+  assert.ok(Math.abs(tail.min.x+24.5)<1 && Math.abs(tail.max.y-39.3)<1);
+  // At each stepped view the two soles stay on the world plane. Leave
+  // the projected footprint intact, including the tail at high elevation.
+  for(const pitch of modelElevations)for(let dir=0;dir<8;dir++){
+    const a=dir*Math.PI/4,b=pitch*Math.PI/180;
+    const c=Math.cos(a),s=Math.sin(a),up=Math.cos(b),down=Math.sin(b);
+    let low=Infinity,high=-Infinity,width=0,floor=Infinity;
+    for(let i=0;i<xyz.length;i+=3){
+      const x=xyz[i],y=xyz[i+1],z=xyz[i+2],d=z*c-x*s;
+      const py=y*up-d*down;
+      low=Math.min(low,py);high=Math.max(high,py);
+      width=Math.max(width,Math.abs(x*c+z*s));
+      floor=Math.min(floor,y);
+    }
+    assert.ok(Math.abs(floor)<.01 && width<71 && low>-33 && high<69,`${dir} 방향 ${pitch}도`);
+  }
+});
+test('기존 원화 투영용 GLB의 얼굴과 노란 발이 동일한 스킨 메시로 들어 있다',async()=>{
+  const {scene,animations}=await loadFieldModel('models/pikachu.glb');
   const mesh=scene.getObjectByName('Pikachu');
   assert.ok(mesh.isSkinnedMesh && mesh.material.isMeshBasicMaterial);
   const {width,height,data}=mesh.material.map.image;
@@ -241,8 +318,8 @@ test('기본 피카츄 GLB에 얼굴과 노란 발이 동일한 스킨 메시로
     assert.ok(depth(nose)>depth(lip)+.8 && depth(lip)>depth(chin)+3,'코 아래 턱선 돌출');
   }
 });
-test('기본 피카츄 GLB의 24개 원화 투영과 40개 시점에서 관절 복원 및 접지',async()=>{
-  const {scene,animations}=await loadFieldModel();
+test('기존 원화 투영용 GLB의 24개 원화 투영과 40개 시점에서 관절 복원 및 접지',async()=>{
+  const {scene,animations}=await loadFieldModel('models/pikachu.glb');
   const mesh=scene.getObjectByName('Pikachu'),profiles=mesh.userData.fieldViews;
   assert.equal(profiles.length,24);
   const mixer=new AnimationMixer(scene);

@@ -8,6 +8,7 @@ import clips from '../sprites/autosprite/clips.json';
 import strikes from '../sprites/autosprite/combat/clips.json';
 import {strikeSheets} from './strike-sheets.js';
 import {fourthLanding} from './animation.js';
+import {dalsom} from './hero-theme.js';
 
 import walk from '../sprites/companion/walk.json';
 import run_m30 from '../sprites/autosprite/direct/run_m30.png';
@@ -22,9 +23,11 @@ import walk_p30 from '../sprites/companion/walk_p30.png';
 import walk_p60 from '../sprites/companion/walk_p60.png';
 export const query=new URLSearchParams(location.search);
 export const turtle=query.get('hero')==='blastoise';
-export const heroName=turtle?'거북왕':'피카츄';
+export {dalsom};
+export const heroName=turtle?'거북왕':dalsom?'달솜':'피카츄';
 export const idleTakes=[directLow,idle,directMid,directHigh];
-export const motionSheets=turtle?{walk:[walk_m30,walk_00,walk_p30,walk_p60]}:{
+// 달솜 is always drawn live from its model and has no sheets.
+export const motionSheets=turtle?{walk:[walk_m30,walk_00,walk_p30,walk_p60]}:dalsom?{}:{
   idle:idleTakes,
   run:[run_m30,run,run_p30,run_p60],
   roll:[roll_m30,roll,roll_p30,roll_p60],

@@ -7,8 +7,9 @@ import * as shock from '../vendor/pixelfx/src/fx/lightning/zap-hit.js';
 import * as stun from '../vendor/pixelfx/src/fx/status/stunned.js';
 import * as spark from '../vendor/pixelfx/src/fx/impacts/hit-spark.js';
 import {crackle,zigzag} from '../vendor/pixelfx/src/fx/lightning/_lib.js';
+import {tint,moonRamp} from './hero-theme.js';
 
-const gold=['#341033','#854019','#cb6d16','#ff9c13','#ffce23','#fff356','#fffdc4','#ffffff'];
+const gold=tint(['#341033','#854019','#cb6d16','#ff9c13','#ffce23','#fff356','#fffdc4','#ffffff'],moonRamp);
 const blue=['#24224a','#224184','#155ea4','#1699e8','#28d4ff','#97faff','#dcffff','#ffffff'];
 const palette=gold.map(hex),ice=blue.map(hex);
 const W=192,H=160,foot=112;
@@ -85,7 +86,7 @@ function streaks(p,state,player,t){
     }else if(player.height<.18){
       for(let i=0;i<5;i++){
         const u=(t*3+i*.21)%1,x=(player.jump?i%2?1:-1:-side)*(10+12*u)+q.range(-4,4);
-        p.circle(x,-1-5*Math.sin(u*3.14),1.6-u,hex('#ffecad'),1-u);
+        p.circle(x,-1-5*Math.sin(u*3.14),1.6-u,hex(tint('#ffecad','#f4ecff')),1-u);
       }
     }
   }

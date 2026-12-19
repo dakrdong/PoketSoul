@@ -5,6 +5,7 @@ import strawMid from '../sprites/scarecrow_p30.png';
 import strawHigh from '../sprites/scarecrow_p60.png';
 import {pilot} from './attacks.js';
 import {motionSheets,motionCell,frameSize,contactInset} from './auto-motion.js';
+import {tint} from './hero-theme.js';
 
 export function sprites(scene,canvas) {
   const manager=new T.LoadingManager();
@@ -23,8 +24,11 @@ export function sprites(scene,canvas) {
   };
   const sheets=Object.fromEntries(Object.entries(motionSheets).map(([clip,views])=>[clip,views.map(load)]));
   const geometry=new T.PlaneGeometry(1,1);
+  // A hero without sheets shows nothing until its live frame is bound.
+  const blank=new T.DataTexture(new Uint8Array(4),1,1);
+  blank.needsUpdate=true;
   function create() {
-    const uniforms={ghost:{value:0},atlas:{value:Object.values(sheets)[0][1]},index:{value:new T.Vector4(0,0,1,1)},
+    const uniforms={ghost:{value:0},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
       cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0}};
     // 발바닥을 3D 좌표에 투영하고 화면 도트 하나에 고정한다.
     // 원근과 깊이 검사는 유지하되 그림 자체는 카메라를 향한다.
@@ -63,7 +67,7 @@ export function sprites(scene,canvas) {
           if(ghost>0.){
             float grid=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,4.);
             if(grid>=ghost*4.)discard;
-            gl_FragColor=vec4(mix(vec3(1.,.57,.07),vec3(1.,1.,.78),pixel.g),.68);
+            gl_FragColor=vec4(mix(${tint('vec3(1.,.57,.07)','vec3(.5,.36,.93)')},${tint('vec3(1.,1.,.78)','vec3(1.,.97,.92)')},pixel.g),.68);
             return;
           }
           gl_FragColor=vec4(pixel.rgb+charge*vec3(.074,.083,.18),1.);

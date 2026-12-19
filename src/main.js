@@ -8,7 +8,9 @@ import {
 import {pixelEffects} from './pixel-effects.js';
 import {Opponent} from './combat.js';
 import {battleHud} from './hud.js';
-import {motionClock,turtle,heroName,query,contactInset} from './auto-motion.js';
+import {motionClock,turtle,dalsom,heroName,query,contactInset} from './auto-motion.js';
+import {dalsomMotion,strides as dalsomStrides} from './dalsom/field.js';
+import {tint,strikeLabel} from './hero-theme.js';
 import {reviewMotions} from './auto-review.js';
 import vitalsArt from '../sprites/hud/vitals.png';
 import gearArt from '../sprites/hud/gear.png';
@@ -27,14 +29,16 @@ for(const [id,url] of Object.entries({vitals:vitalsArt,gear:gearArt,souls:curren
 }
 const motion=motionClock();
 const review=query.has('review');
-document.querySelectorAll('#switcher a')[turtle?1:0].setAttribute('aria-current','page');
-document.body.classList.add('demo',turtle?'turtle':'mouse');
+document.querySelectorAll('#switcher a')[turtle?1:dalsom?2:0].setAttribute('aria-current','page');
+document.body.classList.add('demo',turtle?'turtle':dalsom?'moth':'mouse');
 document.title=heroName+' · 초원';
 canvas.setAttribute('aria-label',document.title);
-if(review)reviewMotions();
+// 달솜 has no sheets to review. Its drawings are inspected in the studio.
+if(review&&dalsom)location.replace('studio.html');
+else if(review)reviewMotions();
 else startGame();
 function startGame(){
-const wantsModel=!turtle&&query.get('sprite')!=='1';
+const wantsModel=dalsom||(!turtle&&query.get('sprite')!=='1');
 const heights=wantsModel?[groundView,...modelElevations]:elevations;
 const requested=Number(query.get('pitch'));
 const initialDegrees=wantsModel&&requested===-30?groundView:heights.includes(requested)?requested:0;
@@ -52,9 +56,9 @@ document.querySelector('#heights').replaceChildren(...heightControls);
 function showHeight(){
   heightControls.forEach((b,i)=>b.setAttribute('aria-pressed',String(heights[i]===viewPitch)));
   document.querySelectorAll('#switcher a').forEach((link,i)=>{
-    if(i<2)link.href='?hero='+(i?'blastoise':'auto')+'&pitch='+(i?elevations[pitch]:viewPitch);
+    if(i<3)link.href='?hero='+['auto','blastoise','dalsom'][i]+'&pitch='+(i===1?elevations[pitch]:viewPitch);
   });
-  reviewLink.href='?hero='+(turtle?'blastoise':'auto')+'&review=1&pitch='+elevations[pitch];
+  reviewLink.href=dalsom?'studio.html':'?hero='+(turtle?'blastoise':'auto')+'&review=1&pitch='+elevations[pitch];
 }
 function selectHeight(deg,notify=true){
   elevation=T.MathUtils.degToRad(deg);
@@ -101,7 +105,8 @@ try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
 let drawModel;
-const modelReady=!wantsModel?Promise.resolve():ready.then(()=>modelMotion(output.renderer))
+const modelReady=!wantsModel?Promise.resolve():dalsom?ready.then(()=>dalsomMotion(output.renderer)):
+  ready.then(()=>modelMotion(output.renderer))
   .catch(error=>console.warn('피카츄 모델을 불러오지 못해 기존 시트를 사용합니다.',error));
 
 const homeRange=turtle?12.64:6.32;
@@ -118,7 +123,7 @@ const ruler=document.querySelector('#ruler'),measure=document.querySelector('#me
 let measureRange=10.8;
 const projectedFoot=new T.Vector3(), depthPoint=new T.Vector3();
 // Eye-level crown heights in the eight idle views. Keep the same reference at other pitches.
-const standingHeights=[45,43,46,44,44,44,46,43];
+const standingHeights=dalsom?[39,39,39,39,39,39,39,39]:[45,43,46,44,44,44,46,43];
 function setMeasure(on){
   ruler.hidden=!on;
   measure.setAttribute('aria-pressed',String(on));
@@ -194,6 +199,7 @@ function previewElectric(){
   playCombo(previewLevel,true);
 }
 const electricButton=document.querySelector('#electric');
+electricButton.textContent=tint(electricButton.textContent,'B · 달가루');
 electricButton.onclick=()=>{previewElectric();toggle(false);electricButton.blur();};
 for(const b of document.querySelectorAll('#routes button')){
   b.onclick=()=>{playCombo(Number(b.dataset.level),true);toggle(false);b.blur();};
@@ -326,7 +332,7 @@ function tick(now){
   const dt=frozen?0:player.advance(rawDt*timeScale,keys,az);
   t+=dt;
   if(player.atkEvent){
-    tell(player.atkEvent);
+    tell(dalsom?strikeLabel(player):player.atkEvent);
     player.atkEvent=null;
   }
   const acting=player.speed>.01 || player.busy() || player.jump;
@@ -376,11 +382,11 @@ function tick(now){
   }
   root.position.copy(player.position);
   root.rotation.y=player.yaw;
-  const useModel=drawModel&&(action==='idle'||action==='run'||action==='roll'||!!player.atk||action==='atk4');
+  const useModel=drawModel&&(dalsom||action==='idle'||action==='run'||action==='roll'||!!player.atk||action==='atk4');
   const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?2:viewDir;
   display(state,sheet?centers:null,glow,showTrails?player:null,useModel);
   root.position.y=player.height;
-  if(useModel)drawModel(player,t,viewDir,snapped,sheet,displayModel,action);
+  if(useModel)drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state);
   if(canvas.dataset.pitch!==String(shownPitch))canvas.dataset.pitch=shownPitch;
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
   const source=useModel?'model':'sprite';
@@ -447,7 +453,11 @@ function tick(now){
 }
 modelReady.then(draw=>{
   drawModel=draw;
-  if(draw)player.strides=modelStrides;
+  if(draw)player.strides=dalsom?dalsomStrides:modelStrides;
   requestAnimationFrame(tick);
+},error=>{
+  // 달솜 has no sheet to fall back on.
+  document.querySelector('#error').hidden=false;
+  throw error;
 });
 }

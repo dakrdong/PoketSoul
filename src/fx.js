@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {seedRandom} from './meadow.js';
 import {pilot} from './attacks.js';
+import {tint,moon} from './hero-theme.js';
 
 export function particles(scene,plants=[]) {
   const rand=seedRandom(741),box=new T.BoxGeometry(1,1,1);
@@ -16,7 +17,7 @@ export function particles(scene,plants=[]) {
   const cubes=new T.InstancedMesh(box,mat,256);
   cubes.frustumCulled=false;
   const dummy=new T.Object3D(), col=new T.Color(),up=new T.Vector3(0,1,0);
-  const yellow=col.setHex(0xffd21d).convertLinearToSRGB().clone(), white=new T.Color(1,1,.88);
+  const yellow=col.setHex(tint(0xffd21d,0xb99dff)).convertLinearToSRGB().clone(), white=new T.Color(1,1,.88);
   const dust=new T.Color(.97,.884,.552);
   const motes=Array.from({length:86},()=>({x:rand()*27-13.5,y:rand()*2.2,z:rand()*27-13.5,phase:rand()*6.28}));
   const puffs=[];
@@ -166,9 +167,9 @@ function groundWave(scene){
         float inner=abs(r-front*.72);
         float arcs=sin(8.*a+3.*age)+.45*sin(17.*a);
         if(edge<width && arcs>age*1.8-1.2){
-          gl_FragColor=vec4(edge<width*.50?vec3(1.,1.,.83):vec3(1.,.69,.04),1.-age*age);
+          gl_FragColor=vec4(edge<width*.50?${tint('vec3(1.,1.,.83)',moon.core)}:${tint('vec3(1.,.69,.04)',moon.edge)},1.-age*age);
         }else if(inner<width*.63 && arcs<.64-age){
-          gl_FragColor=vec4(1.,.87,.24,1.-age);
+          gl_FragColor=vec4(${tint('vec3(1.,.87,.24)',moon.body)},1.-age);
         }else discard;
       }`
   }));
@@ -232,7 +233,7 @@ export function attackTrails(scene){
         float v=abs(s.y);
         float dots=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,4.);
         if(dots+.3>min(1.,(1.-fade)*2.5)*min(1.,s.x*5.)*4.)discard;
-        vec3 gold=v<.35?vec3(1.,1.,.86):v<.74?vec3(1.,.81,.08):vec3(1.,.42,.015);
+        vec3 gold=v<.35?${tint('vec3(1.,1.,.86)',moon.core)}:v<.74?${tint('vec3(1.,.81,.08)',moon.body)}:${tint('vec3(1.,.42,.015)',moon.edge)};
         vec3 blue=v<.38?vec3(1.):v<.79?vec3(.41,1.,1.):vec3(.03,.52,1.);
         gl_FragColor=vec4(mix(gold,blue,boost),1.);
       }`

@@ -2,6 +2,7 @@ import * as T from 'three';
 import {rng} from '../vendor/pixelfx/src/core/index.js';
 import {zigzag} from '../vendor/pixelfx/src/fx/lightning/_lib.js';
 import {electric,pilot} from './attacks.js';
+import {tint,moon} from './hero-theme.js';
 
 // One dynamic mesh, with thickness in screen dots and endpoints in world space.
 export function electricFX(scene,canvas){
@@ -37,7 +38,7 @@ export function electricFX(scene,canvas){
       varying float intensity;
       void main(){
         float x=abs(lateral);
-        vec3 tone=x<.37?vec3(1.,1.,.92):x<.74?vec3(1.,.89,.13):vec3(1.,.50,.02);
+        vec3 tone=x<.37?${tint('vec3(1.,1.,.92)',moon.core)}:x<.74?${tint('vec3(1.,.89,.13)',moon.body)}:${tint('vec3(1.,.50,.02)',moon.edge)};
         vec3 ion=x<.37?vec3(1.):x<.74?vec3(.46,.96,1.):vec3(.09,.56,1.);
         gl_FragColor=vec4(mix(tone,ion,boost),min(1.,intensity*1.6));
       }`

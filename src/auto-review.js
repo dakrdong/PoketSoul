@@ -86,7 +86,9 @@ export async function reviewMotions(){
   const labels=turtle?{walk:'이동'}:battle?{
     atk1:'1타 · 가로베기',atk2:'2타 · 내려베기',atk3:'3타 · 꼬리 후리기',
     atk4:'4타 · 올려치기',atk5:'5타 · 급강하',
-    ...Object.fromEntries(electric.slice(1).map((s,i)=>['heavy'+(i+1),(i+1)+'타 → '+s.name])),
+    // This review lists original sprite sheets. The fifth discharge is a model clip.
+    ...Object.fromEntries(electric.slice(1).map((s,i)=>['heavy'+(i+1),(i+1)+'타 → '+s.name])
+      .filter(([clip])=>strikes[clip])),
     charge:'기 모으기'
   }:{idle:'대기',run:'이동',roll:'구르기'};
   const active=turtle?{walk:{count:walkFrames,fps:16}}:battle?strikes:clips;

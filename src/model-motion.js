@@ -2,8 +2,10 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import model from '../models/pikachu-soft-tail.glb';
 import {fieldMaterial,inkPass} from './model-material.js';
+import {ATK_SPEC} from './movement.js';
+import {pilot} from './attacks.js';
 import {frameSize} from './auto-motion.js';
-import {gaitHeadYaw} from './animation.js';
+import {gaitHeadYaw,fourthLanding} from './animation.js';
 
 // Match the original 45 px crown. Reserve extra space under the feet for the tail in high views.
 const [width,height]=frameSize, ground=70, scale=56;
@@ -27,7 +29,7 @@ export async function modelMotion(renderer){
   const mixer=new T.AnimationMixer(scene);
   function track(name){
     const clip=T.AnimationClip.findByName(animations,name);
-    const action=mixer.clipAction(clip).play();
+    const action=mixer.clipAction(clip).setEffectiveWeight(0).play();
     action.paused=true;
     return (progress,weight)=>{
       action.time=progress*clip.duration;
@@ -35,6 +37,8 @@ export async function modelMotion(renderer){
     };
   }
   const idle=track('Idle'),walk=track('Walk'),run=track('Run'),roll=track('Roll_InPlace');
+  const strikes=new Map(animations.filter(c=>/^(atk|heavy)\d$/.test(c.name)).map(c=>[c.name,track(c.name)]));
+  let lastStrike;
   const idleDuration=T.AnimationClip.findByName(animations,'Idle').duration;
   const camera=new T.OrthographicCamera(-width/2/scale,width/2/scale,ground/scale,(ground-height)/scale,.1,9);
   const samples=new T.WebGLRenderTarget(width*4,height*4,nearest);
@@ -64,27 +68,59 @@ export async function modelMotion(renderer){
     renderer.setRenderTarget(target);
     renderer.render(ink,camera);
   }
+  // Keep three earlier ink-pass textures for the dive. Never sample a
+  // sprite sheet or overwrite a texture still used by a visible echo.
+  const trail=[],pool=[];
+  let previousDive;
+  function prepareDive(player,active){
+    const ms=player.atkT*pilot.atk5.duration;
+    if(!active || ms<previousDive?.ms){
+      while(trail.length)pool.push(trail.pop().frame);
+      previousDive=null;
+      if(!active)return;
+    }
+    if(previousDive && ms-previousDive.ms>=23){
+      if(trail.length===3)pool.push(trail.pop().frame);
+      trail.unshift({...previousDive,frame:frames[0]});
+      frames[0]=pool.pop();
+      previousDive=null;
+    }
+    previousDive??={ms,pos:new T.Vector3()};
+    previousDive.pos.copy(player.position).setY(player.height);
+  }
   function present(show,compare){
-    show(frames[0],contactRow,compare?frames[1]:null,compare?frames[2]:null);
+    show(frames[0],contactRow,compare?frames[1]:null,compare?frames[2]:null,trail);
   }
   let lastFrame;
-  return (player,time,direction,pitchDegrees,compare,show)=>{
+  return (player,time,direction,pitchDegrees,compare,show,action)=>{
+    const strike=strikes.get(action);
+    let progress=strike?player.atkT:0;
+    if(action==='atk4'){
+      // Hold the last airborne pose through the input window. Only finish
+      // the landing when the player actually drops without a follow-up.
+      const apex=ATK_SPEC.atk4.cancelAt;
+      progress=player.atk?Math.min(progress,apex)
+        :apex+(1-apex)*(1-Math.min(1,player.comboWindow/fourthLanding.fallStart));
+    }
     const rolling=player.roll>0;
-    const stride=rolling?(player.rollStartSpeed??0)*(1-T.MathUtils.smoothstep(player.roll,0,.19)):player.speed;
+    const stride=strike?0:rolling?(player.rollStartSpeed??0)*(1-T.MathUtils.smoothstep(player.roll,0,.19)):player.speed;
     const sprint=T.MathUtils.smoothstep(player.runBlend,0,1);
     const dir=compare?2:direction;
-    const breath=rolling||stride===1?0:Math.floor((player.afterFifth??time)*24)/24;
+    const breath=strike||rolling||stride===1?0:Math.floor((player.afterFifth??time)*24)/24;
     const blink=breath%4.6>4.45;
-    const key=[breath,stride,sprint,player.step,player.roll,dir,pitchDegrees,compare];
+    const key=[strike,progress,breath,stride,sprint,player.step,player.roll,dir,pitchDegrees,compare];
     if(lastFrame&&key.every((v,i)=>v===lastFrame[i])){
       present(show,compare);
       return;
     }
-    idle((breath%idleDuration)/idleDuration,rolling?0:1-stride);
+    idle((breath%idleDuration)/idleDuration,rolling||strike?0:1-stride);
     const phase=player.step/(2*Math.PI);
     walk(phase,stride*(1-sprint));
     run(phase,stride*sprint);
     roll(player.roll,rolling?1-stride:0);
+    if(lastStrike && strike!==lastStrike)lastStrike(0,0);
+    if(strike)strike(progress,1);
+    lastStrike=strike;
     mixer.update(0);
     // Gameplay already supplies the world-space arc and forward travel.
     scene.position.y=rolling?-player.height:0;
@@ -104,6 +140,7 @@ export async function modelMotion(renderer){
     mesh.material.uniforms.blink.value=blink;
     mesh.material.uniforms.moving.value=stride;
     try{
+      prepareDive(player,!compare && action==='atk5' && progress>=pilot.atk5.push[0] && progress<pilot.atk5.impact);
       draw(0,dir,gaitHeadYaw(dir,pitchDegrees,stride));
       if(compare)draw(1,0);
       if(compare)draw(2,4);

@@ -140,13 +140,13 @@ export function electricFX(scene,canvas){
           segment([0,.65,radius],[.34*fade*Math.cos(a),.65+.34*fade*Math.sin(a),radius],width*.76);
         }
       }else{
-        const rays=[0,0,6,11,14][level];
+        const rays=[0,0,6,11,14,16][level];
         const sweep=level===3?age*5:0;
         for(let j=0;j<rays;j++){
           const a=-s.halfAngle+2*s.halfAngle*j/(level===2?rays-1:rays)+sweep;
           const tip=polar(a,radius,.10);
           const half=polar(a+.09*random(),radius*.49,.13+Math.abs(random())*.48);
-          arc(level===4?[0,.14,0]:start,half,width*.68,.2,5);
+          arc(level>=4?[0,.14,0]:start,half,width*.68,.2,5);
           arc(half,tip,width*.76,.24,6);
           if(level>=3&&j%3===0)arc(tip,polar(a+.05,radius,.12+fade*.62),width*.6,.14,4);
         }
@@ -155,6 +155,14 @@ export function electricFX(scene,canvas){
         for(let i=0;i<parts;i++){
           const a=-s.halfAngle+i*2*s.halfAngle/parts;
           if(i%7!==5)segment(polar(a,radius,.095),polar(a+2*s.halfAngle/parts,radius,.095),.92*fade);
+        }
+        if(level===5){
+          // A low expanding front travels from the tail strike to the outer rim.
+          const front=radius*Math.min(1,age/.23);
+          for(let i=0;i<36;i++){
+            const a=i*Math.PI/18;
+            segment(polar(a,front,.16),polar(a+Math.PI/18,front,.16),1.7*fade);
+          }
         }
         if(level===4&&age<.18){
           arc([.43,5.5,-.38],[0,.09,.08],width*2.35,.62,17);

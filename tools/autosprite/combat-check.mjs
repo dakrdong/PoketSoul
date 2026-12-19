@@ -24,11 +24,11 @@ for(const dt of [1/120,1/30,.09]){
       p.advance(dt,keys,0);
     }
     const expected=Array.from({length:count},(_,i)=>'atk'+(i+1));
-    if(count<5)expected.push('atk_heavy');
+    expected.push('atk_heavy');
     assert.deepEqual(seen,expected);
     assert.equal(target.hits,expected.length);
-    assert.equal(target.shock,count<5?10:0);
-    assert.equal(p.combat.energy,count*5+(count<5?10:0));
+    assert.equal(target.shock,10);
+    assert.equal(p.combat.energy,count*5+10);
     assert.equal(p.height,0);
     p.heavyAttack(keys,0);
     assert.equal(p.atk,null);
@@ -88,11 +88,11 @@ p.combat.advance(9.65,false,true);
 assert.equal(p.combat.remaining,0);
 assert.equal(p.combat.energy,0);
 const origin=new Vector3();
-for(let level=1;level<=4;level++){
+for(let level=1;level<electric.length;level++){
   const r=electric[level].reach;
   assert(inElectricRange(level,origin,0,new Vector3(0,0,r-.01)));
   assert(!inElectricRange(level,origin,0,new Vector3(0,0,r+.01)));
   if(level>1)assert(r>electric[level-1].reach);
   assert.equal(inElectricRange(level,origin,0,new Vector3(0,0,-1)),level>=3);
 }
-console.log('5 chains × 3 step sizes, charge, boost, stun, decay and four ranges OK');
+console.log('5 chains × 3 step sizes, charge, boost, stun, decay and five ranges OK');

@@ -190,7 +190,7 @@ function reset(){
   keys.clear();
 }
 function previewElectric(){
-  previewLevel=previewLevel%4+1;
+  previewLevel=previewLevel%(electric.length-1)+1;
   playCombo(previewLevel,true);
 }
 const electricButton=document.querySelector('#electric');
@@ -222,8 +222,8 @@ finishButton.onclick=()=>{playCombo(5);toggle(false);finishButton.blur();};
 const comboButton=document.querySelector('#combo');
 comboButton.onclick=()=>{playCombo();toggle(false);comboButton.blur();};
 const demo=query.get('demo');
-if(!turtle&&/^(combo|heavy[1-4])$/.test(demo)){
-  ready.then(()=>{
+if(!turtle&&/^(combo|heavy[1-5])$/.test(demo)){
+  modelReady.then(()=>{
     practice();
     if(query.has('pitch'))selectHeight(initialDegrees);
     if(demo==='combo')playCombo(5);
@@ -376,11 +376,11 @@ function tick(now){
   }
   root.position.copy(player.position);
   root.rotation.y=player.yaw;
-  const useModel=drawModel&&(action==='idle'||action==='run'||action==='roll');
+  const useModel=drawModel&&(action==='idle'||action==='run'||action==='roll'||!!player.atk||action==='atk4');
   const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?2:viewDir;
   display(state,sheet?centers:null,glow,showTrails?player:null,useModel);
   root.position.y=player.height;
-  if(useModel)drawModel(player,t,viewDir,snapped,sheet,displayModel);
+  if(useModel)drawModel(player,t,viewDir,snapped,sheet,displayModel,action);
   if(canvas.dataset.pitch!==String(shownPitch))canvas.dataset.pitch=shownPitch;
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
   const source=useModel?'model':'sprite';

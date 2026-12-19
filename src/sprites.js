@@ -103,8 +103,10 @@ export function sprites(scene,canvas) {
     u.cellSize.value.set(w,h);
     u.charge.value=charge;
     if(live)return;
-    u.index.value.set(...motionCell(state.motion,dir));
-    u.atlas.value=sheets[state.motion.clip][state.pitch];
+    // The optional legacy sheet set predates the grounded fifth discharge.
+    const motion=state.motion.clip==='heavy5'?{...state.motion,clip:'heavy2'}:state.motion;
+    u.index.value.set(...motionCell(motion,dir));
+    u.atlas.value=sheets[motion.clip][state.pitch];
     u.padding.value=h-7-ground+contactInset[state.pitch];
   }
   // Reuse previously drawn dive poses at their actual world positions.
@@ -116,8 +118,8 @@ export function sprites(scene,canvas) {
     node.renderOrder=3;
   });
   const history=[];
-  let modelTarget;
-  function displayModel(center,ground,front,back){
+  let modelTarget,showTrail;
+  function displayModel(center,ground,front,back,trail){
     modelTarget=center;
     function bind(node,frame){
       const u=node.material.uniforms;
@@ -128,11 +130,19 @@ export function sprites(scene,canvas) {
     bind(root,center);
     if(front)bind(left,front);
     if(back)bind(right,back);
+    if(showTrail)trail.forEach(({frame,pos},i)=>{
+      const node=ghosts[i];
+      set(node,null,0,0,true);
+      bind(node,frame);
+      node.position.copy(pos);
+      node.visible=true;
+    });
   }
   function display(state,centers,charge,player,live=false) {
     modelTarget=null;
     for(const ghost of ghosts)ghost.visible=false;
-    if(!centers && player && state.action==='atk5' && player.atkT>=pilot.atk5.push[0] && player.atkT<pilot.atk5.impact){
+    showTrail=!centers && player && state.action==='atk5' && player.atkT>=pilot.atk5.push[0] && player.atkT<pilot.atk5.impact;
+    if(!live && showTrail){
       const ms=player.atkT*pilot.atk5.duration;
       if(history.length && history.at(-1).ms>ms)history.length=0;
       if(!history.length||ms-history.at(-1).ms>=7){

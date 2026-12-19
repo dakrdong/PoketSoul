@@ -18,7 +18,7 @@ export const ATK_SPEC={
   atk2:     {dur:pilot.atk2.duration/1000,cancelAt:.65,lunge:.72,step:2,frames:pilot.atk2.ms.length,label:'기본 2타 · 오른손 대각'},
   atk3:     {dur:pilot.atk3.duration/1000,cancelAt:.72,lunge:.82,step:3,frames:pilot.atk3.ms.length,label:'기본 3타 · 360° 꼬리 후리기'},
   atk4:     {dur:pilot.atk4.duration/1000,cancelAt:.80,lunge:.36,step:4,frames:pilot.atk4.ms.length,label:'기본 4타 · 백덤블링 공중'},
-  atk5:     {dur:pilot.atk5.duration/1000,cancelAt:1.0,lunge:2.10,step:5,frames:pilot.atk5.ms.length,label:'기본 5타 마무리 · 히어로 랜딩!'},
+  atk5:     {dur:pilot.atk5.duration/1000,cancelAt:.70,lunge:2.10,step:5,frames:pilot.atk5.ms.length,label:'기본 5타 마무리 · 히어로 랜딩!'},
   atk_heavy:{dur:pilot.atk_heavy.duration/1000,cancelAt:1.0,lunge:.64,step:0,frames:pilot.atk_heavy.ms.length,label:'강공격 마무리타!'}
 };
 
@@ -90,7 +90,7 @@ export class Player {
     this.stance=this.speed=0;
     this._atkChainFrom=chainFrom;
     const spec=ATK_SPEC[name];
-    if(name==='atk_heavy' && chainFrom>=1 && chainFrom<=4){
+    if(name==='atk_heavy' && electric[chainFrom]){
       this.atkEvent=`${chainFrom}타 → ${electric[chainFrom].name}`;
     } else {
       this.atkEvent=spec.label;
@@ -100,7 +100,7 @@ export class Player {
   lightAttack(keys,azimuth){
     if(this.hit||this.knockdown||this.roll||this.dashFwd||this.dashSide||this.spark) return;
     if(this.atk){
-      // 1~4타 진행 중 입력 시 다음 타 선입력 버퍼링 (5타·강공격 중엔 버퍼 불가)
+      // 1~4타 진행 중 입력 시 다음 타 선입력 버퍼링 (5타 중엔 강공격만 예약 가능)
       if(this.comboStep>=1 && this.comboStep<=4 && this.atk!=='atk_heavy'){
         this.queuedAtk='light';
       }
@@ -115,17 +115,10 @@ export class Player {
   }
   heavyAttack(keys,azimuth){
     if(this.hit||this.knockdown||this.roll||this.dashFwd||this.dashSide||this.spark) return;
-    // 기본공격 5타 마무리 중이거나 직후에는 강공격 연계 불가!
-    if(this.atk==='atk5' || this.atk==='atk_heavy') return;
-    if(!this.atk && this.comboStep===5 && this.comboWindow>0) return;
-    if(this.atk){
-      if(this.comboStep>=1 && this.comboStep<=4){
-        this.queuedAtk='heavy';
-      }
-      return;
-    }
-    const from=(this.comboWindow>0 && this.comboStep>=1 && this.comboStep<=4)?this.comboStep:0;
-    if(from)this._launchAtk('atk_heavy',keys,azimuth,from);
+    const from=this.comboStep;
+    if(!electric[from])return;
+    if(this.atk)this.queuedAtk='heavy';
+    else if(this.comboWindow>0)this._launchAtk('atk_heavy',keys,azimuth,from);
   }
   dodge(){
     if(this.hit||this.knockdown||this.spark||this.dashFwd||this.dashSide||this.roll||this.jump) return;
@@ -210,7 +203,7 @@ export class Player {
         ? (track.impact-this.atkT)*track.duration/1000 : Infinity;
       // Pass any leftover time to the next swing instead of losing up to
       // one display frame at each buffered link. A late input chains now.
-      const link=this.queuedAtk && track && this.comboStep>=1 && this.comboStep<5
+      const link=this.queuedAtk && track
         ? Math.max(0,ATK_SPEC[this.atk].cancelAt-this.atkT)*track.duration/1000
         : Infinity;
       const step=Math.min(dt,until,link);
@@ -326,7 +319,7 @@ export class Player {
         this.height=0;
       }
       // 선입력 콤보 캔슬 발동
-      if(this.queuedAtk && this.atkT+1e-9>=spec.cancelAt && this.comboStep>=1 && this.comboStep<=4){
+      if(this.queuedAtk && this.atkT+1e-9>=spec.cancelAt){
         const q=this.queuedAtk;
         const from=this.comboStep;
         if(q==='heavy') this._launchAtk('atk_heavy',keys,azimuth,from);
@@ -338,7 +331,7 @@ export class Player {
         if(finished==='atk1'||finished==='atk2'||finished==='atk3'||finished==='atk4'){
           this.comboWindow=finished==='atk4'?.38:.42;
         } else if(finished==='atk5'){
-          // 5타 마무리: 잠깐의 후딜 동안 강공격 불가 상태 유지 후 콤보 초기화
+          // 5타 착지 후에도 짧은 시간 동안 마지막 강공격을 받는다.
           this.comboStep=5;
           this.comboWindow=.22;
           // Retain the sub-frame remainder for the visual transition only.

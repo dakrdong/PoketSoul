@@ -45,7 +45,8 @@ export const electric=[
   {name:'전격 찌르기',reach:1.80,halfWidth:.32,lunge:.64},
   {name:'부채꼴 방전',reach:2.25,halfAngle:Math.PI*.32,lunge:.40},
   {name:'회전 전격',reach:2.65,halfAngle:Math.PI,lunge:.20},
-  {name:'낙뢰 강하',reach:3.20,halfAngle:Math.PI,lunge:1.15}
+  {name:'낙뢰 강하',reach:3.20,halfAngle:Math.PI,lunge:1.15},
+  {name:'대지 방전',reach:3.50,halfAngle:Math.PI,lunge:0}
 ];
 
 export function inElectricRange(level,origin,yaw,target){

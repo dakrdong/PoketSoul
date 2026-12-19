@@ -140,11 +140,12 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 <div class="combat" id="routes" role="group" aria-label="강공격 분기 시연">
   <button data-level="1">1타 → 강</button><button data-level="2">2타 → 강</button>
   <button data-level="3">3타 → 강</button><button data-level="4">4타 → 강</button>
+  <button data-level="5">5타 → 강</button>
 </div>
 <div id="speedbar" title="재생 속도 조절 (라벨 클릭 시 1.0x 초기화)">
 <button id="combo" type="button" title="I 키로 현재 시점에서 1~3타 시연">I · 3연타</button>
 <button id="finish" type="button" title="O 키로 현재 시점에서 1~5타 시연">O · 5연타</button>
-<button id="electric" type="button" title="누를 때마다 1~4타 뒤 전기 강공격을 순서대로 시연">B · 전격</button>
+<button id="electric" type="button" title="강공격 순환">B · 전격</button>
 <label for="speed">속도</label>
 <input id="speed" type="range" min="0.1" max="2.0" step="0.05" value="1.0" aria-label="재생 속도">
 <span id="speedVal">1.00x</span>
@@ -155,8 +156,8 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 <div class="combat"><span>기본 공격 (5타)</span><kbd>좌클릭 / J</kbd></div>
 <div class="combat"><span>3연타 / 5연타 시연</span><kbd>I / O</kbd></div>
 <div class="combat"><span>공격 궤적 · 진동</span><kbd>G</kbd></div>
-<div class="combat"><span>1~4타 뒤 강공격</span><kbd>우클릭 / U</kbd></div>
-<div class="combat"><span>1~4타 강공격 시연</span><kbd>B</kbd></div>
+<div class="combat"><span>1~5타 뒤 강공격</span><kbd>우클릭 / U</kbd></div>
+<div class="combat"><span>1~5타 강공격 시연</span><kbd>B</kbd></div>
 <div class="combat"><span>기 모으기</span><kbd>Y 길게</kbd></div>
 <div class="combat"><span>허수아비 소환 · 해제</span><kbd>N</kbd></div>
 <div><span>시간 정지 · 재개</span><kbd>9</kbd></div>

@@ -13,6 +13,7 @@ export function fieldMaterial(){
       attribute float _part;
       varying vec3 pigment,normalView,surfaceView;
       varying float part,restY,viewZ,shade;
+      varying vec2 thigh;
       void main(){
         #include <beginnormal_vertex>
         #include <skinbase_vertex>
@@ -28,6 +29,9 @@ export function fieldMaterial(){
         float belly=smoothstep(.055,.17,position.z)*(1.-smoothstep(.24,.34,restY));
         float collar=side*(1.-smoothstep(.015,.085,abs(restY-.415)));
         shade=.54*belly+.40*collar;
+        // The crease follows the front rim of the thigh in the bind pose.
+        float arc=restY-.16;
+        thigh=vec2(restY+1.13*position.z-.195+9.*arc*arc,side);
         normalView=normalMatrix*objectNormal;
         vec4 p=modelViewMatrix*vec4(transformed,1.);
         surfaceView=p.xyz;
@@ -37,6 +41,7 @@ export function fieldMaterial(){
     fragmentShader:`
       varying vec3 pigment,normalView,surfaceView;
       varying float part,restY,viewZ,shade;
+      varying vec2 thigh;
       uniform bool blink;
       uniform float moving;
       void main(){
@@ -54,9 +59,15 @@ export function fieldMaterial(){
         }
         float light=dot(normal,normalize(vec3(-.35,.68,.82)));
         // Separate the tucked feet from the haunch using the same yellow ramp.
-        if(part==0.)light-=moving*(shade+.85*(1.-smoothstep(.025,.091,restY)));
+        float crease=0.;
+        if(part==0.){
+          float fold=thigh.y*smoothstep(.046,.099,restY)*(1.-smoothstep(.20,.25,restY));
+          crease=moving*fold*(1.-smoothstep(.008,.032,abs(thigh.x)));
+          light-=moving*(shade+.85*(1.-smoothstep(.025,.091,restY)))+1.35*crease;
+        }
         if(color.r>.96 && color.b<.4){
-          if(light<-.28)color=vec3(224.,142.,23.)/255.;
+          if(crease>.6 && light<-.9)color=vec3(174.,91.,20.)/255.;
+          else if(light<-.28)color=vec3(224.,142.,23.)/255.;
           else if(light<.12)color=vec3(247.,185.,31.)/255.;
           else if(light>.91)color=vec3(255.,231.,90.)/255.;
         }

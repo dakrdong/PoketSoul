@@ -6,7 +6,8 @@ import {PNG} from 'pngjs';
 import {projectView,referenceSkin,middleProfile} from '../src/model-views.js';
 import {surfaceDepth,index} from './field-registration.mjs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {Player,maxRadius,modelStrides} from '../src/movement.js';
+import {ATK_SPEC,Player,maxRadius,modelStrides} from '../src/movement.js';
+import {pilot,electric} from '../src/attacks.js';
 import {animation,cameraFloor,elevationTier,elevations,facing,gaitHeadYaw,modelElevations,modelPitchDegrees,orbitPitch} from '../src/animation.js';
 import {pikachu,pose} from '../src/pikachu.js';
 
@@ -118,7 +119,8 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
   assert.ok(html.includes(data.toString('base64')),'단일 HTML에 최신 모델을 포함해야 합니다');
   const body=scene.getObjectByName('Pikachu');
   assert.equal(body.skeleton.bones.length,19);
-  assert.deepEqual(animations.map(a=>a.name),['Idle','Walk','Run','Roll','Roll_InPlace']);
+  assert.deepEqual(animations.map(a=>a.name),['Idle','Walk','Run','Roll','Roll_InPlace',
+    'atk1','atk2','atk3','atk4','atk5','heavy1','heavy2','heavy3','heavy4','heavy5']);
   const clips=Object.fromEntries(animations.map(a=>[a.name,a]));
   const player=new Player(modelStrides);
   assert.ok(clips.Run.duration<clips.Walk.duration && modelStrides.run>modelStrides.walk);
@@ -191,6 +193,67 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
   assert.equal(player.roll,0);
   assert.ok(Math.abs(player.position.z-2.6)<.001);
   assert.ok(Math.abs(root.position.y)<1e-6);
+});
+test('뒷발로 밀거나 발을 접을 때 허벅지 바깥쪽이 발목과 등 사이에서 둥글게 나온다',async()=>{
+  const {scene,animations}=await loadFieldModel();
+  const mesh=scene.getObjectByName('Pikachu'),mixer=new AnimationMixer(scene),p=new Vector3();
+  const {position,color,_part}=mesh.geometry.attributes;
+  for(const [name,phase] of [['Walk',.22],['Walk',.72],['Run',6/9],['Run',7/9]]){
+    const clip=animations.find(c=>c.name===name);
+    mixer.clipAction(clip).play();
+    mixer.setTime(phase*clip.duration);
+    scene.updateMatrixWorld(true);
+    // Sample the rear profile in field dots, excluding the tail and stripes.
+    const heights=[6,14,20],back=heights.map(()=>Infinity);
+    for(let i=0;i<position.count;i++){
+      if(_part.getX(i)!==0||color.getX(i)<.99)continue;
+      mesh.getVertexPosition(i,p).multiplyScalar(56);
+      heights.forEach((h,j)=>{if(Math.abs(p.y-h)<1)back[j]=Math.min(back[j],p.z);});
+    }
+    const [ankle,hip,backTop]=back;
+    assert.ok(back.every(Number.isFinite)&&hip<Math.min(ankle,backTop)-1.2,`${name} ${phase} 뒷선 ${back}`);
+    mixer.stopAllAction();
+  }
+});
+test('5타와 각 강공격의 연결 자세, 길이, 공중회전과 실제 타격 시점',async()=>{
+  const {scene,animations}=await loadFieldModel();
+  const mesh=scene.getObjectByName('Pikachu'),mixer=new AnimationMixer(scene);
+  function pose(name,phase){
+    const clip=animations.find(c=>c.name===name);
+    const spec=pilot[name]||pilot.atk_heavy;
+    assert.ok(Math.abs(clip.duration*1000-spec.duration)<.001);
+    assert.ok(clip.tracks[0].times.some(t=>Math.abs(t-spec.impact*clip.duration)<1e-6));
+    const action=mixer.clipAction(clip).play();
+    mixer.setTime(clip.duration*phase);
+    scene.updateMatrixWorld(true);
+    const result=mesh.skeleton.bones.flatMap(b=>b.matrixWorld.toArray());
+    action.stop();
+    return result;
+  }
+  for(let i=1;i<=5;i++){
+    const name='atk'+i;
+    const from=pose(name,ATK_SPEC[name].cancelAt);
+    const next=['heavy'+i];
+    if(i<5)next.push('atk'+(i+1));
+    for(const dest of next){
+      const to=pose(dest,0);
+      assert.ok(from.every((v,k)=>Math.abs(v-to[k])<.0001),name+' → '+dest);
+      const hit=pose(dest,(pilot[dest]||pilot.atk_heavy).impact);
+      assert.ok(hit.some((v,k)=>Math.abs(v-to[k])>.2));
+    }
+  }
+  const player=new Player(modelStrides),keys=new Set();
+  player.lightAttack(keys,0);
+  for(let i=0;i<300&&player.atk;i++){
+    if(player.comboStep<5)player.lightAttack(keys,0);
+    player.advance(.01,keys,0);
+  }
+  assert.equal(player.comboStep,5);
+  assert.ok(player.comboWindow>0);
+  player.heavyAttack(keys,0);
+  assert.equal(player._atkChainFrom,5);
+  assert.equal(player.atk,'atk_heavy');
+  assert.equal(electric[5].lunge,0);
 });
 test('몸을 낮추고 고개를 돌려도 목과 허벅지 표면이 급하게 접히지 않는다',async()=>{
   const {scene,animations}=await loadFieldModel();

@@ -88,7 +88,7 @@ if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
 const player=new Player();
-const {root,display,displayModel,silhouette,displayTarget,ready}=sprites(scene,canvas);
+const {root,display,displayModel,silhouette,displayTarget,ready,fieldArt}=sprites(scene,canvas);
 const updateHud=battleHud();
 const plants=[];
 const field=meadow(scene,root,plants),fx=particles(scene,plants);
@@ -101,7 +101,7 @@ try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
 let drawModel;
-const modelReady=!wantsModel?Promise.resolve():modelMotion(output.renderer)
+const modelReady=!wantsModel?Promise.resolve():ready.then(()=>modelMotion(output.renderer,fieldArt))
   .catch(error=>console.warn('피카츄 모델을 불러오지 못해 기존 시트를 사용합니다.',error));
 
 const homeRange=turtle?12.64:6.32;

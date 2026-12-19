@@ -190,5 +190,5 @@ export function sprites(scene,canvas) {
     if(!data.includes(1))return null;
     return {mask:{data,w:width,h:height},x:-width/2,y:7+padding-height,w:width,h:height,k:2,pixels};
   }
-  return {root,display,displayModel,silhouette,displayTarget,ready};
+  return {root,display,displayModel,silhouette,displayTarget,ready,fieldArt:sheets.idle};
 }

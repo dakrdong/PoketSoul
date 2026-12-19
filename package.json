@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node tools/atlas.mjs && node tools/build.mjs",
+    "model:paint": "node tools/project-field.mjs --write",
     "test": "node --test tools/*.test.mjs",
     "start": "node tools/serve.mjs"
   },
@@ -12,6 +13,7 @@
     "three": "0.180.0"
   },
   "devDependencies": {
-    "esbuild": "0.27.7"
+    "esbuild": "0.27.7",
+    "pngjs": "^5.0.0"
   }
 }

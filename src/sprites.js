@@ -24,7 +24,7 @@ export function sprites(scene,canvas) {
   const sheets=Object.fromEntries(Object.entries(motionSheets).map(([clip,views])=>[clip,views.map(load)]));
   const geometry=new T.PlaneGeometry(1,1);
   function create() {
-    const uniforms={ghost:{value:0},atlas:{value:Object.values(sheets)[0][1]},index:{value:new T.Vector4(0,0,1,1)},
+    const uniforms={goldFeet:{value:false},ghost:{value:0},atlas:{value:Object.values(sheets)[0][1]},index:{value:new T.Vector4(0,0,1,1)},
       cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0}};
     // 발바닥을 3D 좌표에 투영하고 화면 도트 하나에 고정한다.
     // 원근과 깊이 검사는 유지하되 그림 자체는 카메라를 향한다.
@@ -55,11 +55,20 @@ export function sprites(scene,canvas) {
       fragmentShader:`
         varying vec2 coord;
         uniform sampler2D atlas;
+        uniform vec4 index;
+        uniform vec2 cellSize;
+        uniform bool goldFeet;
         uniform float charge;
         uniform float ghost;
         void main(){
           vec4 pixel=texture2D(atlas,coord);
           if(pixel.a<.5)discard;
+          // Preserve the original outline. Only the bottom four rows of
+          // the standing cels contain the shaded toes.
+          if(goldFeet && pixel.r>.30){
+            float above=${frameSize[2]}. - (coord.y*index.w-index.y)*cellSize.y;
+            if(above<4.)pixel.rgb=(above<2.?vec3(246.,180.,32.):vec3(255.,211.,44.))/255.;
+          }
           if(ghost>0.){
             float grid=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,4.);
             if(grid>=ghost*4.)discard;
@@ -124,12 +133,13 @@ export function sprites(scene,canvas) {
       u.index.value.set(0,0,1,1);
       u.padding.value=frame.height-7-ground;
     }
-    bind(root,center);
+    if(center)bind(root,center);
     if(front)bind(left,front);
     if(back)bind(right,back);
   }
-  function display(state,centers,charge,player) {
+  function display(state,centers,charge,player,goldFeet=false) {
     modelTarget=null;
+    root.material.uniforms.goldFeet.value=left.material.uniforms.goldFeet.value=goldFeet;
     for(const ghost of ghosts)ghost.visible=false;
     if(!centers && player && state.action==='atk5' && player.atkT>=pilot.atk5.push[0] && player.atkT<pilot.atk5.impact){
       const ms=player.atkT*pilot.atk5.duration;
@@ -189,5 +199,5 @@ export function sprites(scene,canvas) {
     if(!data.includes(1))return null;
     return {mask:{data,w:width,h:height},x:-width/2,y:7+padding-height,w:width,h:height,k:2,pixels};
   }
-  return {root,display,displayModel,silhouette,displayTarget,ready};
+  return {root,display,displayModel,silhouette,displayTarget,ready,idleSheets:sheets.idle};
 }

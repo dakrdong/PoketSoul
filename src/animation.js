@@ -5,6 +5,23 @@ export const rows=8,columns={
   atk1:pilot.atk1.ms.length,atk2:pilot.atk2.ms.length,atk3:pilot.atk3.ms.length,atk4:pilot.atk4.ms.length,atk5:pilot.atk5.ms.length,atk_heavy:pilot.atk_heavy.ms.length
 };
 export const elevations=[-30,0,30,60];
+// The lowest control is a ground-level camera preset. No view looks through the floor.
+export const groundView=-15;
+export const modelElevations=[0,15,30,45,60];
+export const cameraFloor=.24;
+
+// The back view keeps the centered tail joint. In-between views and
+// locomotion need the rig even when a neighbouring cel exists.
+export function originalIdle(clip,dir,pitch){
+  return clip==='idle' && dir!==4 && (pitch===0 || pitch===30 || pitch===60);
+}
+
+// Map the last drag interval onto the available clearance, even after zooming.
+export function orbitPitch(requested,eyeY,distance){
+  if(requested>=0)return requested;
+  const travel=Math.min(1,requested/(groundView*Math.PI/180));
+  return travel*Math.asin((cameraFloor-eyeY)/distance);
+}
 // A post-strike stance for the upper two views. Frames 0–2 use the existing
 // 50 ms at the end of the attack. Everything after that is interruptible.
 const breath=[5,6,7,8,9,10];
@@ -29,7 +46,23 @@ function stanceFrame(age){
 const pitchBounds=[-15,15,45];
 const pitchHysteresis=2.5;
 
-export const facing=(yaw,azimuth)=>(Math.round((yaw-azimuth)*4/Math.PI)%8+8)%8;
+// Hold the previous view for one extra degree at a boundary, including the 7 ↔ 0 seam.
+const viewMargin=1;
+export function facing(yaw,azimuth,previous){
+  const octants=(yaw-azimuth)*4/Math.PI;
+  if(previous!=null){
+    const delta=octants-previous;
+    if(Math.abs(delta-8*Math.round(delta/8))<=.5+viewMargin/45)return previous;
+  }
+  return (Math.round(octants)%8+8)%8;
+}
+
+export function modelPitchDegrees(elevationRad,previous){
+  const degrees=Math.max(0,elevationRad)*180/Math.PI;
+  if(modelElevations.includes(previous) && Math.abs(degrees-previous)<=7.5+viewMargin)return previous;
+  const step=Math.round(degrees/15);
+  return modelElevations[Math.min(modelElevations.length-1,step)];
+}
 
 // 4단계 고도(-30°, 0°, +30°, +60°)를 ±2.5° 히스테리시스로 선택해 경계 깜빡임을 막는다.
 export function elevationTier(elevationRad,prev=1){
@@ -65,8 +98,8 @@ export const airWindows={
 };
 export const fourthLanding={fallStart:.22,contact:.09};
 
-export function animation(player,t,azimuth,cheer,elevation=0,prevPitch=1){
-  const dir=facing(player.yaw,azimuth);
+export function animation(player,t,azimuth,cheer,elevation=0,prevPitch=1,prevDir){
+  const dir=facing(player.yaw,azimuth,prevDir);
   const pitch=elevationTier(elevation,prevPitch);
   if(player.knockdown>0){
     const frame=timed('knockdown',player.knockdown);

@@ -1,11 +1,14 @@
 import * as T from 'three';
 import {sprites} from './sprites.js';
 import {modelMotion} from './model-motion.js';
-import {animation,elevations,facing} from './animation.js';
+import {
+  animation,elevations,elevationTier,facing,groundView,modelElevations,
+  modelPitchDegrees,orbitPitch,cameraFloor,originalIdle
+} from './animation.js';
 import {pixelEffects} from './pixel-effects.js';
 import {Opponent} from './combat.js';
 import {battleHud} from './hud.js';
-import {motionClock,turtle,heroName,query,initialPitch,contactInset} from './auto-motion.js';
+import {motionClock,turtle,heroName,query,contactInset} from './auto-motion.js';
 import {reviewMotions} from './auto-review.js';
 import vitalsArt from '../sprites/hud/vitals.png';
 import gearArt from '../sprites/hud/gear.png';
@@ -28,24 +31,39 @@ document.querySelectorAll('#switcher a')[turtle?1:0].setAttribute('aria-current'
 document.body.classList.add('demo',turtle?'turtle':'mouse');
 document.title=heroName+' · 초원';
 canvas.setAttribute('aria-label',document.title);
-const reviewLink=document.querySelector('#reviewLink');
-const heightControls=document.querySelectorAll('#heights button');
-function showHeight(tier){
-  heightControls.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===tier)));
-  document.querySelectorAll('#switcher a').forEach((link,i)=>{if(i<2)link.href='?hero='+(i?'blastoise':'auto')+'&pitch='+elevations[tier];});
-  reviewLink.href='?hero='+(turtle?'blastoise':'auto')+'&review=1&pitch='+elevations[tier];
-}
 if(review)reviewMotions();
 else startGame();
 function startGame(){
-function selectHeight(tier){
-  elevation=elevations[tier]*Math.PI/180;
-  pitch=tier;
-  showHeight(tier);
-  tell('고도 '+(elevations[tier]>0?'+':'')+elevations[tier]+'° · '+pitchNames[tier]);
+const wantsModel=!turtle&&query.get('sprite')!=='1';
+const heights=wantsModel?[groundView,...modelElevations]:elevations;
+const requested=Number(query.get('pitch'));
+const initialDegrees=wantsModel&&requested===-30?groundView:heights.includes(requested)?requested:0;
+let elevation=T.MathUtils.degToRad(initialDegrees),pitch=elevationTier(elevation);
+let viewPitch=initialDegrees,viewDir;
+const reviewLink=document.querySelector('#reviewLink');
+const heightLabel=deg=>deg===groundView?'지면':(deg>0?'+':deg<0?'−':'')+Math.abs(deg)+'°';
+const heightControls=heights.map(deg=>{
+  const b=document.createElement('button');
+  b.textContent=heightLabel(deg);
+  b.onclick=()=>{selectHeight(deg);b.blur();};
+  return b;
+});
+document.querySelector('#heights').replaceChildren(...heightControls);
+function showHeight(){
+  heightControls.forEach((b,i)=>b.setAttribute('aria-pressed',String(heights[i]===viewPitch)));
+  document.querySelectorAll('#switcher a').forEach((link,i)=>{
+    if(i<2)link.href='?hero='+(i?'blastoise':'auto')+'&pitch='+(i?elevations[pitch]:viewPitch);
+  });
+  reviewLink.href='?hero='+(turtle?'blastoise':'auto')+'&review=1&pitch='+elevations[pitch];
 }
-heightControls.forEach((b,i)=>b.onclick=()=>{selectHeight(i);b.blur();});
-showHeight(initialPitch);
+function selectHeight(deg,notify=true){
+  elevation=T.MathUtils.degToRad(deg);
+  pitch=elevationTier(elevation,pitch);
+  viewPitch=deg;
+  showHeight();
+  if(notify)tell(heightLabel(deg));
+}
+showHeight();
 const speedInput=document.querySelector('#speed'), speedVal=document.querySelector('#speedVal');
 const speedLabel=document.querySelector('#speedbar label');
 let timeScale=1,frozen=false;
@@ -70,7 +88,7 @@ if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
 const player=new Player();
-const {root,display,displayModel,silhouette,displayTarget,ready}=sprites(scene,canvas);
+const {root,display,displayModel,silhouette,displayTarget,ready,idleSheets}=sprites(scene,canvas);
 const updateHud=battleHud();
 const plants=[];
 const field=meadow(scene,root,plants),fx=particles(scene,plants);
@@ -83,18 +101,17 @@ try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
 let drawModel;
-const modelReady=turtle||query.get('sprite')==='1'?Promise.resolve():modelMotion(output.renderer)
+const modelReady=!wantsModel?Promise.resolve():modelMotion(output.renderer,idleSheets)
   .catch(error=>console.warn('피카츄 모델을 불러오지 못해 기존 시트를 사용합니다.',error));
 
 const homeRange=turtle?12.64:6.32;
-let mode=turtle?3:0, t=0,az=0,elevation=elevations[initialPitch]*Math.PI/180,pitch=initialPitch,range=homeRange,drag=null, orbit=false;
+let mode=turtle?3:0, t=0,az=0,range=homeRange,drag=null, orbit=false;
 if(!turtle&&/^[0-7]$/.test(query.get('dir')))az=-Number(query.get('dir'))*Math.PI/4;
 let cheer=0, targetCheer=0, sheet=false;
 const centers=turtle?new T.Vector3(-5.6,.14,5.6):new T.Vector3(-2.13,.14,2.1);
 function compareViews(show){sheet=show;}
 let previous=0, noticeTimer, orbitDelay=0;
 const focus=new T.Vector3(), eye=new T.Vector3(), look=new T.Vector3();
-const pitchNames=['로우앵글','아이레벨','쿼터뷰','하이앵글'];
 const message=document.querySelector('#status');
 const ruler=document.querySelector('#ruler'),measure=document.querySelector('#measure');
 let measureRange=10.8;
@@ -156,7 +173,7 @@ function practice(){
   const x=player.position.x+1.65*Math.sin(yaw),z=player.position.z+1.65*Math.cos(yaw);
   player.combat.targets.push(new Opponent(x,z,yaw+Math.PI*1.25));
   az=yaw-Math.PI*.39;
-  selectHeight(2);
+  selectHeight(30);
   tell('허수아비 · J 기본 공격 / U 강공격');
 }
 function reset(){
@@ -166,7 +183,7 @@ function reset(){
   compareViews(false);
   player.reset();
   focus.copy(player.position);
-  az=0;elevation=elevations[initialPitch]*Math.PI/180;pitch=initialPitch;showHeight(pitch);range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
+  az=0;viewDir=undefined;selectHeight(initialDegrees,false);range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
   keys.clear();
 }
 function previewElectric(){
@@ -205,7 +222,7 @@ const demo=query.get('demo');
 if(!turtle&&/^(combo|heavy[1-4])$/.test(demo)){
   ready.then(()=>{
     practice();
-    if(query.has('pitch'))selectHeight(initialPitch);
+    if(query.has('pitch'))selectHeight(initialDegrees);
     if(demo==='combo')playCombo(5);
     else playCombo(Number(demo.at(-1)),true);
   });
@@ -233,7 +250,7 @@ addEventListener('keydown',e=>{
     case 'Digit2':reset();az=-Math.PI/2;break;
     case 'Digit3':reset();az=Math.PI;break;
     case 'Digit4':{const show=!sheet;reset();compareViews(show);break;}
-    case 'Digit5':case 'Digit6':case 'Digit7':case 'Digit8':selectHeight(Number(e.code.at(-1))-5);break;
+    case 'Digit5':case 'Digit6':case 'Digit7':case 'Digit8':selectHeight(e.code==='Digit5'?heights[0]:elevations[Number(e.code.at(-1))-5]);break;
     case 'KeyT':if(sheet)reset();targetCheer=1-targetCheer;break;
     case 'KeyN':practice();break;
     case 'KeyY':sheet=false;targetCheer=0;break;
@@ -272,7 +289,7 @@ canvas.addEventListener('pointermove',e=>{
   if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6) drag.moved=true;
   if(drag.btn===0 && drag.moved){
     az-=(e.clientX-drag.x)*.008;
-    elevation=T.MathUtils.clamp(elevation+(e.clientY-drag.y)*.005,-.55,1.12);
+    elevation=T.MathUtils.clamp(elevation+(e.clientY-drag.y)*.005,T.MathUtils.degToRad(heights[0]),Math.PI/3);
   }
   drag.x=e.clientX;drag.y=e.clientY;
 });
@@ -322,26 +339,6 @@ function tick(now){
   updateHud(combat,target);
   if(player.speed>.12||player.busy()||player.jump) targetCheer=0;
   cheer=T.MathUtils.damp(cheer,targetCheer,10,dt);
-  const state=animation(player,t,az,cheer>.5,elevation,pitch);
-  state.motion=motion(player,t,state);
-  const action=state.motion.clip;
-  if(canvas.dataset.motion!==action)canvas.dataset.motion=action;
-  canvas.dataset.cel=state.motion.index;
-  if(state.pitch!==pitch){
-    pitch=state.pitch;
-    showHeight(pitch);
-    const deg=elevations[pitch];
-    tell(`고도 ${deg>0?'+':''}${deg}° · ${pitchNames[pitch]}`);
-  }
-  root.position.copy(player.position);
-  root.rotation.y=player.yaw;
-  display(state,sheet?centers:null,glow,showTrails?player:null);
-  root.position.y=player.height;
-  const useModel=drawModel&&(action==='idle'||action==='run'||action==='roll');
-  if(useModel)drawModel(player,t,az,elevation,sheet,displayModel);
-  const source=useModel?'model':'sprite';
-  if(canvas.dataset.source!==source)canvas.dataset.source=source;
-  displayTarget(target,target?facing(target.yaw,az):0,pitch);
   focus.lerp(player.position,1-Math.exp(-dt*17));
   eye.copy(focus);
   if(target&&target.position.distanceTo(player.position)<3.6)eye.lerp(target.position,.35);
@@ -354,15 +351,46 @@ function tick(now){
   const pullback=frameWide?(electric[strong].reach-1.8)*frameWide*(1.1+2.4*Math.max(0,Math.sin(elevation))):0;
   const distance=ruler.hidden?(range+pullback)*Math.max(1,(sheet?(turtle?2.26:1.78):.91)/camera.aspect)
     :measureRange*Math.max(1,.6/camera.aspect,480/innerHeight);
-  const minCamY=.24;
-  const rawY=eye.y+distance*Math.sin(elevation);
-  let camY=rawY, horiz=distance*Math.cos(elevation);
+  const cameraPitch=wantsModel?orbitPitch(elevation,eye.y,distance):elevation;
+  // A grounded character cannot show its underside. Keep the contact point
+  // in the same plane as the field shadow, including during sprite attacks.
+  const actorPitch=wantsModel?Math.max(0,cameraPitch):cameraPitch;
+  // Snap only the actor. Camera orbit, steering and combat still use the continuous angles.
+  const state=animation(player,t,az,cheer>.5,actorPitch,pitch,viewDir);
+  viewDir=state.dir;
+  state.motion=motion(player,t,state);
+  const action=state.motion.clip;
+  if(canvas.dataset.motion!==action)canvas.dataset.motion=action;
+  canvas.dataset.cel=state.motion.index;
+  const snapped=drawModel?modelPitchDegrees(actorPitch,viewPitch):elevations[state.pitch];
+  const nextPitch=wantsModel&&elevation<=T.MathUtils.degToRad(groundView)?groundView:snapped;
+  if(state.pitch!==pitch||nextPitch!==viewPitch){
+    if(nextPitch!==viewPitch)tell(heightLabel(nextPitch));
+    pitch=state.pitch;
+    viewPitch=nextPitch;
+    showHeight();
+  }
+  root.position.copy(player.position);
+  root.rotation.y=player.yaw;
+  const useModel=drawModel&&(action==='idle'||action==='run'||action==='roll');
+  const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?2:viewDir;
+  const useArt=useModel && originalIdle(action,shownDir,shownPitch);
+  display(state,sheet?centers:null,glow,showTrails?player:null,useArt);
+  root.position.y=player.height;
+  if(useModel && (!useArt || sheet))drawModel(player,t,viewDir,snapped,sheet,displayModel,useArt);
+  if(canvas.dataset.pitch!==String(shownPitch))canvas.dataset.pitch=shownPitch;
+  if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
+  const source=useModel&&!useArt?'model':'sprite';
+  if(canvas.dataset.source!==source)canvas.dataset.source=source;
+  displayTarget(target,target?facing(target.yaw,az):0,pitch);
+  const rawY=eye.y+distance*Math.sin(cameraPitch);
+  let camY=rawY, horiz=distance*Math.cos(cameraPitch);
   look.copy(eye);
-  if(rawY<minCamY){
+  if(rawY<cameraFloor){
     // 공중 시야(-30° 로우앵글)에서는 카메라가 지면에 박히지 않도록 풀밭 위로 고정하고 상공을 올려다본다.
-    camY=minCamY;
+    camY=cameraFloor;
     horiz=Math.sqrt(Math.max(1,distance*distance-(eye.y-camY)*(eye.y-camY)));
-    const under=minCamY-rawY;
+    const under=cameraFloor-rawY;
     const footAng=Math.atan2(-camY,horiz);
     const maxLookY=camY+horiz*Math.tan(footAng+Math.atan(.76*tanHalfFov));
     const maxExtra=Math.max(0,maxLookY-eye.y);
@@ -374,7 +402,7 @@ function tick(now){
     const slope=(camY-look.y)/horiz;
     const projected=.5+look.y/(2*tanHalfFov*(horiz+camY*slope));
     const feet=turtle?Math.min(.91,.60+.235*homeRange/distance):Math.min(.86,.62+.15*6.32/distance)-.05*frameWide;
-    const inset=contactInset[pitch]*6.32/(180*(distance+(eye.y-.97)*Math.sin(elevation)));
+    const inset=contactInset[pitch]*6.32/(180*(distance+(eye.y-.97)*Math.sin(cameraPitch)));
     camera.setViewOffset(innerWidth,innerHeight,0,Math.round((projected-feet+inset)*innerHeight),innerWidth,innerHeight);
   }else if(camera.view?.enabled)camera.clearViewOffset();
   camera.position.set(eye.x+Math.sin(az)*horiz,camY,eye.z+Math.cos(az)*horiz);

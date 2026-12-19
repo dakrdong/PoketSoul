@@ -31,8 +31,8 @@ aside>div{display:flex;justify-content:space-between;align-items:center;gap:8px;
 aside a{color:#ffe6a0;text-decoration:none}
 aside a:hover{text-decoration:underline}
 .turtle #rollTip{display:none}
-#heights{margin-bottom:10px}
-#heights button{font-size:13px;flex:1}
+#heights{margin-bottom:10px;gap:5px;flex-wrap:wrap}
+#heights button{font-size:13px;flex:1 0 36px;padding:7px 0;white-space:nowrap}
 #chainPreview canvas{max-height:260px;image-rendering:pixelated}
 #reviewPitch,#chainRoute{font:inherit;color:#ffe9b0;background:#232433;border:1px solid #946542;padding:7px;cursor:pointer}
 #switcher{border-bottom:1px solid #755138;margin-bottom:12px;padding-bottom:10px}
@@ -131,7 +131,7 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 <output id="paused" hidden>시간 정지　9 재개</output>
 <aside id="help" hidden>
 <div id="switcher"><a href="?hero=auto">피카츄</a><a href="?hero=blastoise">거북왕</a><a id="reviewLink" href="?review=1">8방향 검수 ↗</a></div>
-<div id="heights" role="group" aria-label="카메라 고도"><button>−30°</button><button>0°</button><button>+30°</button><button>+60°</button></div>
+<div id="heights" role="group" aria-label="카메라 고도"></div>
 <div id="training">
   <button type="button" id="hold" title="제자리에서 길게 눌러 충전">Y · 기 모으기</button>
   <button type="button" id="practice" aria-pressed="false" title="현재 전방에 허수아비를 소환하거나 해제">N · 허수아비</button>
@@ -161,7 +161,7 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 <div class="combat"><span>허수아비 소환 · 해제</span><kbd>N</kbd></div>
 <div><span>시간 정지 · 재개</span><kbd>9</kbd></div>
 <div><span>시점</span><kbd>드래그</kbd></div>
-<div><span>고도 4단</span><kbd>5 6 7 8</kbd></div>
+<div><span>고도 프리셋</span><kbd>5 6 7 8</kbd></div>
 <div><span>확대</span><kbd>휠</kbd></div>
 <div><span>정면 · 옆 · 뒤</span><kbd>1 2 3</kbd></div>
 <div><span>삼면도</span><kbd>4</kbd></div>

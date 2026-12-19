@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {Box3,AnimationMixer,Texture,Vector3} from 'three';
+import {Box3,AnimationMixer,Matrix4,Texture,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Player,maxRadius} from '../src/movement.js';
-import {elevationTier,elevations} from '../src/animation.js';
+import {animation,cameraFloor,elevationTier,elevations,facing,modelElevations,modelPitchDegrees,orbitPitch,originalIdle} from '../src/animation.js';
 import {pikachu,pose} from '../src/pikachu.js';
 
 const directions=['S','SD','D','DW','W','WA','A','AS'].map(s=>new Set([...s].map(c=>'Key'+c)));
@@ -76,13 +76,17 @@ test('단일 실행 파일과 내보낸 GLB를 다시 불러와 동작 확인',a
     if(clip.name==='Cheer')assert.ok(scene.getObjectByName('Laugh').scale.x>.99);
   }
 });
-test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이동에 맞는다',async()=>{
+async function loadFieldModel(){
   const data=await readFile('models/pikachu.glb');
-  const html=await readFile('index.html','utf8');
-  assert.ok(html.includes(data.toString('base64')),'단일 HTML에 최신 모델을 포함해야 합니다');
   // Node has no image decoder. Exercise the same skinned mesh and tracks as the browser.
   const loader=new GLTFLoader().register(()=>({name:'test-texture',loadTexture:async()=>new Texture()}));
   const {scene,animations}=await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),'');
+  return {scene,animations,data};
+}
+test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이동에 맞는다',async()=>{
+  const {scene,animations,data}=await loadFieldModel();
+  const html=await readFile('index.html','utf8');
+  assert.ok(html.includes(data.toString('base64')),'단일 HTML에 최신 모델을 포함해야 합니다');
   const body=scene.getObjectByName('Pikachu');
   assert.equal(body.skeleton.bones.length,19);
   assert.deepEqual(animations.map(a=>a.name),['Idle','Walk','Run','Roll','Roll_InPlace']);
@@ -131,6 +135,85 @@ test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이�
   assert.equal(player.roll,0);
   assert.ok(Math.abs(player.position.z-2.6)<.001);
   assert.ok(Math.abs(root.position.y)<1e-6);
+});
+test('꼬리 뿌리와 회전축이 골반 중앙에 있고 구르기 중 지면을 관통하지 않는다',async()=>{
+  const {scene,animations}=await loadFieldModel();
+  const mesh=scene.getObjectByName('Pikachu'),hip=scene.getObjectByName('Hips'),tail=scene.getObjectByName('Tail');
+  const {position,skinIndex}=mesh.geometry.attributes;
+  const base=[],vertices=[];
+  for(let i=0;i<position.count;i++){
+    if(!mesh.skeleton.bones[skinIndex.getX(i)].name.startsWith('Tail'))continue;
+    vertices.push(i);
+    // Cross-section immediately outside the rump, before the first bend.
+    const z=position.getZ(i);
+    if(position.getY(i)<.2 && z<-.242 && z>-.27)base.push(i);
+  }
+  assert.ok(base.length>20);
+  const mixer=new AnimationMixer(scene),point=new Vector3(),local=new Matrix4();
+  for(const clip of animations){
+    const action=mixer.clipAction(clip).play();
+    for(let step=0;step<48;step++){
+      mixer.setTime(clip.duration*step/48);
+      scene.updateMatrixWorld(true);
+      local.copy(hip.matrixWorld).invert();
+      assert.equal(tail.parent,hip);
+      assert.ok(Math.abs(tail.position.x)<1e-6);
+      let left=Infinity,right=-Infinity;
+      for(const i of base){
+        const {x}=mesh.getVertexPosition(i,point).applyMatrix4(local);
+        left=Math.min(left,x);
+        right=Math.max(right,x);
+      }
+      assert.ok(Math.abs((left+right)*.5)*53<1,clip.name+' 꼬리 중심 오차 1도트 이상');
+      if(clip.name.startsWith('Roll')){
+        for(const i of vertices)assert.ok(mesh.getVertexPosition(i,point).y>-.001,'구르기 중 꼬리 관통');
+      }
+    }
+    action.stop();
+  }
+});
+test('8방향 원화 대기와 실시간 모델의 표시 범위를 구분한다',()=>{
+  for(let dir=0;dir<8;dir++)for(const pitch of modelElevations){
+    assert.equal(originalIdle('idle',dir,pitch),dir!==4 && [0,30,60].includes(pitch));
+    for(const clip of ['run','roll'])assert.equal(originalIdle(clip,dir,pitch),false);
+  }
+});
+test('카메라 상대 8방향과 15도 고도는 경계에서 흔들리지 않는다',()=>{
+  const rad=d=>d*Math.PI/180;
+  const player=new Player();
+  const seen=new Set();
+  for(let d=-720;d<=720;d++){
+    const az=.39;
+    player.yaw=az+rad(d);
+    const dir=animation(player,0,az,false).dir;
+    assert.ok(Math.cos(rad(d-dir*45))>=Math.cos(rad(22.5))-1e-10);
+    seen.add(dir);
+  }
+  assert.deepEqual([...seen].sort(),[0,1,2,3,4,5,6,7]);
+  for(const [deg,prev,want] of [[23,0,0],[24,0,1],[22,1,1],[21,1,0],[-24,0,7],[-22,7,7],[-21,7,0]]){
+    assert.equal(facing(rad(deg),0,prev),want);
+  }
+  assert.deepEqual(modelElevations,[0,15,30,45,60]);
+  for(let deg=-30;deg<=90;deg++){
+    assert.equal(modelPitchDegrees(rad(deg)),Math.max(0,Math.min(60,Math.round(deg/15)*15)));
+  }
+  for(const [deg,prev,want] of [[8,0,0],[9,0,15],[7,15,15],[6,15,0],[60,0,60],[-15,60,0]]){
+    assert.equal(modelPitchDegrees(rad(deg),prev),want);
+  }
+});
+test('지면 시점에서 확대하거나 달려도 발 기준이 수평으로 유지된다',()=>{
+  for(const eyeY of [.97,.834,.374])for(const distance of [3.65,6.32,12.5,24]){
+    let lastY=eyeY;
+    for(let deg=0;deg>=-30;deg--){
+      const angle=orbitPitch(deg*Math.PI/180,eyeY,distance);
+      const cameraY=eyeY+distance*Math.sin(angle);
+      assert.ok(cameraY>=cameraFloor-1e-9 && cameraY<=lastY+1e-9);
+      if(deg<=-15)assert.ok(Math.abs(cameraY-cameraFloor)<1e-9);
+      assert.equal(modelPitchDegrees(angle),0);
+      lastY=cameraY;
+    }
+    assert.equal(orbitPitch(Math.PI/4,eyeY,distance),Math.PI/4);
+  }
 });
 test('4단계 고도(-30°, 0°, +30°, +60°) 전환 및 경계 히스테리시스',()=>{
   const rad=d=>d*Math.PI/180;

@@ -1,0 +1,164 @@
+{
+  "model": "models/companion-tripo.glb",
+  "image": "atlas.png",
+  "w": 256,
+  "h": 264,
+  "ground": 221,
+  "rows": 31,
+  "columns": 32,
+  "pitch": [
+    -30,
+    0,
+    30,
+    60
+  ],
+  "directionsPerPitch": 8,
+  "contactInset": [
+    0,
+    0,
+    19,
+    46
+  ],
+  "directions": [
+    "down",
+    "southeast",
+    "right",
+    "northeast",
+    "up",
+    "northwest",
+    "left",
+    "southwest"
+  ],
+  "dotsPerUnit": 45,
+  "idleRow": 0,
+  "walkRow": 1,
+  "walkCount": 16,
+  "shoulderRow": 17,
+  "shoulderCount": 12,
+  "lookLeftRow": 29,
+  "lookRightRow": 30,
+  "lookYaw": [
+    -45,
+    45
+  ],
+  "walk": {
+    "fps": 16,
+    "loop": true
+  },
+  "shoulder": {
+    "totalMs": 760,
+    "loop": false,
+    "footfalls": 1,
+    "contactFrame": 5,
+    "contactRow": 22,
+    "leadShoulder": "right",
+    "root": {
+      "distance": 1.5666666666666667
+    },
+    "frames": [
+      {
+        "name": "set",
+        "ms": 60,
+        "row": 17,
+        "startMs": 0,
+        "advanceStart": 0,
+        "advanceEnd": 0
+      },
+      {
+        "name": "coil",
+        "ms": 70,
+        "row": 18,
+        "startMs": 60,
+        "advanceStart": 0,
+        "advanceEnd": 0
+      },
+      {
+        "name": "load",
+        "ms": 80,
+        "row": 19,
+        "startMs": 130,
+        "advanceStart": 0,
+        "advanceEnd": 0
+      },
+      {
+        "name": "push",
+        "ms": 40,
+        "row": 20,
+        "startMs": 210,
+        "advanceStart": 0,
+        "advanceEnd": 0.4444444444444444,
+        "events": [
+          "pushOff"
+        ]
+      },
+      {
+        "name": "drive",
+        "ms": 40,
+        "row": 21,
+        "startMs": 250,
+        "advanceStart": 0.4444444444444444,
+        "advanceEnd": 1.288888888888889
+      },
+      {
+        "name": "impact",
+        "ms": 50,
+        "row": 22,
+        "startMs": 290,
+        "advanceStart": 1.288888888888889,
+        "advanceEnd": 1.4222222222222223,
+        "events": [
+          "footfall",
+          "impact"
+        ]
+      },
+      {
+        "name": "crunch",
+        "ms": 80,
+        "row": 23,
+        "startMs": 340,
+        "advanceStart": 1.4222222222222223,
+        "advanceEnd": 1.4666666666666666
+      },
+      {
+        "name": "hold",
+        "ms": 80,
+        "row": 24,
+        "startMs": 420,
+        "advanceStart": 1.4666666666666666,
+        "advanceEnd": 1.5
+      },
+      {
+        "name": "rise",
+        "ms": 70,
+        "row": 25,
+        "startMs": 500,
+        "advanceStart": 1.5,
+        "advanceEnd": 1.5333333333333334
+      },
+      {
+        "name": "recover",
+        "ms": 70,
+        "row": 26,
+        "startMs": 570,
+        "advanceStart": 1.5333333333333334,
+        "advanceEnd": 1.5555555555555556
+      },
+      {
+        "name": "settle",
+        "ms": 60,
+        "row": 27,
+        "startMs": 640,
+        "advanceStart": 1.5555555555555556,
+        "advanceEnd": 1.5666666666666667
+      },
+      {
+        "name": "stand",
+        "ms": 60,
+        "row": 28,
+        "startMs": 700,
+        "advanceStart": 1.5666666666666667,
+        "advanceEnd": 1.5666666666666667
+      }
+    ]
+  }
+}

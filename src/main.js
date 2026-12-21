@@ -1,22 +1,27 @@
+import {classicMotion,screwLift,sideHopClock} from './classic-motion.js';
 import * as T from 'three';
+import {spriteLook} from './sprite-look.js';
 import {sprites} from './sprites.js';
 import {modelMotion} from './model-motion.js';
+import {motionDemo} from './tripo-motion.js';
 import {
   animation,elevations,elevationTier,facing,groundView,modelElevations,
   modelPitchDegrees,orbitPitch,cameraFloor
 } from './animation.js';
 import {pixelEffects} from './pixel-effects.js';
+import {barrierEffect} from './guard.js';
+import {orbEffects} from './orb-fx.js';
 import {Opponent} from './combat.js';
+import {lookStep} from './companion-look.js';
 import {battleHud} from './hud.js';
-import {motionClock,turtle,dalsom,heroName,query,contactInset} from './auto-motion.js';
-import {dalsomMotion,strides as dalsomStrides} from './dalsom/field.js';
-import {tint,strikeLabel} from './hero-theme.js';
+import {motionClock,turtle,tripo,heroName,query,contactInset} from './auto-motion.js';
 import {reviewMotions} from './auto-review.js';
 import vitalsArt from '../sprites/hud/vitals.png';
 import gearArt from '../sprites/hud/gear.png';
 import currencyArt from '../sprites/hud/souls.png';
 import {pixelRenderer} from './pixel.js';
 import {meadow} from './meadow.js';
+import {nightMeadow} from './night.js';
 import {particles,attackTrails} from './fx.js';
 import {Player,modelStrides} from './movement.js';
 import {electricFX} from './electric.js';
@@ -28,17 +33,42 @@ for(const [id,url] of Object.entries({vitals:vitalsArt,gear:gearArt,souls:curren
   document.getElementById(id).src=url;
 }
 const motion=motionClock();
+const sideHop=sideHopClock();
 const review=query.has('review');
-document.querySelectorAll('#switcher a')[turtle?1:dalsom?2:0].setAttribute('aria-current','page');
-document.body.classList.add('demo',turtle?'turtle':dalsom?'moth':'mouse');
+document.querySelectorAll('#switcher a')[turtle?1:0].setAttribute('aria-current','page');
+document.body.classList.add('demo',turtle?'turtle':'mouse');
 document.title=heroName+' · 초원';
 canvas.setAttribute('aria-label',document.title);
-// 달솜 has no sheets to review. Its drawings are inspected in the studio.
-if(review&&dalsom)location.replace('studio.html');
-else if(review)reviewMotions();
+if(review)reviewMotions();
 else startGame();
 function startGame(){
-const wantsModel=dalsom||(!turtle&&query.get('sprite')!=='1');
+const wantsModel=tripo||(!turtle&&query.get('sprite')!=='1');
+const spriteField=!turtle&&!wantsModel;
+const designs=spriteField&&query.get('compare')==='abc';
+const studyMode=spriteField&&(designs||query.get('art')==='agy'||['smooth','pixel'].includes(query.get('idle')));
+const idleStudy=studyMode?{designs,side:query.get('view')==='side',normals:query.get('normals')!=='0',dots:query.get('idle')!=='smooth'}:null;
+const isNight=tripo?query.get('night')==='1':spriteField&&query.get('night')!=='0';
+const style={toon:query.get('toon')!=='0',dots:query.get('dots')!=='0',density:0,
+  shoulderRoll:query.get('roll')==='shoulder'};
+function syncFilters(){
+  document.getElementById('toon').setAttribute('aria-pressed',String(style.toon));
+  document.getElementById('dots').setAttribute('aria-pressed',String(style.dots));
+}
+if(tripo){
+  document.body.classList.add('tripo');
+  document.title='피카츄 · 트리포 초원';
+  canvas.setAttribute('aria-label',document.title);
+  const filters=document.getElementById('filters');
+  filters.hidden=false;
+  syncFilters();
+  for(const b of filters.querySelectorAll('button')){
+    b.onclick=()=>{
+      style[b.id]=!style[b.id];
+      syncFilters();
+      b.blur();
+    };
+  }
+}
 const heights=wantsModel?[groundView,...modelElevations]:elevations;
 const requested=Number(query.get('pitch'));
 const initialDegrees=wantsModel&&requested===-30?groundView:heights.includes(requested)?requested:0;
@@ -56,9 +86,10 @@ document.querySelector('#heights').replaceChildren(...heightControls);
 function showHeight(){
   heightControls.forEach((b,i)=>b.setAttribute('aria-pressed',String(heights[i]===viewPitch)));
   document.querySelectorAll('#switcher a').forEach((link,i)=>{
-    if(i<3)link.href='?hero='+['auto','blastoise','dalsom'][i]+'&pitch='+(i===1?elevations[pitch]:viewPitch);
+    if(i<2)link.href='?hero='+['auto','blastoise'][i]+'&pitch='+(i===1?elevations[pitch]:viewPitch)
+      +(i===0&&tripo?'&tripo=1'+(isNight?'&night=1':''):i===0&&spriteField?'&sprite=1'+(isNight?'':'&night=0'):'');
   });
-  reviewLink.href=dalsom?'studio.html':'?hero='+(turtle?'blastoise':'auto')+'&review=1&pitch='+elevations[pitch];
+  reviewLink.href='?hero='+(turtle?'blastoise':'auto')+'&review=1&pitch='+elevations[pitch];
 }
 function selectHeight(deg,notify=true){
   elevation=T.MathUtils.degToRad(deg);
@@ -91,11 +122,23 @@ if(speedInput){
 if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
-const player=new Player();
-const {root,display,displayModel,silhouette,displayTarget,ready}=sprites(scene,canvas);
+const player=new Player(undefined,{strafe:spriteField||wantsModel,faceSprint:spriteField&&!studyMode});
+const drawBarrier=player.strafe?barrierEffect(scene,spriteField):null;
+const drawOrbs=player.orbs?orbEffects(scene):null;
+if(drawOrbs){
+  document.querySelector('#rollTip span').textContent='회피 · 패링';
+  document.querySelector('#guardTip').hidden=false;
+  document.querySelector('#heavyKey').textContent='U';
+  document.querySelector('#resources').hidden=false;
+}
+const night=isNight?nightMeadow(scene):null;
+// The lamp owns the centre. Leave both its base and the character visible.
+const startPosition=night?new T.Vector3(-1.36,0,1.32):new T.Vector3();
+player.position.copy(startPosition);
+const {root,display,displayModel,silhouette,displayTarget,ready,caster}=sprites(scene,canvas,night,spriteField||tripo,idleStudy);
 const updateHud=battleHud();
 const plants=[];
-const field=meadow(scene,root,plants),fx=particles(scene,plants);
+const field=meadow(scene,root,plants,night,caster),fx=particles(scene,plants,!night);
 const slash=attackTrails(scene);
 const discharge=electricFX(scene,canvas);
 let previewCombo=0,previewStrong=false,previewLevel=0,showTrails=true;
@@ -105,25 +148,36 @@ try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
 let drawModel;
-const modelReady=!wantsModel?Promise.resolve():dalsom?ready.then(()=>dalsomMotion(output.renderer)):
+const modelReady=!wantsModel?Promise.resolve():tripo?
+  import('./tripo-field.js').then(({tripoField})=>tripoField(output.renderer,{...caster,...night?.uniforms},style)):
   ready.then(()=>modelMotion(output.renderer))
   .catch(error=>console.warn('피카츄 모델을 불러오지 못해 기존 시트를 사용합니다.',error));
 
-const homeRange=turtle?12.64:6.32;
+const practiceTarget=turtle?new Opponent(0,3.24,Math.PI):null;
+let tracking=turtle&&query.get('look')==='1',headTurn=0;
+const homeRange=turtle?12.64:tripo?5.25:6.32;
 const framingWidth=.91;
 let mode=turtle?3:0, t=0,az=0,range=homeRange,drag=null, orbit=false;
-if(!turtle&&/^[0-7]$/.test(query.get('dir')))az=-Number(query.get('dir'))*Math.PI/4;
+if(/^[0-7]$/.test(query.get('dir')))az=-Number(query.get('dir'))*Math.PI/4;
 let cheer=0, targetCheer=0, sheet=false;
 const centers=turtle?new T.Vector3(-5.6,.14,5.6):new T.Vector3(-2.13,.14,2.1);
-function compareViews(show){sheet=show;}
+function compareViews(show){
+  sheet=show;
+  if(tripo)document.querySelector('#relics').hidden=show;
+  if(show)focus.copy(player.position.set(0,0,0));
+}
 let previous=0, noticeTimer, orbitDelay=0;
-const focus=new T.Vector3(), eye=new T.Vector3(), look=new T.Vector3();
+const focus=startPosition.clone(), eye=new T.Vector3(), look=new T.Vector3();
+if(designs){
+  centers.set(-1.82,0,1.82);
+  compareViews(true);
+}
 const message=document.querySelector('#status');
 const ruler=document.querySelector('#ruler'),measure=document.querySelector('#measure');
 let measureRange=10.8;
 const projectedFoot=new T.Vector3(), depthPoint=new T.Vector3();
 // Eye-level crown heights in the eight idle views. Keep the same reference at other pitches.
-const standingHeights=dalsom?[50,50,50,50,50,50,50,50]:[45,43,46,44,44,44,46,43];
+const standingHeights=[45,43,46,44,44,44,46,43];
 function setMeasure(on){
   ruler.hidden=!on;
   measure.setAttribute('aria-pressed',String(on));
@@ -152,7 +206,9 @@ function positionRuler(dir){
 function resize(){
   // Match the camera pullback in portrait windows. At the default zoom
   // every dot of the live face must have at least one screen sample.
-  output.resize(mode,wantsModel && mode===0 ? Math.ceil(180*framingWidth) : 0);
+  const samples=turtle&&mode===3?Math.min(864,Math.ceil(392*Math.max(1,(tracking?1.16:framingWidth)*innerHeight/innerWidth))):0;
+  output.resize(mode,wantsModel && mode===0 ? Math.ceil(180*framingWidth) : 0,
+    idleStudy?Math.min(1080,innerHeight*devicePixelRatio):tripo?Math.min(900,Math.max(360,innerHeight)):samples);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -168,7 +224,20 @@ function toggle(show) {
   button.setAttribute('aria-label',show?'메뉴 닫기':'조작키와 시연 메뉴');
 }
 button.onclick=()=>{toggle(help.hidden);button.blur();};
+const lockOn=spriteLook();
+function toggleLock(){
+  const subject=player.combat.targets[0];
+  if(!frozen&&!sheet&&subject?.hp)lockOn.toggle(subject);
+}
 function practice(){
+  lockOn.clear();
+  previewMotion=false;
+  if(turtle){
+    tracking=!tracking;
+    resize();
+    return;
+  }
+  player.orbs?.sync(null);
   if(player.combat.targets[0]?.hp===0)player.combat.targets.length=0;
   if(player.combat.targets.length){
     player.combat.targets.length=0;
@@ -177,19 +246,25 @@ function practice(){
   }
   sheet=orbit=false;
   // Position a training partner just within reach of a first forward swipe.
-  const yaw=player.yaw;
+  if(player.strafe){
+    player.followCamera=true;
+    player.yaw=az+Math.PI;
+  }
+  const yaw=player.yaw+(player.strafe?.58:0);
   const x=player.position.x+1.65*Math.sin(yaw),z=player.position.z+1.65*Math.cos(yaw);
   player.combat.targets.push(new Opponent(x,z,yaw+Math.PI*1.25));
-  az=yaw-Math.PI*.39;
+  if(!player.strafe)az=yaw-Math.PI*.39;
   selectHeight(30);
-  tell('허수아비 · J 기본 공격 / U 강공격');
+  if(!player.strafe)tell('허수아비 · J 기본 공격 / U 강공격');
 }
 function reset(){
+  lockOn.clear();
   freeze(false);
   setMeasure(false);
   previewCombo=0;
   compareViews(false);
   player.reset();
+  player.position.copy(startPosition);
   focus.copy(player.position);
   az=0;viewDir=undefined;selectHeight(initialDegrees,false);range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
   keys.clear();
@@ -199,12 +274,13 @@ function previewElectric(){
   playCombo(previewLevel,true);
 }
 const electricButton=document.querySelector('#electric');
-electricButton.textContent=tint(electricButton.textContent,'B · 달가루');
 electricButton.onclick=()=>{previewElectric();toggle(false);electricButton.blur();};
 for(const b of document.querySelectorAll('#routes button')){
   b.onclick=()=>{playCombo(Number(b.dataset.level),true);toggle(false);b.blur();};
 }
 function playCombo(count=3,strong=false){
+  if(player.guarding||player.exhausted)return;
+  previewMotion=false;
   freeze(false);
   previewStrong=strong;
   // Replay the pilot without changing the current camera, direction or speed.
@@ -212,7 +288,7 @@ function playCombo(count=3,strong=false){
   const yaw=player.yaw;
   const origin=player.position.clone();
   player.reset(true);
-  if(player.combat.targets.length)player.position.copy(origin);
+  player.position.copy(player.combat.targets.length?origin:startPosition);
   player.yaw=yaw;
   focus.copy(player.position);
   previewCombo=count;
@@ -221,16 +297,19 @@ function playCombo(count=3,strong=false){
 const practiceButton=document.querySelector('#practice');
 practiceButton.onclick=()=>{practice();practiceButton.blur();};
 const hold=document.querySelector('#hold');
-hold.onpointerdown=e=>{hold.setPointerCapture(e.pointerId);keys.add('KeyY');};
+hold.onpointerdown=e=>{previewMotion=false;hold.setPointerCapture(e.pointerId);keys.add('KeyY');};
 hold.onlostpointercapture=()=>keys.delete('KeyY');
 const finishButton=document.querySelector('#finish');
 finishButton.onclick=()=>{playCombo(5);toggle(false);finishButton.blur();};
 const comboButton=document.querySelector('#combo');
 comboButton.onclick=()=>{playCombo();toggle(false);comboButton.blur();};
 const demo=query.get('demo');
+let previewMotion=tripo&&/^(gaits|walk|run|roll)$/.test(demo);
 if(!turtle&&/^(combo|heavy[1-5])$/.test(demo)){
   modelReady.then(()=>{
+    const dir=az;
     practice();
+    if(query.has('dir'))az=dir;
     if(query.has('pitch'))selectHeight(initialDegrees);
     if(demo==='combo')playCombo(5);
     else playCombo(Number(demo.at(-1)),true);
@@ -245,8 +324,13 @@ addEventListener('keydown',e=>{
     return;
   }
   if(frozen&&/^(Key[JUYN]|Space)$/.test(e.code))return;
+  if(spriteField&&e.code==='KeyQ'){
+    if(!e.repeat)toggleLock();
+    return;
+  }
   if(/^Key[EFKLQTXZ]$/.test(e.code))return;
-  if(turtle&&/^Key[BGIJMNOUY]$/.test(e.code))return;
+  if(turtle&&/^Key[BGIJMOUY]$/.test(e.code))return;
+  if(previewMotion&&/^(Key[WASDJUYN]|Space|Arrow)/.test(e.code))previewMotion=false;
   if(turtle&&e.code==='Space'){e.preventDefault();return;}
   if(sheet && /^(Key[WASDCVJUNY]|Space|Arrow)/.test(e.code))reset();
   if(!ruler.hidden&&/^Key[BIJNOUY]$/.test(e.code))setMeasure(false);
@@ -266,8 +350,19 @@ addEventListener('keydown',e=>{
     case 'KeyC':targetCheer=0;az=player.yaw+Math.PI;range=turtle?15:10.55;elevation=.245;orbit=false;break;
     case 'KeyV':orbit=!orbit;break;
     case 'KeyM':setMeasure(ruler.hidden);break;
-    case 'KeyP':mode=(mode+1)%output.levels;resize();tell(canvas.width+' × '+canvas.height);break;
-    case 'Space':player.dodge();break;
+    case 'KeyP':
+      if(designs&&sheet){
+        idleStudy.side=!idleStudy.side;
+      }else if(idleStudy){
+        idleStudy.dots=!idleStudy.dots;
+        tell(idleStudy.dots?'도트':'원본');
+      }else if(tripo){
+        if(style.dots)style.density=(style.density+1)%3;
+        style.dots=true;
+        syncFilters();
+      }else{mode=(mode+1)%output.levels;resize();tell(canvas.width+' × '+canvas.height);}
+      break;
+    case 'Space':player.dodge(keys,az);if(player.parrying)previewCombo=0;break;
     case 'KeyF':player.startJump();break;
     case 'KeyQ':player.startDashFwd(keys,az);break;
     case 'KeyZ':player.startDashSide(1);break;
@@ -284,10 +379,24 @@ addEventListener('keydown',e=>{
   }
 });
 addEventListener('keyup',e=>keys.delete(e.code));
-addEventListener('blur',()=>{keys.clear();drag=null;canvas.classList.remove('moving');});
+addEventListener('blur',()=>{player.endGuard();keys.clear();drag=null;canvas.classList.remove('moving');});
 canvas.addEventListener('pointerdown',e=>{
   if(!help.hidden){toggle(false);return;}
   if(sheet) reset();
+  if(spriteField&&e.button===1){
+    e.preventDefault();
+    toggleLock();
+    return;
+  }
+  if(e.button===2&&player.strafe){
+    if(!frozen&&ruler.hidden){
+      previewMotion=false;
+      if(!player.combat.energy&&!player.exhausted)tell('전기 부족');
+      player.startGuard(az);
+      canvas.setPointerCapture(e.pointerId);
+    }
+    return;
+  }
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,btn:e.button,moved:false};
   orbit=false;
   canvas.setPointerCapture(e.pointerId);
@@ -303,14 +412,17 @@ canvas.addEventListener('pointermove',e=>{
   drag.x=e.clientX;drag.y=e.clientY;
 });
 canvas.addEventListener('pointerup',e=>{
+  if(e.button===2&&player.strafe)player.endGuard();
   if(!drag||drag.id!==e.pointerId)return;
   if(!frozen&&!turtle&&!drag.moved&&ruler.hidden&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=6){
+    previewMotion=false;
     if(drag.btn===0)player.lightAttack(keys,az);
-    if(drag.btn===2)player.heavyAttack(keys,az);
+    if(drag.btn===2&&!player.strafe)player.heavyAttack(keys,az);
   }
   drag=null;canvas.classList.remove('moving');
 });
-canvas.addEventListener('lostpointercapture',()=>{drag=null;canvas.classList.remove('moving');});
+addEventListener('mouseup',e=>{if(e.button===2)player.endGuard();});
+canvas.addEventListener('lostpointercapture',()=>{player.endGuard();drag=null;canvas.classList.remove('moving');});
 canvas.addEventListener('wheel',e=>{
   e.preventDefault();
   if(sheet) reset();
@@ -329,10 +441,14 @@ function tick(now){
     if(!player.atk||!player.comboStep||player.comboStep>=previewCombo)previewCombo=0;
     else if(!player.queuedAtk)player.lightAttack(keys,az);
   }
+  const wasRolling=player.strafe&&player.roll>0;
   const dt=frozen?0:player.advance(rawDt*timeScale,keys,az);
+  const continuing=wasRolling&&['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k));
+  if(continuing&&!player.roll)player.speed=player.stance=1;
   t+=dt;
+  const preview=previewMotion?motionDemo(demo,t,player.strides):null;
   if(player.atkEvent){
-    tell(dalsom?strikeLabel(player):player.atkEvent);
+    tell(player.atkEvent);
     player.atkEvent=null;
   }
   const acting=player.speed>.01 || player.busy() || player.jump;
@@ -343,14 +459,25 @@ function tick(now){
   const dashGlow=Math.sin(Math.PI*(player.dashFwd||player.dashSide))*.75;
   const atkGlow=(player.atk==='atk5'||player.atk==='atk_heavy')?Math.sin(Math.PI*player.atkT)*.85:0;
   const combat=player.combat,target=sheet?null:combat.targets[0];
+  let subject=target;
+  if(tracking&&!sheet&&!target){
+    // A world-space path, independent of camera orbit and player motion.
+    practiceTarget.position.x=3.45*Math.sin(t*1.28);
+    practiceTarget.yaw=Math.atan2(player.position.x-practiceTarget.position.x,
+      player.position.z-practiceTarget.position.z);
+    practiceTarget.advance(dt);
+    subject=practiceTarget;
+  }
   const voltage=combat.powered?.84+.14*Math.sin(t*23):combat.charging?.2+combat.energy*.006:0;
   const glow=Math.max(Math.sin(Math.PI*player.spark),dashGlow,atkGlow,showTrails?voltage:0);
-  updateHud(combat,target);
+  updateHud(combat,target,player);
   if(player.speed>.12||player.busy()||player.jump) targetCheer=0;
   cheer=T.MathUtils.damp(cheer,targetCheer,10,dt);
-  focus.lerp(player.position,1-Math.exp(-dt*17));
+  focus.lerp(player.position,1-Math.exp(-dt*(player.backstep?48:17)));
   eye.copy(focus);
-  if(target&&target.position.distanceTo(player.position)<3.6)eye.lerp(target.position,.35);
+  const training=target&&player.orbs?1-T.MathUtils.smoothstep(target.position.distanceTo(player.position),3.6,6):0;
+  if(training)eye.lerp(target.position,.17*training);
+  else if(!player.orbs&&target&&target.position.distanceTo(player.position)<3.6)eye.lerp(target.position,.35);
   const strong=player.atk==='atk_heavy'?(player._atkChainFrom||1):0;
   // Show the leading edge of a wide discharge without changing manual zoom.
   const frameWide=strong>=2 && showTrails
@@ -358,7 +485,7 @@ function tick(now){
       (1-T.MathUtils.smoothstep(player.atkT,.64,1)):0;
   eye.y=(turtle?1.92:.97)-.136*player.speed-.46*frameWide;
   const pullback=frameWide?(electric[strong].reach-1.8)*frameWide*(1.1+2.4*Math.max(0,Math.sin(elevation))):0;
-  const distance=ruler.hidden?(range+pullback)*Math.max(1,(sheet?(turtle?2.26:1.78):framingWidth)/camera.aspect)
+  const distance=ruler.hidden?(range+pullback+training*1.25)*Math.max(1,(sheet?(turtle?2.26:1.78):tracking?1.16:framingWidth)/camera.aspect)
     :measureRange*Math.max(1,.6/camera.aspect,480/innerHeight);
   const cameraPitch=wantsModel?orbitPitch(elevation,eye.y,distance):elevation;
   // A grounded character cannot show its underside. Keep the contact point
@@ -367,13 +494,26 @@ function tick(now){
   // Snap only the actor. Camera orbit, steering and combat still use the continuous angles.
   const state=animation(player,t,az,cheer>.5,actorPitch,pitch,viewDir);
   viewDir=state.dir;
+  if(spriteField){
+    state.look=lockOn.sample(player,target,az,viewDir);
+    canvas.dataset.locked=String(!!state.look);
+  }
   state.motion=motion(player,t,state);
+  if(spriteField&&!studyMode){
+    const facingDir=state.look&&!player.runningForward?state.look.head:state.dir;
+    state.motion=sideHop(player,classicMotion(player,state.motion,state.pitch,facingDir),dt);
+    canvas.dataset.pose=state.motion.clip;
+    if(state.look&&!player.runningForward&&['idle','run'].includes(state.motion.clip))state.dir=state.look.head;
+    canvas.dataset.idle='classic';
+    canvas.dataset.bodyDir=canvas.dataset.headDir=state.dir;
+  }
   const action=state.motion.clip;
-  const shownMotion=drawModel && action==='run' && player.runBlend<.5?'walk':action;
+  const shownMotion=player.guarding?'guard':player.parrying?'parry':player.backstep?'backstep':preview?.motion??(spriteField&&action==='run'&&(studyMode?player.runBlend<.5:!player.runningForward)?'walk':drawModel && action==='run' && player.runBlend<.5?'walk':action);
   if(canvas.dataset.motion!==shownMotion)canvas.dataset.motion=shownMotion;
-  canvas.dataset.cel=state.motion.index;
+  canvas.dataset.cel=state.motion.rearFrame??state.motion.index;
   const snapped=drawModel?modelPitchDegrees(actorPitch,viewPitch):elevations[state.pitch];
   const nextPitch=wantsModel&&elevation<=T.MathUtils.degToRad(groundView)?groundView:snapped;
+  if(tripo)state.lowView=nextPitch===groundView;
   if(state.pitch!==pitch||nextPitch!==viewPitch){
     if(nextPitch!==viewPitch)tell(heightLabel(nextPitch));
     pitch=state.pitch;
@@ -381,17 +521,25 @@ function tick(now){
     showHeight();
   }
   root.position.copy(player.position);
+  if(action==='sidestep'){
+    root.position.x+=state.motion.x;
+    root.position.z+=state.motion.z;
+  }
   root.rotation.y=player.yaw;
-  const useModel=drawModel&&(dalsom||action==='idle'||action==='run'||action==='roll'||!!player.atk||action==='atk4');
-  const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?2:viewDir;
-  display(state,sheet?centers:null,glow,showTrails?player:null,useModel);
-  root.position.y=player.height;
-  if(useModel)drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state);
+  const useModel=drawModel&&(tripo||action==='idle'||action==='run'||action==='roll'||action==='charge'||!!player.atk||action==='atk4');
+  const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?(designs&&!idleStudy.side?0:2):viewDir;
+  if(turtle){
+    headTurn=state.motion.index===0?lookStep(player,subject,headTurn):0;
+    if(canvas.dataset.look!==String(headTurn))canvas.dataset.look=headTurn;
+  }
+  display(state,sheet?centers:null,glow,showTrails?player:null,useModel,headTurn,t,player);
+  const screwHeight=action==='sideRoll'?screwLift(player.roll):0;
+  root.position.y=player.height+(preview?.height??0)+screwHeight+(state.motion.lift??0);
   if(canvas.dataset.pitch!==String(shownPitch))canvas.dataset.pitch=shownPitch;
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
-  const source=useModel?'model':'sprite';
+  const source=tripo?'tripo':useModel?'model':'sprite';
   if(canvas.dataset.source!==source)canvas.dataset.source=source;
-  displayTarget(target,target?facing(target.yaw,az):0,pitch);
+  displayTarget(subject,subject?facing(subject.yaw,az):0,pitch,!!state.look);
   const rawY=eye.y+distance*Math.sin(cameraPitch);
   let camY=rawY, horiz=distance*Math.cos(cameraPitch);
   look.copy(eye);
@@ -410,7 +558,7 @@ function tick(now){
   if(!sheet&&ruler.hidden){
     const slope=(camY-look.y)/horiz;
     const projected=.5+look.y/(2*tanHalfFov*(horiz+camY*slope));
-    const feet=turtle?Math.min(.91,.60+.235*homeRange/distance):Math.min(.86,.62+.15*6.32/distance)-.05*frameWide;
+    const feet=turtle?Math.min(tracking?(camera.aspect<1?.57:.69):.91,.60+.235*homeRange/distance):Math.min(.86,.62+.15*6.32/distance)-.05*frameWide-.055*training;
     const inset=contactInset[pitch]*6.32/(180*(distance+(eye.y-.97)*Math.sin(cameraPitch)));
     camera.setViewOffset(innerWidth,innerHeight,0,Math.round((projected-feet+inset)*innerHeight),innerWidth,innerHeight);
   }else if(camera.view?.enabled)camera.clearViewOffset();
@@ -444,19 +592,22 @@ function tick(now){
   impact.set(Math.sin(bearing)*offset,Math.cos(bearing)*offset,power);
   const tip=slash(state,player,showTrails&&!sheet&&!!player.atk);
   field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered);
-  if(showTrails||!player.atk)fx(t,dt,player,camera);
+  // The live shadow uses the light directions just updated by the field.
+  if(useModel)drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing);
+  if(showTrails||!player.atk)fx(t,dt,player,camera,screwHeight>.03);
   else fx(t,dt,{...player,atk:null},camera);
   discharge(player,showTrails&&!sheet&&!turtle,tip);
   pixels(player,state,dt,showTrails&&!sheet&&!turtle);
+  drawBarrier?.(player,t);
+  drawOrbs?.(player.orbs,player,t);
   output.render(scene,camera);
   requestAnimationFrame(tick);
 }
 modelReady.then(draw=>{
   drawModel=draw;
-  if(draw)player.strides=dalsom?dalsomStrides:modelStrides;
+  if(draw)player.strides=draw.strides??modelStrides;
   requestAnimationFrame(tick);
 },error=>{
-  // 달솜 has no sheet to fall back on.
   document.querySelector('#error').hidden=false;
   throw error;
 });

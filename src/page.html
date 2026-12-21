@@ -15,6 +15,16 @@ canvas.moving{cursor:grabbing}
 #relics{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 84% 85% at 50% 46%,transparent 62%,#17132938 100%)}
 #relics img{position:absolute;display:block;image-rendering:pixelated;filter:drop-shadow(0 3px 0 #2115266b)}
 #vitals{left:var(--edge);top:var(--edge);width:var(--vitals)}
+#resources{position:absolute;left:var(--edge);top:var(--edge);width:var(--vitals);aspect-ratio:208/48}
+#resources .track{position:absolute;height:10.42%;background:#392c33}
+#resources .track::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(var(--vitals)*.09615),#231628a8 calc(var(--vitals)*.09615) calc(var(--vitals)*.10096))}
+#resources b{display:block;height:100%;transform-origin:left}
+#electricTrack{left:22.596%;width:43.75%;top:43.75%}
+#electricTrack b{background:linear-gradient(#adedff,#379ce1 55%,#2b529e);transform:scaleX(0)}
+#stamina{left:19.71%;width:61.54%;top:68.75%}
+#stamina b{background:linear-gradient(#d2f696,#58bd62 55%,#277b50)}
+#resources.tired #stamina b{background:#f9924a}
+#fatigue{position:absolute;left:87%;top:58%;white-space:nowrap;color:#ffcb75;font-size:clamp(10px,1.8vmin,16px);text-shadow:0 2px 2px #180c13,1px 0 2px #180c13}
 #gear{left:var(--edge);bottom:var(--edge);width:var(--gear)}
 #souls{right:var(--edge);bottom:var(--edge);width:var(--coin)}
 #ruler:not([hidden])~#relics{display:none}
@@ -73,6 +83,14 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 #ruler div:first-child span,#ruler div:nth-child(4) span{color:#ffea8f}
 #ruler div:nth-child(4),#ruler div:last-child{border-top-style:solid}
 .turtle .combat,.turtle #training,.turtle #speedbar button{display:none}
+.tripo #reviewLink{display:none}
+#filters{position:fixed;bottom:var(--edge);left:50%;transform:translateX(-50%);display:flex;gap:8px}
+#filters button{display:grid;place-items:center;padding:0;width:68px;height:36px;color:#f3ddb1}
+#filters button[aria-pressed=true]{background:#ffd565;color:#382118;box-shadow:0 0 0 2px #281b20,0 4px 0 #17142555,inset 0 0 0 2px #ba7026}
+@media(max-width:500px){
+  #filters{bottom:calc(var(--edge) + 8px + var(--coin)*.4);right:var(--edge);left:auto;transform:none}
+  #filters button{width:56px}
+}
 #hold{touch-action:none}
 #routes{margin:0 0 12px;gap:6px}
 #routes button{flex:1;padding:6px 1px;font-size:12px;color:#ffe68d}
@@ -98,6 +116,7 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 .angles canvas{width:100%;height:auto;max-height:max(94px,calc((100dvh - 330px)/3));object-fit:contain;background:linear-gradient(#8db8b7,#bad0bf);cursor:default;touch-action:auto}
 .angles figcaption{text-align:center;padding:6px;font-size:12px}
 @media(max-width:760px){.angles canvas{max-height:none}.angles{grid-template-columns:repeat(4,minmax(0,1fr))}#inspection nav{gap:6px}#inspection button{min-width:0;font-size:12px}}
+.tripo #paused{top:calc(var(--edge) + var(--vitals)*.23 + 8px);bottom:auto}
 #paused{position:fixed;top:auto;bottom:var(--edge);left:50%;transform:translateX(-50%);padding:7px 11px;color:#ffde95;font-size:12px;pointer-events:none}
 #inspection.compareIdle{max-width:1160px}
 #idleFocus{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
@@ -124,13 +143,22 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
   <div><span>0.4 m · 1×</span></div>
   <div><span>0 m</span></div>
 </div>
-<div id="relics" aria-hidden="true">
-  <img id="vitals" alt=""><img id="gear" alt=""><img id="souls" alt="">
+<div id="relics">
+  <img id="vitals" alt="">
+  <div id="resources" hidden>
+    <div class="track" id="electricTrack" role="meter" aria-label="전기" aria-valuemin="0" aria-valuemax="100"><b></b></div>
+    <div class="track" id="stamina" role="meter" aria-label="스태미나" aria-valuemin="0" aria-valuemax="100"><b></b></div>
+    <span id="fatigue"></span>
+  </div><img id="gear" alt=""><img id="souls" alt="">
+</div>
+<div id="filters" role="group" aria-label="피카츄 렌더링" hidden>
+  <button type="button" id="toon">카툰</button>
+  <button type="button" id="dots">도트</button>
 </div>
 <button id="helpToggle" type="button" aria-label="조작키와 시연 메뉴" title="조작키와 시연 메뉴 (H)" aria-controls="help" aria-expanded="false"><i></i></button>
 <output id="paused" hidden>시간 정지　9 재개</output>
 <aside id="help" hidden>
-<div id="switcher"><a href="?hero=auto">피카츄</a><a href="?hero=blastoise">거북왕</a><a href="?hero=dalsom">달솜</a><a id="reviewLink" href="?review=1">8방향 검수 ↗</a></div>
+<div id="switcher"><a href="?hero=auto">피카츄</a><a href="?hero=blastoise">거북왕</a><a id="reviewLink" href="?review=1">8방향 검수 ↗</a></div>
 <div id="heights" role="group" aria-label="카메라 고도"></div>
 <div id="training">
   <button type="button" id="hold" title="제자리에서 길게 눌러 충전">Y · 기 모으기</button>
@@ -152,11 +180,12 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 </div>
 <div><span>이동</span><kbd>W A S D</kbd></div>
 <div><span>달리기</span><kbd>Shift</kbd></div>
+<div id="guardTip" hidden><span>전기 방어막</span><kbd>우클릭 길게</kbd></div>
 <div id="rollTip"><span>앞구르기</span><kbd>Space</kbd></div>
 <div class="combat"><span>기본 공격 (5타)</span><kbd>좌클릭 / J</kbd></div>
 <div class="combat"><span>3연타 / 5연타 시연</span><kbd>I / O</kbd></div>
 <div class="combat"><span>공격 궤적 · 진동</span><kbd>G</kbd></div>
-<div class="combat"><span>1~5타 뒤 강공격</span><kbd>우클릭 / U</kbd></div>
+<div class="combat"><span>1~5타 뒤 강공격</span><kbd id="heavyKey">우클릭 / U</kbd></div>
 <div class="combat"><span>1~5타 강공격 시연</span><kbd>B</kbd></div>
 <div class="combat"><span>기 모으기</span><kbd>Y 길게</kbd></div>
 <div class="combat"><span>허수아비 소환 · 해제</span><kbd>N</kbd></div>

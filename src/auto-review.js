@@ -1,5 +1,5 @@
 import {Player} from './movement.js';
-import {motionClock,motionSheets,motionCell,gait,runIndex,rollIndex,viewHeights,initialPitch,turtle,heroName,walkFrames,frameSize} from './auto-motion.js';
+import {motionClock,motionSheets,motionCell,gait,runIndex,rollIndex,viewHeights,initialPitch,turtle,heroName,walkFrames,frameSize,contactInset} from './auto-motion.js';
 import turnaround from '../sprites/companion/turnaround.png';
 import clips from '../sprites/autosprite/clips.json';
 import {airWindows,animation} from './animation.js';
@@ -178,7 +178,7 @@ export async function reviewMotions(){
         const [col,row]=motionCell({clip,index:turtle?index+1:index},d);
         if(turtle){
           g.clearRect(0,0,w,h);
-          g.fillStyle='#38595678';g.fillRect(48,ground,160,4);
+          g.fillStyle='#38595678';g.fillRect(48,ground-contactInset[pitch],160,4);
           g.drawImage(images[clip][pitch],col*w,row*h,w,h,0,0,w,h);
           g.canvas.dataset.frame=index;g.canvas.dataset.pitch=viewHeights[pitch];
           return;

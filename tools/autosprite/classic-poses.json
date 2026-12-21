@@ -1,0 +1,12 @@
+{
+  "references": ["sprites/autosprite/idle.png","sprites/autosprite/direct/idle_{pitch}.png","sprites/autosprite/direct/run_{pitch}.png","sprites/autosprite/combat/{pitch}/charge.png"],
+  "pitches": ["00","m30","p30","p60"],
+  "cell": [144,104],
+  "direction": 4,
+  "actions": {
+    "side": "네 발 오른쪽 옆걸음 한 주기. 발을 벌리고 모으면서 접지한 발은 왼쪽으로 이동, 복귀하는 발은 들어올린다. 왼쪽은 엔진이 순서 반전.",
+    "back": "카메라 쪽으로 물러나는 백스텝. 웅크림, 발차기, 체공, 착지, 회복. 실제 위치와 높이는 엔진 담당.",
+    "raise": "두 발로 선 대기 자세부터 양팔을 들어 앞쪽으로 뻗어 방어. 0~3 전개, 4~7 유지 호흡. 양손 끝이 몸 양옆에 보이게. 방어막 자체는 엔진 담당.",
+    "guard": "양팔을 내밀고 두 발로 번갈아 걷는 한 주기. 방어 유지 자세와 연결."
+  }
+}

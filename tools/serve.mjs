@@ -1,7 +1,14 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 const port=Number(process.argv[2] || process.env.PORT || 4317);
-const pages={'/':'index.html','/index.html':'index.html','/studio.html':'studio.html'};
+const comparison='artifacts/pikachu-smooth/comparison/index.html';
+const pages={
+  '/':'index.html','/index.html':'index.html',
+  '/turnaround.html':'artifacts/pikachu-smooth/agy-redraw/index.html',
+  '/model.html':'artifacts/pikachu-smooth/fit/index.html',
+  '/compare.html':comparison,'/tools/tripo/compare.html':'tools/tripo/compare.html',
+  ['/'+comparison]:comparison
+};
 createServer(async(req,res)=>{
   const route=new URL(req.url,'http://localhost').pathname;
   if(pages[route]){

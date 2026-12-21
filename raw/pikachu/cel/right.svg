@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Tail clip (exact same path as fill & outline) -->
+    <clipPath id="clip-tail">
+      <path d="M 402,718 L 346,678 L 376,604 L 316,584 L 398,520 C 324,446 236,386 150,348 C 142,345 134,349 131,358 C 117,414 108,470 106,524 C 106,533 113,540 123,543 L 254,580 L 228,656 C 225,666 230,674 240,678 L 304,702 L 284,752 C 280,762 285,770 295,774 L 394,808 Z"/>
+    </clipPath>
+    <!-- Far ear clip (fuller silhouette matching ref) -->
+    <clipPath id="clip-ear-far">
+      <path d="M 526,282 C 510,218 498,158 500,103 C 501,95 510,91 519,97 C 570,136 618,202 648,274 Z"/>
+    </clipPath>
+    <!-- Near ear clip (fuller silhouette matching ref) -->
+    <clipPath id="clip-ear-near">
+      <path d="M 548,292 C 482,232 400,184 316,158 C 306,155 300,164 306,174 C 348,240 412,300 472,338 Z"/>
+    </clipPath>
+    <!-- Body & head clip -->
+    <clipPath id="clip-body">
+      <path d="M 470,334 C 506,282 558,256 614,258 C 668,260 714,290 738,342 C 750,370 756,400 758,428 C 768,438 776,448 778,458 C 780,468 772,478 762,486 C 756,512 738,538 708,558 C 700,564 696,574 702,586 C 726,644 736,716 722,786 C 710,840 678,874 636,892 L 620,906 C 626,918 622,928 608,928 L 470,928 C 456,928 448,916 448,900 C 448,892 450,884 454,876 C 414,852 386,808 382,748 C 378,680 396,604 418,542 C 422,474 432,396 470,334 Z"/>
+    </clipPath>
+    <!-- Cheek clip -->
+    <clipPath id="clip-cheek">
+      <ellipse cx="630" cy="496" rx="40" ry="42"/>
+    </clipPath>
+  </defs>
+
+  <!-- 1. FAR EAR (behind head, steeper angle, shaded yellow) -->
+  <g id="ear-far">
+    <path d="M 526,282 C 510,218 498,158 500,103 C 501,95 510,91 519,97 C 570,136 618,202 648,274 Z" fill="#CC831D"/>
+    <g clip-path="url(#clip-ear-far)">
+      <path d="M 516,226 C 544,248 578,266 622,276 L 516,288 Z" fill="#9E5E14"/>
+      <path d="M 490,88 L 610,162 C 578,180 542,190 498,196 Z" fill="#231B1C"/>
+    </g>
+    <path d="M 526,282 C 510,218 498,158 500,103 C 501,95 510,91 519,97 C 570,136 618,202 648,274" fill="none" stroke="#3A2012" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 2. FAR ARM & FAR FOOT (peeking out in front) -->
+  <g id="far-limbs">
+    <!-- Far arm peeking out from chest -->
+    <path d="M 702,636 C 730,644 746,668 746,694 C 746,720 726,740 698,744 Z" fill="#CC831D" stroke="#3A2012" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Far foot peeking forward -->
+    <path d="M 604,884 C 646,884 688,894 698,912 C 702,920 698,926 686,926 L 600,926 Z" fill="#CC831D" stroke="#3A2012" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 3. TAIL (behind back, extending left) -->
+  <g id="tail">
+    <!-- Base yellow fill (exact same path as clip & outline) -->
+    <path d="M 402,718 L 346,678 L 376,604 L 316,584 L 398,520 C 324,446 236,386 150,348 C 142,345 134,349 131,358 C 117,414 108,470 106,524 C 106,533 113,540 123,543 L 254,580 L 228,656 C 225,666 230,674 240,678 L 304,702 L 284,752 C 280,762 285,770 295,774 L 394,808 Z" fill="#FBD326"/>
+    <g clip-path="url(#clip-tail)">
+      <!-- Tail mid-lower brown zigzag -->
+      <path d="M 304,556 L 254,576 L 218,670 L 274,804 L 414,820 L 414,664 L 386,600 L 350,574 Z" fill="#A65E1B"/>
+      <!-- Tail deepest root brown -->
+      <path d="M 292,694 L 266,786 L 408,818 L 414,718 L 346,684 Z" fill="#6E3514"/>
+      <!-- Tail yellow bottom-edge 1-step shadow -->
+      <path d="M 102,504 C 166,522 242,544 326,564 L 310,596 L 98,554 Z" fill="#CC831D"/>
+      <!-- Tail small top-edge cel highlight -->
+      <path d="M 142,352 C 212,382 282,424 336,472 L 322,486 C 268,442 204,404 134,382 Z" fill="#FFF39C"/>
+    </g>
+    <!-- Tail outline (exact same outer contour) -->
+    <path d="M 402,718 L 346,678 L 376,604 L 316,584 L 398,520 C 324,446 236,386 150,348 C 142,345 134,349 131,358 C 117,414 108,470 106,524 C 106,533 113,540 123,543 L 254,580 L 228,656 C 225,666 230,674 240,678 L 304,702 L 284,752 C 280,762 285,770 295,774 L 394,808" fill="none" stroke="#3A2012" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 4. BODY & HEAD PROFILE -->
+  <g id="body-and-head">
+    <!-- Base yellow fill -->
+    <path d="M 470,334 C 506,282 558,256 614,258 C 668,260 714,290 738,342 C 750,370 756,400 758,428 C 768,438 776,448 778,458 C 780,468 772,478 762,486 C 756,512 738,538 708,558 C 700,564 696,574 702,586 C 726,644 736,716 722,786 C 710,840 678,874 636,892 L 620,906 C 626,918 622,928 608,928 L 470,928 C 456,928 448,916 448,900 C 448,892 450,884 454,876 C 414,852 386,808 382,748 C 378,680 396,604 418,542 C 422,474 432,396 470,334 Z" fill="#FBD326"/>
+
+    <!-- Clipped interior markings, shading, highlights, cheek -->
+    <g clip-path="url(#clip-body)">
+      <!-- Small restrained forehead cel highlight -->
+      <path d="M 608,266 C 648,272 686,294 706,326 C 706,336 694,342 680,334 C 654,318 628,298 600,284 C 594,278 598,268 608,266 Z" fill="#FFF39C"/>
+
+      <!-- Shadow under near ear base -->
+      <path d="M 452,326 C 482,326 510,340 524,360 C 500,370 468,368 446,358 Z" fill="#CC831D"/>
+
+      <!-- Throat / chin underside shadow -->
+      <path d="M 654,554 C 678,554 702,550 718,540 L 718,596 C 692,598 666,586 654,566 Z" fill="#CC831D"/>
+
+      <!-- Two brown back stripes (matching back view y=620~664 and y=712~758) -->
+      <path d="M 382,618 C 424,622 462,630 482,642 C 462,656 424,662 376,664 Z" fill="#6E3514"/>
+      <path d="M 372,710 C 414,714 452,724 472,736 C 452,750 416,756 374,758 Z" fill="#6E3514"/>
+
+      <!-- Lower back, hip, belly & leg 1-step cel shadow -->
+      <path d="M 374,774 C 414,814 486,838 568,838 C 646,838 696,816 734,770 L 734,940 L 374,940 Z" fill="#CC831D"/>
+
+      <!-- Small yellow light patch on top of near foot toes -->
+      <path d="M 544,904 C 572,902 598,906 614,918 C 614,924 606,928 594,928 L 538,928 C 534,918 538,908 544,904 Z" fill="#FBD326"/>
+
+      <!-- Red cheek -->
+      <g id="cheek">
+        <ellipse cx="630" cy="496" rx="40" ry="42" fill="#DC3834"/>
+        <g clip-path="url(#clip-cheek)">
+          <path d="M 588,506 C 614,522 650,520 674,498 L 674,544 L 588,544 Z" fill="#A62222"/>
+          <circle cx="634" cy="476" r="7" fill="#F67F76"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- Body & head outline -->
+    <path d="M 544,274 C 566,264 590,258 614,258 C 668,260 714,290 738,342 C 750,370 756,400 758,428 C 768,438 776,448 778,458 C 780,468 772,478 762,486 C 756,512 738,538 708,558 C 700,564 696,574 702,586 C 726,644 736,716 722,786 C 710,840 678,874 636,892 L 620,906 C 626,918 622,928 608,928 L 470,928 C 456,928 448,916 448,900 C 448,892 450,884 454,876 C 414,852 386,808 382,748 C 378,680 396,604 418,542 C 422,474 432,396 470,334" fill="none" stroke="#3A2012" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 5. NEAR EAR (in front of head top-left) -->
+  <g id="ear-near">
+    <path d="M 548,292 C 482,232 400,184 316,158 C 306,155 300,164 306,174 C 348,240 412,300 472,338 Z" fill="#FBD326"/>
+    <g clip-path="url(#clip-ear-near)">
+      <!-- Near ear lower-edge shadow -->
+      <path d="M 358,242 C 396,278 436,308 478,332 L 462,350 L 342,256 Z" fill="#CC831D"/>
+      <!-- Near ear small upper highlight -->
+      <path d="M 424,206 C 460,226 494,250 524,274 L 512,286 C 482,262 448,238 414,220 Z" fill="#FFF39C"/>
+      <!-- Near ear black tip -->
+      <path d="M 294,146 L 428,196 C 408,224 398,252 396,280 L 292,194 Z" fill="#231B1C"/>
+    </g>
+    <!-- Near ear outline -->
+    <path d="M 472,338 C 412,300 348,240 306,174 C 300,164 306,155 316,158 C 400,184 482,232 548,292" fill="none" stroke="#3A2012" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- 6. FACE PROFILE DETAILS -->
+  <g id="face">
+    <!-- Profile eye -->
+    <ellipse cx="680" cy="414" rx="23" ry="32" fill="#221410"/>
+    <circle cx="675" cy="399" r="9.5" fill="#FFFFFF"/>
+
+    <!-- Tiny nose tip -->
+    <path d="M 766,448 C 774,450 778,455 776,462 C 770,464 764,462 762,456 Z" fill="#3A2012"/>
+
+    <!-- Small gentle smile -->
+    <path d="M 728,488 C 736,496 748,496 758,488" fill="none" stroke="#3A2012" stroke-width="10" stroke-linecap="round"/>
+  </g>
+
+  <!-- 7. NEAR ARM (resting on side of belly) -->
+  <g id="near-arm">
+    <!-- Arm shadow underneath -->
+    <path d="M 544,672 C 562,718 594,756 632,760 C 656,762 672,746 676,722 L 660,716 C 656,736 642,746 624,744 C 594,740 570,710 558,668 Z" fill="#CC831D"/>
+    <!-- Arm fill -->
+    <path d="M 556,642 C 568,690 594,734 628,744 C 652,750 668,732 668,704 C 668,676 660,648 648,626" fill="#FBD326"/>
+    <!-- Arm small cel highlight -->
+    <path d="M 642,650 C 650,666 653,686 651,702 C 646,704 640,698 638,688 C 637,676 638,662 642,650 Z" fill="#FFF39C"/>
+    <!-- Arm outline -->
+    <path d="M 552,658 C 566,700 592,736 626,746 C 650,752 668,734 668,706 C 668,680 660,652 648,630" fill="none" stroke="#3A2012" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

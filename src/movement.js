@@ -1,3 +1,5 @@
+import {GuardSteps} from './guard-steps.js';
+import {PracticeOrbs} from './practice-orbs.js';
 import { MathUtils, Vector3 } from 'three';
 import {Combat} from './combat.js';
 import {airWindows,fourthLanding} from './animation.js';
@@ -5,13 +7,20 @@ import {pilot,attackTravel,electric,inElectricRange} from './attacks.js';
 
 export const maxRadius=9.5;
 // World distance per complete cycle. The sprite sheets retain their own cadence.
-export const modelStrides={walk:.80,run:1.27};
-const sheetStrides={walk:1.16,run:1.16};
+export {strides as modelStrides} from './field-clips.js';
+export const sheetStrides={walk:1.16,run:1.16};
+export const sheetPace={walk:2.55,run:4.75};
+// Accelerate off the planted paws and brake before the landing.
+const retreat=u=>1-(1-u)**3*(1+3*u);
+const sprintCost=15,dodgeCost=20;
 const OCTANT=Math.PI/4;
 function airArc(progress,[start,end],height){
   if(progress<=start || progress>=end)return 0;
   return Math.sin(Math.PI*(progress-start)/(end-start))*height;
 }
+
+export const rollHeight=progress=>airArc(progress,airWindows.roll,.28);
+export const sheetRoll=player=>!!player.strides?.sheetRoll&&!player.rollSide&&!player.backstep;
 
 export const ATK_SPEC={
   atk1:     {dur:pilot.atk1.duration/1000,cancelAt:.65,lunge:.62,step:1,frames:pilot.atk1.ms.length,label:'기본 1타 · 왼손 휘두름'},
@@ -23,19 +32,35 @@ export const ATK_SPEC={
 };
 
 export class Player {
-  constructor(strides=sheetStrides){
+  constructor(strides=sheetStrides,{strafe=false,faceSprint=false}={}){
+    this.faceSprint=faceSprint;
+    this.strafe=strafe;
     this.strides=strides;
     this.position=new Vector3();
     this.velocity=new Vector3();
     this.reset();
   }
   reset(keepCombat=false){
-    if(!keepCombat)this.combat=new Combat();
+    if(!keepCombat){
+      this.combat=new Combat();
+      this.stamina=100;
+      this.exhausted=0;
+    }
+    this.guarding=false;
+    this.guardAge=this.guardBlend=this.guardReach=0;
+    this.guardSteps=null;
+    if(!keepCombat&&this.strafe)this.orbs=new PracticeOrbs();
+    this.parrying=this.backstep=false;
+    this.rollSide=this.rollYaw=0;
     this.position.set(0,0,0);
     this.velocity.set(0,0,0);
     this.yaw=0;
+    this.followCamera=false;
+    this.gaitSide=this.gaitStride=0;
+    this.gaitForward=1;
     this.step=this.roll=this.rollStartSpeed=this.spark=this.lock=this.speed=this.stance=0;
     this.runBlend=0;
+    this.runningForward=false;
     this.jump=this.dashFwd=this.dashSide=this.hit=this.knockdown=this.height=0;
     this.sideDir=1;
     this.atk=null;
@@ -49,6 +74,34 @@ export class Player {
     this._atkChainFrom=0;
     this.hitStop=0;
     this.impactAge=Infinity;
+  }
+  startGuard(azimuth){
+    if(!this.strafe||this.guarding||this.exhausted||this.busy()||this.jump||this.height||this.combat.energy<=0)return;
+    this._clearCombat();
+    this.combat.endCharge();
+    this.guarding=this.followCamera=true;
+    this.guardAge=0;
+    // Keep the planted foot and the current blend when a release is reversed.
+    if(!this.guardBlend){
+      this.guardSteps=new GuardSteps();
+      this.guardBlend=1-this.stance;
+    }
+    this.yaw=azimuth+Math.PI;
+    this.orbs.reflect(this);
+  }
+  get guardWeight(){
+    return MathUtils.smoothstep(this.guardBlend,0,1);
+  }
+  endGuard(){
+    this.guarding=false;
+  }
+  spendStamina(amount){
+    this.stamina=Math.max(0,this.stamina-amount);
+    if(this.stamina<1e-8){
+      this.stamina=this.runBlend=0;
+      this.exhausted=3;
+      this.endGuard();
+    }
   }
   busy(){
     return !!(this.roll||this.spark||this.dashFwd||this.dashSide||this.hit||this.knockdown||this.atk);
@@ -72,6 +125,8 @@ export class Player {
     if(h||v) this.yaw=azimuth+Math.round(Math.atan2(h,v)/OCTANT)*OCTANT;
   }
   _clearCombat(){
+    this.parrying=this.backstep=false;
+    this.rollSide=this.rollYaw=0;
     this.hitStop=0;
     this.impactAge=Infinity;
     this.atk=null;this.atkT=0;this.comboStep=0;this.comboWindow=0;this.queuedAtk=null;
@@ -98,7 +153,8 @@ export class Player {
     this.comboStep=spec.step;
   }
   lightAttack(keys,azimuth){
-    if(this.hit||this.knockdown||this.roll||this.dashFwd||this.dashSide||this.spark) return;
+    if(this.guarding||this.exhausted)return;
+    if(this.parrying||this.hit||this.knockdown||this.roll||this.dashFwd||this.dashSide||this.spark) return;
     if(this.atk){
       // 1~4타 진행 중 입력 시 다음 타 선입력 버퍼링 (5타 중엔 강공격만 예약 가능)
       if(this.comboStep>=1 && this.comboStep<=4 && this.atk!=='atk_heavy'){
@@ -114,31 +170,58 @@ export class Player {
       inElectricRange(this._atkChainFrom||1,this.position,this.yaw,target);
   }
   heavyAttack(keys,azimuth){
-    if(this.hit||this.knockdown||this.roll||this.dashFwd||this.dashSide||this.spark) return;
+    if(this.guarding||this.exhausted)return;
+    if(this.parrying||this.hit||this.knockdown||this.roll||this.dashFwd||this.dashSide||this.spark) return;
     const from=this.comboStep;
     if(!electric[from])return;
     if(this.atk)this.queuedAtk='heavy';
     else if(this.comboWindow>0)this._launchAtk('atk_heavy',keys,azimuth,from);
   }
-  dodge(){
+  dodge(keys,azimuth){
+    if(this.parrying||this.guarding||this.exhausted)return;
+    if(this.strafe&&!this.hit&&!this.knockdown&&!this.roll&&!this.jump&&!this.dashSide&&!this.dashFwd&&!this.spark&&this.orbs.deflect(this)){
+      this._clearCombat();
+      this.height=this.lock=0;
+      this._launchAtk('atk3');
+      this.combat.rewardParry();
+      this.parrying=true;
+      this.comboStep=0;
+      this.atkEvent='패링';
+      return;
+    }
     if(this.hit||this.knockdown||this.spark||this.dashFwd||this.dashSide||this.roll||this.jump) return;
     if(this.atk && this.atkT<.55) return;
     if(this.lock<=0 || this.atk){
       this._clearCombat();
       this.height=0;
       this.rollStartSpeed=this.speed;
+      if(this.strafe&&keys){
+        const h=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+        const v=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
+        this.followCamera=true;
+        this.backstep=v>0&&!h;
+        // Commit the dodge type on key-down. A later Shift release or
+        // stamina cost must not turn a forward tumble into a side roll.
+        const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
+        this.rollSide=sprint?0:h;
+        this.rollYaw=azimuth+(h?Math.atan2(h,v):Math.PI);
+        this.yaw=sprint&&h?this.rollYaw:azimuth+Math.PI;
+      }
+      if(this.strafe)this.spendStamina(dodgeCost);
       this.roll=.001;
-      this.lock=.63;
+      this.lock=this.backstep?.38:.63;
       this.stance=this.speed=0;
     }
   }
   startJump(){
+    if(this.guarding||this.exhausted)return;
     if(this.lock<=0 && !this.busy() && !this.jump){
       this._clearCombat();
       this.jump=.001;
     }
   }
   startDashFwd(keys,azimuth){
+    if(this.guarding||this.exhausted)return;
     if(this.hit||this.knockdown||this.spark||this.dashFwd||this.dashSide||this.roll) return;
     if(this.atk && this.atkT<.50) return;
     if(this.lock<=0 || this.atk){
@@ -151,6 +234,7 @@ export class Player {
     }
   }
   startDashSide(sign=1){
+    if(this.guarding||this.exhausted)return;
     if(this.hit||this.knockdown||this.spark||this.dashFwd||this.dashSide||this.roll) return;
     if(this.atk && this.atkT<.50) return;
     if(this.lock<=0 || this.atk){
@@ -165,6 +249,7 @@ export class Player {
   startHit(){
     if(this.knockdown) return;
     this._clearCombat();
+    this.endGuard();
     this.roll=this.spark=this.jump=this.dashFwd=this.dashSide=0;
     this.hit=.001;
     this.lock=.40;
@@ -172,18 +257,21 @@ export class Player {
   }
   startKnockdown(){
     this._clearCombat();
+    this.endGuard();
     this.roll=this.spark=this.jump=this.dashFwd=this.dashSide=this.hit=0;
     this.knockdown=.001;
     this.lock=1.0;
     this.stance=this.speed=0;
   }
   zap(){
+    if(this.guarding||this.exhausted)return;
     if(!this.busy() && !this.jump){
       this._clearCombat();
       this.spark=.001;
     }
   }
   advance(dt,keys,azimuth){
+    const origin=this.orbs&&this.position.clone();
     // Split at contact, even when a slow render frame crosses it at 2x.
     // Input is still accepted while the pose and combo timers are frozen.
     const held=keys.has('KeyY');
@@ -206,9 +294,26 @@ export class Player {
       const link=this.queuedAtk && track
         ? Math.max(0,ATK_SPEC[this.atk].cancelAt-this.atkT)*track.duration/1000
         : Infinity;
-      const step=Math.min(dt,until,link);
-      this.combat.advance(step,held,stationary&&!this.busy()&&!this.jump&&!this.height);
+      const activeSprint=this.strafe&&!this.exhausted&&!this.guarding&&!this.busy()&&!stationary&&
+        (keys.has('ShiftLeft')||keys.has('ShiftRight'));
+      const step=Math.min(dt,until,link,this.exhausted||Infinity,
+        activeSprint?this.stamina/sprintCost:Infinity,this.guarding?this.combat.energy/3:Infinity);
+      this.combat.advance(step,held,stationary&&!this.busy()&&!this.jump&&!this.height&&!this.guarding&&!this.exhausted);
+      const rolling=this.roll>0;
       this._advance(step,keys,azimuth);
+      if(this.strafe){
+        if(this.exhausted){
+          this.stamina=Math.min(100,this.stamina+5*step);
+          this.exhausted=Math.max(0,this.exhausted-step);
+          if(this.exhausted<1e-8)this.exhausted=0;
+        }else if(activeSprint&&this.velocity.lengthSq())this.spendStamina(sprintCost*step);
+        else if(!rolling)this.stamina=Math.min(100,this.stamina+10*step);
+        if(this.guarding){
+          this.guardAge+=step;
+          this.combat.energy=Math.max(0,this.combat.energy-3*step);
+          if(this.combat.energy<1e-8){this.combat.energy=0;this.endGuard();}
+        }
+      }
       dt-=step;
       advanced+=step;
       this.impactAge+=step;
@@ -220,6 +325,7 @@ export class Player {
         this.hitStop=(connected ? track.contactStop??track.stop : track.stop)/1000;
       }
     }
+    this.orbs?.advance(this,advanced,origin);
     return advanced;
   }
   _advance(dt,keys,azimuth){
@@ -235,16 +341,39 @@ export class Player {
       if(input||this.busy()||this.jump||this.combat.charging)this.afterFifth=null;
       else this.afterFifth+=dt;
     }
-    const canSteer=!this.spark&&!this.dashFwd&&!this.dashSide&&!this.hit&&!this.knockdown&&!this.atk&&this.roll<=.001;
-    // 카메라 기준 8방향으로 고정한다. 회전과 속도에는 보간을 적용하지 않는다.
-    if(input && canSteer) {
-      const index=Math.round(Math.atan2(horizontal,vertical)/OCTANT);
-      this.yaw=azimuth+index*OCTANT;
+    const canSteer=!this.spark&&!this.dashFwd&&!this.dashSide&&!this.hit&&!this.knockdown&&!this.atk&&(!this.roll||(!this.strafe&&this.roll<=.001));
+    const travelYaw=azimuth+Math.round(Math.atan2(horizontal,vertical)/OCTANT)*OCTANT;
+    if(canSteer){
+      // Keep the initial inspection angle until the first movement input.
+      if(this.strafe&&!this.roll){
+        if(input)this.followCamera=true;
+        if(this.followCamera)this.yaw=azimuth+Math.PI;
+      }else if(input)this.yaw=travelYaw;
     }
-    const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
-    const baseSpeed=sprint?4.75:2.55;
-    const speed=input&&!this.busy()?(this.jump?baseSpeed*.82:baseSpeed):0;
-    this.velocity.set(Math.sin(this.yaw)*speed,0,Math.cos(this.yaw)*speed);
+    // Guard timing remains immediate. Only the visual handoff is eased.
+    if(this.guarding||this.guardBlend){
+      if(this.busy()||this.jump||this.combat.charging){
+        this.guardBlend=this.guardReach=0;
+      }else{
+        this.guardBlend=MathUtils.clamp(this.guardBlend+(this.guarding?dt:-dt)/.24,0,1);
+        this.guardReach=MathUtils.clamp(this.guardReach+(this.guarding?dt:-dt)/.10,0,1);
+        if(!this.guardBlend)this.guardReach=0;
+      }
+    }
+    const sprint=!this.guarding&&!this.exhausted&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
+    const nextBlend=this.stance===0?Number(sprint):
+      MathUtils.clamp(this.runBlend+(sprint?dt:-dt)/.15,0,1);
+    const pace=this.strides.pace;
+    const baseSpeed=pace&&!this.strides.sheetClock?
+      MathUtils.lerp(pace.walk,pace.run,MathUtils.smoothstep(nextBlend,0,1)):
+      sprint?sheetPace.run:sheetPace.walk;
+    const walkSpeed=pace&&!this.strides.sheetClock?pace.walk:sheetPace.walk;
+    const allowedSpeed=this.guarding?walkSpeed*.5:this.exhausted?walkSpeed:baseSpeed;
+    const sideWalk=this.faceSprint&&this.strafe&&horizontal&&!this.guarding&&!sprint&&!this.jump;
+    const speed=input&&!this.busy()?allowedSpeed*(this.jump?.82:sideWalk?.70:1):0;
+    this.runningForward=this.faceSprint&&sprint&&speed>0&&canSteer&&!this.roll;
+    if(this.runningForward)this.yaw=travelYaw;
+    this.velocity.set(Math.sin(travelYaw)*speed,0,Math.cos(travelYaw)*speed);
 
     if(this.knockdown){
       const start=this.knockdown;
@@ -291,7 +420,7 @@ export class Player {
       const dist=reach*(track
         ? attackTravel(track,this.atkT)-attackTravel(track,start)
         : (1-s0)**2-(1-s1)**2);
-      const travel=this.combat.travel(this,dist);
+      const travel=this.parrying?0:this.combat.travel(this,dist);
       this._clampStep(travel*Math.sin(this.yaw),travel*Math.cos(this.yaw));
       // 공중 높이 곡선
       if(this.atk==='atk4'){
@@ -329,7 +458,8 @@ export class Player {
         const finished=this.atk;
         this.atk=null;
         this.atkT=0;
-        if(finished==='atk1'||finished==='atk2'||finished==='atk3'||finished==='atk4'){
+        if(this.parrying){this.parrying=false;this.comboStep=this.comboWindow=0;}
+        else if(finished==='atk1'||finished==='atk2'||finished==='atk3'||finished==='atk4'){
           this.comboWindow=finished==='atk4'?.38:.42;
         } else if(finished==='atk5'){
           // 5타 착지 후에도 짧은 시간 동안 마지막 강공격을 받는다.
@@ -346,11 +476,19 @@ export class Player {
       }
     } else if(this.roll){
       const start=this.roll;
-      this.roll=Math.min(1,this.roll+dt/.465);
-      const dist=1.3*(Math.cos(Math.PI*start)-Math.cos(Math.PI*this.roll));
-      this._clampStep(dist*Math.sin(this.yaw),dist*Math.cos(this.yaw));
-      this.height=airArc(this.roll,airWindows.roll,.28);
-      if(this.roll>=1){this.roll=0;this.height=0;}
+      this.roll=Math.min(1,this.roll+dt/(this.backstep?.245:.465));
+      const dist=this.backstep?1.6*(retreat(start)-retreat(this.roll)):
+        1.3*(Math.cos(Math.PI*start)-Math.cos(Math.PI*this.roll));
+      if(this.rollSide||this.backstep)this.yaw=azimuth+Math.PI;
+      const travel=this.rollSide||this.backstep?this.rollYaw:this.yaw;
+      this._clampStep(dist*Math.sin(travel),dist*Math.cos(travel));
+      this.height=this.backstep?airArc(this.roll,[.09,.82],.135):
+        this.strafe&&!sheetRoll(this)?0:rollHeight(this.roll);
+      if(this.roll>=1){
+        this.roll=this.height=this.rollSide=0;
+        this.backstep=false;
+        if(this.strafe&&this.followCamera)this.yaw=azimuth+Math.PI;
+      }
     } else {
       if(speed>0){
         // 한계선에서 미끄러지며 중간 방향으로 진행하지 않도록 이동 거리를 자른다.
@@ -360,11 +498,21 @@ export class Player {
         this.position.addScaledVector(this.velocity,travel/speed);
         if(!this.jump && travel>=1e-6){
           // Advance once for both clips so a Shift change never resets the step.
-          this.runBlend=this.stance===0?Number(sprint):
-            MathUtils.clamp(this.runBlend+(sprint?dt:-dt)/.15,0,1);
+          this.runBlend=nextBlend;
           const {walk,run}=this.strides;
           const stride=MathUtils.lerp(walk,run,MathUtils.smoothstep(this.runBlend,0,1));
-          this.step=(this.step+travel*2*Math.PI/stride)%(2*Math.PI);
+          // A directional sprint always plays the forward stride, including S.
+          const stridingSideways=this.strafe&&!this.runningForward;
+          const direction=stridingSideways&&vertical>0?-1:1;
+          const length=Math.hypot(horizontal,vertical);
+          if(this.guardBlend)this.guardSteps.walk(travel,-horizontal/length,-vertical/length);
+          this.gaitSide=stridingSideways?-horizontal*direction/length:0;
+          this.gaitForward=stridingSideways?-vertical/length:1;
+          // Short lateral steps leave room for the returning foot.
+          const lateral=this.strides.sideWalk??.55;
+          this.gaitStride=this.gaitSide?Math.min(stride,MathUtils.lerp(lateral,.82,this.runBlend)/Math.abs(this.gaitSide)):stride;
+          this.step=(this.step+direction*travel*2*Math.PI/this.gaitStride)%(2*Math.PI);
+          if(this.step<0)this.step+=2*Math.PI;
         }
         if(travel<1e-6)this.velocity.set(0,0,0);
       }
@@ -391,6 +539,7 @@ export class Player {
       this.spark+=dt/.78;
       if(this.spark>=1) this.spark=0;
     }
+    if(this.guardBlend&&!this.velocity.lengthSq())this.guardSteps.stop(dt);
     const moving=this.velocity.lengthSq()>.0001 && !this.jump && this.height<=.01;
     this.stance=MathUtils.clamp(this.stance+(moving?dt/.135:-dt/.185),0,1);
     this.speed=MathUtils.smoothstep(this.stance,0,1);

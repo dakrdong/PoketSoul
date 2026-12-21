@@ -8,7 +8,26 @@
 
 ## 피카츄
 
-피카츄의 기본 대기·이동·앞구르기는 모든 각도에서 [실시간 3D 도트 렌더링](../../docs/TRIPO_ROKOKO.md)을 사용합니다. [기존 모습 비교](../../index.html?sprite=1)와 시트 검수, 모델 로드 실패 시에는 세 동작 모두 기존 시트를 사용합니다. 공격과 충전에는 계속 아래 시트가 쓰입니다.
+[기본 2D 모드](../../index.html?sprite=1)는 기존 게임 도트를 사용합니다. [AGY 시안](../../index.html?sprite=1&art=agy)에서 새 피카츄 동작은 agy가 [승인된 3면도](../../raw/pikachu/anime/idle-turnaround.png)를 참조해 각 장면을 그린 투명 스프라이트 시트로 제작합니다. 대기·걷기·달리기 원화는 [agy-frames](../../raw/pikachu/agy-frames/)에서 관리합니다. 좌우 반전 외에는 그림을 실시간 변형하지 않습니다. 도트 모드는 [5세대 일반색](https://www.spriters-resource.com/ds_dsi/pokemonblackwhite/asset/35120/) 중 캐릭터의 [13색](../../src/bw-palette.js)을 조명 적용 전에 사용합니다. 원본 게임의 프레임은 포함하지 않습니다.
+
+### 기존 게임 도트 동작
+
+[기존 도트 기준](classic-poses.json)의 옆걸음, 백스텝, 배리어, 방어 보행은 [픽셀 편집 도구](draw-classic.cjs)로 만들었습니다. 이 네 동작과 스크류 회전은 제작 방식이 다릅니다.
+
+스크류 회전은 [AGY 내장 이미지 생성기 지시문](screw-prompt.txt)과 [생성 원본 및 출처](../../raw/pikachu/screw-native/)를 사용합니다. 12장 정후면 원화를 네 고도에서 공유합니다. 왼쪽은 좌우 반전입니다. 폐기한 실험용 draw-tumble.cjs 출력은 게임에 불러오지 않습니다.
+
+저장소 루트에서 `node tools/autosprite/pack-screw.mjs`로 셀 크기, 기존 도트 팔레트와 몸통 중심을 맞춥니다. `node tools/autosprite/classic-poses.mjs check`로 원본과 생성물 해시, 팔레트, 여백, 면적과 정렬을 확인합니다. [게임 재생 조건](../../src/classic-motion.js)에서 오른쪽 0~11번과 왼쪽 12~23번을 사용합니다.
+
+### AGY 원화 시안의 후면 동작 제작
+
+[동작 명세](agy-motion.json)에 동작 이름과 단계별 포즈를 추가합니다. 기준은 3면도와 AGY 시안의 대기·걷기·달리기 첫 세 원화 시트입니다. 비교 전용 B·C와 이전 전투 시트는 제외합니다. AGY는 매 실행마다 같은 이미지를 참조합니다. 별도 모델 가중치는 만들지 않습니다.
+
+1. 저장소 루트에서 `node tools/autosprite/agy-motion.mjs prompt 동작명`으로 참조 목록과 포즈를 확인합니다.
+2. `node tools/autosprite/agy-motion.mjs generate 동작명`으로 새 시트를 제작합니다. 여러 이름을 공백으로 구분할 수 있습니다. 기존 파일은 덮어쓰지 않습니다. 중단된 작업은 `AGY_CONVERSATION`에 이전 AGY 대화 ID를 지정하고 미완성 동작만 요청합니다.
+3. `node tools/autosprite/agy-motion.mjs check 동작명`으로 투명도, 8칸의 중앙·여백·접지선과 중복을 검사합니다. 방향, 귀·등 무늬·꼬리, 발의 순서와 루프 연결은 원화와 함께 육안으로 확인합니다.
+4. `node tools/autosprite/agy-motion.mjs record 동작명`으로 원화와 결과 해시를 남깁니다. 이후 `check`는 기록과도 대조합니다. 새 동작은 [시트 목록](../../src/agy-sheets.js)과 [재생 조건](../../src/anime-gait.js)에 연결하고 `node tools/build.mjs`로 실행 페이지에 반영합니다.
+
+피카츄의 기본 대기·이동·앞구르기는 모든 각도에서 [실시간 3D 도트 렌더링](../../docs/TRIPO_ROKOKO.md)을 사용합니다. 시트 검수와 모델 로드 실패 시에는 기존 시트를 사용합니다. 공격과 충전에는 계속 아래 시트가 쓰입니다.
 
 사용자가 지정한 `C:\ComfyUI\input\pikachu_ref_S.png`, `pikachu_ref_E.png`, `pikachu_ref_N.png`를 각각 정면, 오른쪽, 후면으로 등록했습니다. [생성 기록](manifest.json)에 원화별 SHA-256, 작업별 매개변수, 작업 ID와 방향별 시트 ID가 있습니다. [AutoSprite MCP 설정](https://www.autosprite.io/mcp)으로 OAuth 로그인한 뒤 `get_account`로 연결을 확인했습니다. 로컬 원화에는 `request_upload_url`, `upload_character`, `save_pose`, `set_reference_view`를 사용했습니다.
 
@@ -79,15 +98,41 @@
 
 ## 거북왕
 
-[정면·우측·후면](../../sprites/companion/turnaround.png)은 사용자가 이전에 지정한 AGY 8방향 원화 [source.jpg](../../raw/companion/source.jpg)에서 분리했습니다. `companion.py`가 팔과 다리를 분리하고 걸음마다 무게중심과 발 디딤을 바꿉니다. 5개 시점을 사용하고 반대편 3개 방향은 좌우 대칭을 적용합니다. −30°에서는 한 열에 있는 픽셀의 순서를 유지해 발과 등껍질 가장자리가 겹치지 않도록 했습니다. 모든 고도에서 21개 불투명 색상과 투명 배경을 사용합니다.
+[트리포 모델](../../docs/TRIPO_ROKOKO.md#거북왕-3면도-모델) 한 개를 [직교 카메라](companion-camera.mjs)로 촬영했습니다. [원본](../../raw/companion/tripo-views.png)과 [게임용 기본 자세](../../sprites/companion/tripo/idle.png)는 위에서부터 −30°, 0°, +30°, +60°입니다. 각 행은 정면부터 오른쪽을 거쳐 45°씩 회전합니다. 0° 정면에서 180픽셀로 피카츄의 귀를 제외한 키의 네 배입니다. 게임 시작 시 카메라 거리는 피카츄의 두 배입니다.
 
-+30°와 +60°에는 [AutoSprite 원본](../../raw/autosprite/elevated/manifest.json)을 사용합니다. 처음 받은 8방향 보행은 시점이 낮아 +30°에 배치했습니다. +60°는 등껍질 윗면이 보이는 5방향 자세를 각각 생성해 보행의 시작과 끝에 고정했습니다. 왼쪽 3방향은 대칭입니다. 고도 값은 게임의 카메라 설정이며 각 그림의 실제 시점에는 차이가 있습니다.
+[부위별 자세](companion-pose.mjs)는 몸통에 등껍질과 포를 고정합니다. +60°에서는 턱을 들어 눈을 보이고 손을 위와 바깥으로 당겨 발톱과 구분합니다. −30°는 게임의 카메라 하한에 맞춰 발바닥을 지면에 둡니다. 윤곽선과 겹친 부위의 경계는 깊이 차로 구분하고 21색과 투명 배경을 씁니다. 한 칸은 256×264픽셀로 지면 기준은 221픽셀입니다. +30°와 +60°에서 접지 중심을 각각 19픽셀과 46픽셀 올립니다.
+
+[통합 시트](../../sprites/companion/tripo/atlas.png)는 고도마다 8열씩 총 32열입니다. [재생 정보](../../sprites/companion/tripo/atlas.json)의 행 번호는 0부터 시작합니다.
+
+| 행 | 동작 | 사용처 |
+| --- | --- | --- |
+| 0 | 두 발로 선 기본 자세 | 게임 |
+| 1~16 | 두 걸음 | 게임과 [8방향 검수](../../index.html?hero=blastoise&review=1&pitch=60) |
+| 17~28 | 한 걸음 어깨치기 | 시트와 미리보기 영상 |
+| 29~30 | 좌우 45° 시선 | 게임 |
+
+[시선 시연](../../index.html?hero=blastoise&look=1&pitch=60)에서 N으로 움직이는 허수아비를 켜고 끕니다. [시선 계산](../../src/companion-look.js)은 몸 정면에서 목표가 26° 이상 벗어나면 고개를 돌리고 17° 안으로 돌아오면 정면을 봅니다. 걷거나 대상이 사라지거나 등 뒤로 넘어가면 추적을 풉니다. [AGY의 어깨치기 동작](companion-action.mjs)은 760ms 동안 이어지며 290ms에 착지와 충돌이 한 번 발생합니다. 게임 공격에 연결하지 않았습니다.
+
+프로젝트 루트에서 Node.js, three, pngjs와 FFmpeg로 아래 순서대로 재현합니다. 모델이 있으면 외부 생성 서비스를 다시 호출할 필요가 없습니다. [빌드 도구](../build.mjs)는 게임에서 쓰는 19행만 고도별로 나눠 HTML에 넣습니다. 영상은 기존 파일을 덮어쓰지 않으므로 다시 만들 때 마지막 명령에 새 출력 경로를 전달합니다.
+
+```sh
+node tools/autosprite/pack-companion.mjs
+node tools/build.mjs
+node --test tools/companion.test.mjs
+node tools/autosprite/preview-companion.mjs
+```
+
+[거북왕 검사](../companion.test.mjs)에서 992칸의 경계와 색, 32시점의 기본 자세와 보행 중복, 단일 HTML에 실린 네 시트, 시선 전환과 어깨치기 착지 검사를 통과했습니다. 인앱 브라우저에서 +60° 정면의 양쪽 시선과 측후면 자세, 8방향 보행을 확인했습니다. 영상은 `artifacts/companion/Motion.mp4`에 저장합니다.
+
+### 이전 보행 시트 비교 자료
+
+[정면·우측·후면](../../sprites/companion/turnaround.png)은 사용자가 이전에 지정한 AGY 8방향 원화 [source.jpg](../../raw/companion/source.jpg)에서 분리했습니다. 이전 방식에서는 `companion.py`가 팔과 다리를 분리하고 걸음마다 무게중심과 발 디딤을 바꿉니다. 5개 시점을 사용하고 반대편 3개 방향은 좌우 대칭을 적용합니다. −30°에서는 한 열에 있는 픽셀의 순서를 유지해 발과 등껍질 가장자리가 겹치지 않도록 했습니다. 모든 고도에서 21개 불투명 색상과 투명 배경을 사용합니다.
+
+이전 +30°와 +60°에는 [AutoSprite 원본](../../raw/autosprite/elevated/manifest.json)을 사용합니다. 처음 받은 8방향 보행은 시점이 낮아 +30°에 배치했습니다. +60°는 등껍질 윗면이 보이는 5방향 자세를 각각 생성해 보행의 시작과 끝에 고정했습니다. 왼쪽 3방향은 대칭입니다. 고도 값은 게임의 카메라 설정이며 각 그림의 실제 시점에는 차이가 있습니다.
 
 원본 56장 중 양발로 한 번씩 내딛는 주기를 골라 16장으로 배치합니다. 방향별로 한 가지 배율과 위치를 쓰며 가로와 세로 배율이 같습니다. 카메라가 높아질 때 발과 머리가 그림자 앞까지 나오는 만큼 접지 중심을 +30°에서 12픽셀, +60°에서 48픽셀 올렸습니다.
 
 고도 수정 과정에서 8방향 묶음 두 건에 30크레딧, 개별 자세 열 건에 30크레딧, 보행 다섯 건에 25크레딧을 사용했습니다. 로컬 재빌드에는 추가 크레딧이 들지 않습니다.
-
-방향마다 0번은 정지 자세, 1~16번은 보행입니다. 0° 정면 높이는 180픽셀로 피카츄의 귀를 제외한 정수리까지 45픽셀의 네 배입니다. 전신을 볼 수 있도록 시작 카메라 거리를 피카츄의 두 배로 했습니다. 두 캐릭터를 각자 기본 화면으로 열 때에는 화면상의 키 비율이 4배로 보이지 않습니다.
 
 ## 3~5타 재생 검수
 
@@ -108,7 +153,7 @@ Chrome의 60Hz 환경에서 고도 4개마다 8방향을 동시에 녹화했습�
 
 ComfyUI 모델 가중치는 정리했습니다. 시트 재조립과 게임 실행에는 모델이 필요하지 않습니다. 게임 시트가 있으면 `node tools/build.mjs`로 단일 HTML을 만듭니다. `npm.cmd run build`는 빌드 전에 대기 시트의 해시, 이동·구르기의 개별 생성 기록과 시트의 크기를 확인합니다.
 
-시트 조립과 검수에는 추가로 Node 모듈 `pngjs`, `playwright`와 Chrome이 필요합니다. 거북왕을 원본에서 재조립할 때는 Python의 NumPy, Pillow, SciPy를 사용합니다. 아래 경로는 작업 PC 기준입니다.
+시트 조립과 검수에는 추가로 Node 모듈 `pngjs`, `playwright`와 Chrome이 필요합니다. 거북왕의 이전 시트를 재현할 때는 Python의 NumPy, Pillow, SciPy를 사용합니다. 아래 경로는 작업 PC 기준입니다.
 
 ```powershell
 $env:NODE_PATH = "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules"
@@ -128,4 +173,4 @@ node tools/autosprite/check-combo-motion.cjs after
 node tools/autosprite/check-idle.cjs
 ```
 
-검사기는 정본 3종 × 4고도 × 8방향에서 기본 노랑, 외곽선 밝기, 구르기와 이동 구간의 프레임 변화, 대기 연결, 시트 경계, HTML 포함 여부를 확인합니다. 거북왕은 32시점에서 시트 경계와 보행 프레임 중복을 검사합니다. +60°는 136장 각각에서 전신 높이가 150픽셀 이상이고 등껍질 계열 색이 불투명 영역의 30%를 넘는지 확인합니다. 브라우저에서 두 캐릭터의 시트를 순서대로 확인하고 일반 플레이 화면에서 캐릭터가 한 번씩만 그려지는지 검사합니다. 피카츄의 방향별 색 검사 기록은 `artifacts/autosprite/color.json`에 있습니다. 전투의 방향별 검사 결과는 `artifacts/autosprite/combat-color.json`에 기록합니다. `battle-check.cjs`는 32개 생성 기록, 256개 원본 방향 시트 ID, 선입력 시 256개 연결부의 픽셀 일치, 320개 동작·시점의 주색과 외곽선을 검사합니다.
+검사기는 정본 3종 × 4고도 × 8방향에서 기본 노랑, 외곽선 밝기, 구르기와 이동 구간의 프레임 변화, 대기 연결, 시트 경계, HTML 포함 여부를 확인합니다. 이전 거북왕 보행 시트는 32시점에서 시트 경계와 보행 프레임 중복을 검사합니다. 이전 +60°는 136장 각각에서 전신 높이가 150픽셀 이상이고 등껍질 계열 색이 불투명 영역의 30%를 넘는지 확인합니다. 브라우저에서 두 캐릭터의 시트를 순서대로 확인하고 일반 플레이 화면에서 캐릭터가 한 번씩만 그려지는지 검사합니다. 피카츄의 방향별 색 검사 기록은 `artifacts/autosprite/color.json`에 있습니다. 전투의 방향별 검사 결과는 `artifacts/autosprite/combat-color.json`에 기록합니다. `battle-check.cjs`는 32개 생성 기록, 256개 원본 방향 시트 ID, 선입력 시 256개 연결부의 픽셀 일치, 320개 동작·시점의 주색과 외곽선을 검사합니다.

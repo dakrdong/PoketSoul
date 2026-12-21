@@ -2,7 +2,7 @@ import * as T from 'three';
 import {seedRandom} from './meadow.js';
 import {pilot} from './attacks.js';
 
-export function particles(scene,plants=[]) {
+export function particles(scene,plants=[],pollen=true) {
   const rand=seedRandom(741),box=new T.BoxGeometry(1,1,1);
   // 맵 전체의 꽃가루, 발먼지, 전기 불꽃을 인스턴스 한 묶음으로 그린다.
   const mat=new T.ShaderMaterial({
@@ -17,8 +17,10 @@ export function particles(scene,plants=[]) {
   cubes.frustumCulled=false;
   const dummy=new T.Object3D(), col=new T.Color(),up=new T.Vector3(0,1,0);
   const yellow=col.setHex(0xffd21d).convertLinearToSRGB().clone(), white=new T.Color(1,1,.88);
+  // Allocate the instance colour attribute even on a night with no dust yet.
+  cubes.setColorAt(0,white);
   const dust=new T.Color(.97,.884,.552);
-  const motes=Array.from({length:86},()=>({x:rand()*27-13.5,y:rand()*2.2,z:rand()*27-13.5,phase:rand()*6.28}));
+  const motes=Array.from({length:pollen?86:0},()=>({x:rand()*27-13.5,y:rand()*2.2,z:rand()*27-13.5,phase:rand()*6.28}));
   const puffs=[];
   let lastStep=-1,discharged=false,lastStrike=null;
   function speck(p,r,color,end=null) {
@@ -39,7 +41,7 @@ export function particles(scene,plants=[]) {
   }
   scene.add(cubes);
   const v=new T.Vector3(),projected=new T.Vector3();
-  return function(t,dt,player,camera){
+  return function(t,dt,player,camera,airborne=false){
     cubes.count=0;
     for(const m of motes){
       const r=.019*Math.max(0,Math.sin(m.phase+t*1.4));
@@ -53,7 +55,7 @@ export function particles(scene,plants=[]) {
       : player.atk==='atk_heavy' && player.atkT>.32 && player.atkT<.68 ? player.atkT
       : (player.atk==='atk3'||player.atk==='atk4') && player.atkT>.25 && player.atkT<.70 ? player.atkT : 0;
     const cur=player.roll?Math.floor(10*player.roll)+500:dashing?Math.floor(14*dashing)+900:atkFx?Math.floor(16*atkFx)+1500:player.knockdown&&player.knockdown>.52&&player.knockdown<.75?Math.floor(14*player.knockdown)+1200:Math.floor(player.step/Math.PI);
-    if(((player.speed>.45 && !player.jump)||player.roll||dashing||atkFx||(player.knockdown>.52&&player.knockdown<.75)) && cur!==lastStep){
+    if(((player.speed>.45 && !player.jump)||player.roll||dashing||atkFx||(player.knockdown>.52&&player.knockdown<.75)) && !airborne && cur!==lastStep){
       const slam=(player.atk==='atk5'&&player.atkT>=.34)||(player.atk==='atk_heavy'&&player.atkT>=.42);
       const n=slam?7:3;
       for(let j=0;j<n;j++){
@@ -168,7 +170,7 @@ function groundWave(scene){
         if(edge<width && arcs>age*1.8-1.2){
           gl_FragColor=vec4(edge<width*.50?vec3(1.,1.,.83):vec3(1.,.69,.04),1.-age*age);
         }else if(inner<width*.63 && arcs<.64-age){
-          gl_FragColor=vec4(1.,.87,.24,1.-age);
+          gl_FragColor=vec4(vec3(1.,.87,.24),1.-age);
         }else discard;
       }`
   }));

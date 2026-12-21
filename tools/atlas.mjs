@@ -44,3 +44,10 @@ for(const tier of ['m30','00','p30','p60']){
   assert.equal(png.readUInt32BE(16),walk.w*walk.cols);
   assert.equal(png.readUInt32BE(20),walk.h*walk.rows);
 }
+const companionDir='sprites/companion/tripo/';
+const companion=JSON.parse(await readFile(companionDir+'atlas.json','utf8'));
+const {w,h,columns,rows,pitch,directionsPerPitch}=companion;
+for(const [name,x,y] of [[companion.image,columns,rows],['idle.png',directionsPerPitch,pitch.length]]){
+  const bytes=await readFile(companionDir+name);
+  assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[x*w,y*h],name);
+}

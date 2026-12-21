@@ -65,6 +65,12 @@ export class Combat{
     this.time=0;
   }
   get powered(){return this.remaining>0;}
+  rewardParry(){
+    // A barrier can spend stored energy during the timed boost.
+    // Refill that reserve without restarting the boost timer.
+    if(this.powered)this.energy=Math.min(100,this.energy+10);
+    else this.gain(10);
+  }
   gain(n){
     if(this.powered)return;
     this.energy=Math.min(100,this.energy+n);
@@ -90,7 +96,9 @@ export class Combat{
       const spent=Math.min(dt,(100-this.energy)*.1-this.fraction);
       this.chargeTime+=spent;
       this.fraction+=spent;
-      const points=Math.floor((this.fraction+EPS)*10);
+      // Barrier drain can leave less than one whole charge unit to fill.
+      const room=100-this.energy;
+      const points=this.fraction*10+EPS>=room?room:Math.floor((this.fraction+EPS)*10);
       this.fraction=Math.max(0,this.fraction-points*.1);
       this.gain(points);
       dt-=spent;
@@ -109,7 +117,7 @@ export class Combat{
     const hits=this.targets.filter(target=>target.hp>0 && connects(player,target));
     for(const target of hits)target.receive(amount,volts,player.yaw);
     this.strike={time:this.time,action:player.atk,boost,volts,hits,amount};
-    if(hits.length)this.gain(heavy?10:5);
+    if(hits.length&&!player.parrying)this.gain(heavy?10:5);
   }
   // Keep lunges from carrying the attacker past a target before contact.
   travel(player,distance){

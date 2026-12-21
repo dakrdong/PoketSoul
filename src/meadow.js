@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {nightLightGLSL,nightSkyGLSL} from './night.js';
 
 export function seedRandom(seed) {
   return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -17,7 +18,7 @@ const noise=`
     return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+1.),f.x),f.y);
   }`;
 
-function sky(scene) {
+function sky(scene,night) {
   const dome=new T.Mesh(new T.SphereGeometry(124,32,15),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
     uniforms:{time:{value:0}},
@@ -31,6 +32,7 @@ function sky(scene) {
       ${noise}
       void main() {
         vec3 d=normalize(dir);
+        ${night?nightSkyGLSL:`
         float height=clamp(d.y*2.6,0.,1.);
         vec3 sky=mix(vec3(.93,.982,.863),vec3(.321,.746,.925),pow(height,.6));
         sky=mix(sky,vec3(.226,.613,.868),clamp(d.y*1.6-.34,0.,1.));
@@ -44,6 +46,7 @@ function sky(scene) {
           sky=mix(sky,c,min(1.,y*9.));
         }
         gl_FragColor=vec4(sky,1.);
+        `}
       }`
   }));
   dome.renderOrder=-10;
@@ -51,7 +54,63 @@ function sky(scene) {
   return dome;
 }
 
-function terrain(scene,hero) {
+// Trace a ground sample back to the current sprite, viewed from the light.
+// The row is selected from the light azimuth in world space, never the camera.
+const sheetShadow=`
+  uniform sampler2D ink;
+  uniform vec2 inkGrid;
+  uniform vec2 inkCells[8];
+  uniform float inkGround;
+  uniform float inkScale;
+  uniform float inkYaw;
+  uniform vec3 shadowSlope;
+  varying vec3 footScreen;
+  // The light and camera can see different pairs of paws. Trace the first
+  // few dots from the visible underside, in exactly the billboard's pixel
+  // grid, then join to the world projection with max (never two layers).
+  float soleMask(){
+    if(hero.y>.12||centers.z>0.)return 0.;
+    vec2 local=(gl_FragCoord.xy-footScreen.xy)/footScreen.z;
+    if(abs(local.x)>32.||local.y>10.||local.y< -6.)return 0.;
+    vec2 light=(viewMatrix*vec4(shadowSlope.x,0.,shadowSlope.y,0.)).xy;
+    vec2 stepDir=light/max(.52,length(light));
+    float coverage=0.;
+    for(int i=0;i<8;i++){
+      float n=float(i);
+      vec2 q=local-stepDir*n+vec2(0.,1.+n*.32);
+      // The live model can reframe its visible surface independently of
+      // the light pass. Follow the same row as the visible paws.
+      q/=inkScale;
+      vec2 texel=vec2(.5*cellSize.x+q.x,cellSize.y-7.-padding-q.y);
+      float a=texture2D(atlas,(cell.xy+texel/cellSize)/cell.zw).a;
+      coverage=max(coverage,a*(1.-smoothstep(1.,8.,n)));
+    }
+    return coverage*(1.-smoothstep(3.,10.,local.y))*(1.-smoothstep(0.,.12,hero.y));
+  }
+  float inkMask(vec2 offset){
+    float lengthPerHeight=length(shadowSlope.xy);
+    if(lengthPerHeight<.001)return 0.;
+    vec2 away=shadowSlope.xy/lengthPerHeight;
+    float along=dot(offset,away);
+    if(along<0.||along>4.5)return 0.;
+    float height=along/(lengthPerHeight+along*shadowSlope.z);
+    float side=dot(offset,vec2(-away.y,away.x))*(1.-height*shadowSlope.z);
+    vec2 texel=vec2(cellSize.x*.5,inkGround)+vec2(side,hero.y-height)*45.14/inkScale;
+    if(any(lessThan(texel,vec2(0.)))||any(greaterThanEqual(texel,cellSize)))return 0.;
+    float bearing=atan(-away.x,-away.y);
+    int dir=int(mod(floor((inkYaw-bearing)*1.27323954+.5),8.));
+    vec2 uv=(inkCells[dir]+(floor(texel)+.5)/cellSize)/inkGrid;
+    float mask=texture2D(ink,uv).a;
+    // Some running cels lift both feet above the atlas baseline. Bridge
+    // that inset only while grounded, keeping airborne attacks detached.
+    if(height<.19 && hero.y<.01){
+      vec2 dy=vec2(0.,3./(cellSize.y*inkGrid.y));
+      mask=max(mask,max(texture2D(ink,uv-dy).a,texture2D(ink,uv-2.*dy).a));
+    }
+    return mask*(1.-smoothstep(1.6,4.5,along));
+  }`;
+
+function terrain(scene,hero,night,caster) {
   const g=new T.PlaneGeometry(106,106,68,68).rotateX(-Math.PI/2);
   const p=g.attributes.position;
   for(let i=0;i<p.count;i++) {
@@ -61,15 +120,28 @@ function terrain(scene,hero) {
   }
   g.computeVertexNormals();
   const mat=new T.ShaderMaterial({
-    uniforms:{stride:{value:new T.Vector3()},centers:{value:new T.Vector3()},hero:{value:hero.position},lift:{value:0},charge:{value:0},
+    defines:caster?(night?{SHEET_SHADOW:1,NIGHT:1}:{SHEET_SHADOW:1}):{},
+    uniforms:{shadowSlope:{value:new T.Vector3(.71,-.82,0)},...night?.uniforms,...caster,
+      stride:{value:new T.Vector3()},centers:{value:new T.Vector3()},hero:{value:hero.position},lift:{value:0},charge:{value:0},
       flash:{value:new T.Vector3()},sunAxis:{value:new T.Vector2()},
+      screenSize:hero.material.uniforms.screenSize,
       reflection:{value:new T.Vector4()},
       atlas:hero.material.uniforms.atlas,cell:hero.material.uniforms.index,
       cellSize:hero.material.uniforms.cellSize,padding:hero.material.uniforms.padding,flipX:hero.material.uniforms.flipX},
     vertexShader:`
       varying vec3 v;
       varying float shade;
+      #ifdef SHEET_SHADOW
+      uniform vec3 hero;
+      uniform vec2 screenSize;
+      varying vec3 footScreen;
+      #endif
       void main(){v=position;shade=normal.x*.24+normal.y*.9+normal.z*.13;
+        #ifdef SHEET_SHADOW
+        vec4 foot=projectionMatrix*viewMatrix*vec4(hero,1.);
+        vec4 center=projectionMatrix*viewMatrix*vec4(hero+vec3(0.,.97,0.),1.);
+        footScreen=vec3(round((.5+foot.xy/foot.w*.5)*screenSize),screenSize.y/180.*6.32/max(.5,center.w));
+        #endif
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`varying vec3 v;
@@ -88,6 +160,8 @@ function terrain(scene,hero) {
       uniform float lift;
       uniform float charge;
       ${noise}
+      ${caster?sheetShadow:''}
+      ${night?nightLightGLSL:''}
       void main(){
         vec2 p=floor(v.xz*22.)/22.;
         float dist=length(cameraPosition-v);
@@ -101,37 +175,48 @@ function terrain(scene,hero) {
         vec3 c=l<.39 ?vec3(.247,.621,.406) : l<.485?vec3(.347,.699,.395):
           l<.56?vec3(.467,.77,.389): l<.63?vec3(.566,.81,.408): l<.70?vec3(.645,.839,.427):vec3(.73,.866,.465);
         c=mix(c,vec3(.657,.842,.449),.39*local);
+        #ifndef NIGHT
         c=mix(c,vec3(.36,.744,.531),smoothstep(5.,22.,dist)*.53);
         c=mix(c,vec3(.683,.879,.798),mist*.86);
+        #endif
         vec2 offset=(v.xz-hero.xz);
         if(centers.z>0.){
           if(v.x<-.9) offset.x=v.x-centers.x;
           if(v.x>1.15) offset.x=v.x-centers.z;
         }
-        // Use the current ink silhouette for a short cast shadow. The two
-        // concentric, soft contact shadows below still anchor the feet.
-        vec2 groundUV=vec2(dot(offset,sunAxis),dot(offset,vec2(sunAxis.y,-sunAxis.x)));
-        float up=(groundUV.y+.11)/.58-hero.y;
-        vec2 texel=vec2(cellSize.x*.5+(groundUV.x-.39*(up+hero.y))*41.,cellSize.y-7.-padding-up*41.);
-        if(flipX>.5)texel.x=cellSize.x-texel.x;
-        if(centers.z<=0. && min(texel.x,texel.y)>0. && texel.x<cellSize.x && texel.y<cellSize.y){
-          vec2 uv=(cell.xy+texel/cellSize)/cell.zw;
-          float coverage=texture2D(atlas,uv).a;
-          c=mix(c,vec3(.06,.29,.29),coverage*.28*(1.-lift*.65));
-        }
-        // Warm reflected flash on the ground, with a cool shadow opposite the blow.
-        vec2 groundDelta=offset+flash.xy*(.25+.2*lift);
-        float penumbra=1.-smoothstep(.32,.98,length(groundDelta*vec2(1.,1.35)));
+        #ifdef SHEET_SHADOW
+          float mask=max(inkMask(offset),soleMask());
+          #ifdef NIGHT
+          c=meadowLight(c,v,1.-.91*mask);
+          c*=1.-.48*mask*(1.-min(1.,lampLight(v)));
+          if(centers.z<=0.)c*=.43+.57*smoothstep(.24,.53,length(v.xz-lantern.xz));
+          #else
+          c=mix(c,vec3(.052,.21,.28),mask*.58);
+          #endif
+          float contact=length(offset);
+        #else
+          vec2 groundUV=vec2(dot(offset,sunAxis),dot(offset,vec2(sunAxis.y,-sunAxis.x)));
+          float up=(groundUV.y+.11)/.58-hero.y;
+          vec2 texel=vec2(cellSize.x*.5+(groundUV.x-.39*(up+hero.y))*41.,cellSize.y-7.-padding-up*41.);
+          if(flipX>.5)texel.x=cellSize.x-texel.x;
+          if(centers.z<=0. && min(texel.x,texel.y)>0. && texel.x<cellSize.x && texel.y<cellSize.y){
+            vec2 uv=(cell.xy+texel/cellSize)/cell.zw;
+            float coverage=texture2D(atlas,uv).a;
+            c=mix(c,vec3(.06,.29,.29),coverage*.28*(1.-lift*.65));
+          }
+        #endif
         float falloff=1.-smoothstep(.15,1.78,length(p-hero.xz-flash.xy));
         c=mix(c,vec3(1.,.94,.49),flash.z*falloff*.84);
-        c=mix(c,vec3(.07,.31,.27),penumbra*flash.z*.56);
-        vec2 moving=vec2(dot(offset,stride.yx*vec2(1.,-1.)),dot(offset,stride.xy));
-        offset=mix(vec2(length(offset*vec2(1.,1.46)),0.),vec2(length(moving*vec2(1.,.663)),0.),stride.z);
-        offset.x/=cellSize.x>200.?2.8:1.;
-        float shadow=offset.x;
-        float contact=offset.x;
-        c=mix(c,vec3(.151,.47,.346),.62*(1.-smoothstep(.55,.68,shadow))*(1.-lift*.42));
-        c=mix(c,vec3(.099,.319,.228),.78*(1.-smoothstep(.26,.485,contact))*(1.-lift));
+        #ifndef SHEET_SHADOW
+          vec2 groundDelta=offset+flash.xy*(.25+.2*lift);
+          float penumbra=1.-smoothstep(.32,.98,length(groundDelta*vec2(1.,1.35)));
+          c=mix(c,vec3(.07,.31,.27),penumbra*flash.z*.56);
+          vec2 moving=vec2(dot(offset,stride.yx*vec2(1.,-1.)),dot(offset,stride.xy));
+          float contact=mix(length(offset*vec2(1.,1.46)),length(moving*vec2(1.,.663)),stride.z);
+          contact/=cellSize.x>200.?2.8:1.;
+          c=mix(c,vec3(.151,.47,.346),.62*(1.-smoothstep(.55,.68,contact))*(1.-lift*.42));
+          c=mix(c,vec3(.099,.319,.228),.78*(1.-smoothstep(.26,.485,contact))*(1.-lift));
+        #endif
         vec3 light=reflection.w>0.?vec3(.10,.54,.76):vec3(.52,.31,.045);
         float halo=1.-smoothstep(.08,1.95,contact);
         c+=charge*light*floor(halo*5.+.5)*.2;
@@ -144,18 +229,21 @@ function terrain(scene,hero) {
   return mat.uniforms;
 }
 
-function flatMaterial() {
+function flatMaterial(night,plants=false) {
   return new T.ShaderMaterial({
+    uniforms:night?.uniforms??{},
     side:T.DoubleSide,
     vertexShader:`attribute vec3 color; varying vec3 tone;
+      ${night&&plants?nightLightGLSL:''}
       void main(){ vec4 world=modelMatrix*vec4(position,1.);
-        tone=mix(color,vec3(.733,.9,.87),.87*smoothstep(6.,61.,distance(cameraPosition,world.xyz)));
+        ${night?(plants?'tone=meadowLight(color,world.xyz,1.);':'tone=color;'):
+          'tone=mix(color,vec3(.733,.9,.87),.87*smoothstep(6.,61.,distance(cameraPosition,world.xyz)));'}
         gl_Position=projectionMatrix*viewMatrix*world; }`,
     fragmentShader:`varying vec3 tone; void main(){gl_FragColor=vec4(tone,1.);}`
   });
 }
 
-function scenery(scene) {
+function scenery(scene,night) {
   const rng=seedRandom(2276);
   const verts=[],colors=[];
   function tri(a,b,c,h) {
@@ -174,7 +262,7 @@ function scenery(scene) {
     }
     for(let j=0;j<count;j++){
       const a=ridge[j],b=ridge[(j+1)%count],c=[b[0],-2,b[2]],d=[a[0],-2,a[2]];
-      const color=[0x50ad98,0x5797b5,0x6f92ba][row];
+      const color=(night?[0x142844,0x273962,0x384a79]:[0x50ad98,0x5797b5,0x6f92ba])[row];
       tri(a,b,c,color);tri(a,c,d,color);
       if(row===0 && Math.sin(j*.52)>.2) {
         for(let k=0;k<3;k++) {
@@ -189,10 +277,10 @@ function scenery(scene) {
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  scene.add(new T.Mesh(geo,flatMaterial()));
+  scene.add(new T.Mesh(geo,flatMaterial(night)));
 }
 
-function grass(scene,plants) {
+function grass(scene,plants,night) {
   const rng=seedRandom(541);
   const parts=[];
   function tuft(g,col) {
@@ -241,15 +329,16 @@ function grass(scene,plants) {
     for(let k=0;k<3;k++) flower(x+rng()*.44-.22,z+rng()*.33-.165,.115+.16*rng(),
       k===1 && i%3===0?0xffdb60:i%4===2?0xffadb0:0xfffee6);
   });
-  scene.add(new T.Mesh(mergeGeometries(parts),flatMaterial()));
+  scene.add(new T.Mesh(mergeGeometries(parts),flatMaterial(night,true)));
 }
 
-export function meadow(scene,hero,plants=[]) {
-  const dome=sky(scene);
-  const ground=terrain(scene,hero);
-  scenery(scene);
-  grass(scene,plants);
+export function meadow(scene,hero,plants=[],night,caster) {
+  const dome=sky(scene,night);
+  const ground=terrain(scene,hero,night,caster);
+  scenery(scene,night);
+  grass(scene,plants,night);
   return (t,camera,jump,charge,centers,running,impact,tip,boost)=>{
+    night?.update(t,centers,hero.position,camera);
     ground.flash.value.copy(impact);
     const yaw=hero.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw);
     const reflected=ground.reflection.value;

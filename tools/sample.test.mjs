@@ -8,6 +8,8 @@ import {surfaceDepth,index} from './field-registration.mjs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {ATK_SPEC,Player,maxRadius,modelStrides} from '../src/movement.js';
 import {pilot,electric} from '../src/attacks.js';
+import {clips,celStart} from '../src/field-clips.js';
+const {roots,contacts}=JSON.parse(await readFile(new URL('./pikachu-root.json',import.meta.url)));
 import {Opponent} from '../src/combat.js';
 import {animation,cameraFloor,elevationTier,elevations,facing,gaitHeadYaw,modelElevations,modelPitchDegrees,orbitPitch} from '../src/animation.js';
 import {pikachu,pose} from '../src/pikachu.js';
@@ -114,20 +116,85 @@ async function loadFieldModel(file='models/pikachu-soft-tail.glb'){
   const {scene,animations}=await loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),'');
   return {scene,animations,data};
 }
-test('기본 피카츄 GLB의 보폭과 제자리 구르기가 플레이어 이동에 맞는다',async()=>{
-  const {scene,animations,data}=await loadFieldModel();
+const fieldModel='models/pikachu-field.glb';
+test('피카츄는 기존 16개 동작과 표시 시간을 쓰고 날개와 더듬이는 가져오지 않는다',async()=>{
+  const {scene,animations,data}=await loadFieldModel(fieldModel);
   const html=await readFile('index.html','utf8');
   assert.ok(html.includes(data.toString('base64')),'단일 HTML에 최신 모델을 포함해야 합니다');
+  const mesh=scene.getObjectByName('Pikachu');
+  const base=(await loadFieldModel()).scene.getObjectByName('Pikachu');
+  const bones=mesh.skeleton.bones.map(b=>b.name);
+  assert.deepEqual(bones,base.skeleton.bones.map(b=>b.name));
+  for(const attr of ['position','color','skinWeight','skinIndex']){
+    assert.deepEqual(mesh.geometry.attributes[attr].array,base.geometry.attributes[attr].array);
+  }
+  assert.deepEqual(animations.map(c=>c.name),clips.map(c=>c.name));
+  const player=new Player(modelStrides);
+  for(const [i,clip] of animations.entries()){
+    const ref=clips[i];
+    assert.ok(Math.abs(clip.duration-ref.duration)<1e-6);
+    assert.ok(!clip.tracks.some(t=>/^(Ant|Wing)/.test(t.name)));
+    const pivot=clip.tracks.find(t=>t.name==='Pivot.quaternion');
+    // The upright skeleton adds a fixed 70 degree bind angle at the pivot.
+    const q=scene.getObjectByName('Pivot').quaternion.clone();
+    const bind=q.clone().setFromAxisAngle(new Vector3(1,0,0),70*Math.PI/180);
+    for(let j=0;j<ref.ms.length;j++){
+      const time=celStart(ref,j)*clip.duration;
+      assert.ok(Math.abs(pivot.times[j]-time)<1e-6);
+      const expected=q.fromArray(roots[i][j]).multiply(bind);
+      const actual=q.clone().fromArray(pivot.values,j*4);
+      assert.ok(Math.abs(expected.dot(actual))>.99999,clip.name+' '+j);
+    }
+    if(!['Walk','Run'].includes(clip.name))continue;
+    const keys=clip.name==='Walk'?directions[0]:new Set(['KeyS','ShiftLeft']);
+    player.reset();
+    for(let j=0;j<30;j++)player.advance(clip.duration/30,keys,0);
+    assert.ok(Math.abs(player.position.z-modelStrides[clip.name.toLowerCase()])<1e-6);
+    assert.ok(Math.cos(player.step)>.99999);
+  }
+});
+test('피카츄의 뒷발은 골반 아래에서 좌우로 교차하지 않고 원래 박자에 닿는다',async()=>{
+  const {scene,animations}=await loadFieldModel(fieldModel);
+  const mesh=scene.getObjectByName('Pikachu'),mixer=new AnimationMixer(scene);
+  const indices=mesh.geometry.attributes.skinIndex,p=new Vector3();
+  const anchors=['FootL','FootR','PawL','PawR'].map(n=>scene.getObjectByName(n));
+  const pads=anchors.map(bone=>{
+    const result=[],id=mesh.skeleton.bones.indexOf(bone);
+    for(let j=0;j<indices.count;j++)if(indices.getX(j)===id)result.push(j);
+    return result;
+  });
+  for(const name of ['Walk','Run']){
+    const clip=animations.find(c=>c.name===name);
+    const action=mixer.clipAction(clip).play();
+    for(let i=0;i<8;i++){
+      const phase=i/8;
+      mixer.setTime(clip.duration*phase);
+      scene.updateMatrixWorld(true);
+      const left=anchors[0].getWorldPosition(p).x,right=anchors[1].getWorldPosition(p).x;
+      assert.ok(left>0 && right<0 && (left-right)*56<10.5,name+' 뒷발 간격 '+i);
+      for(const [j,key] of ['HL','HR','FL','FR'].entries()){
+        const floor=Math.min(...pads[j].map(k=>mesh.getVertexPosition(k,p).y));
+        assert.ok(floor>-.002,name+' '+key+' 바닥 관통 '+i);
+        if(contacts[name][i][j]===0)assert.ok(floor<.005,name+' '+key+' 접지 '+i);
+        if(contacts[name][i][j]>.055)assert.ok(floor>.025,name+' '+key+' 회수 '+i);
+      }
+    }
+    action.stop();
+  }
+});
+test('이식 원본 SoftTail의 보폭과 제자리 구르기가 기존 이동에 맞는다',async()=>{
+  const {scene,animations}=await loadFieldModel();
+  const originalStrides={walk:.80,run:1.27};
   const body=scene.getObjectByName('Pikachu');
   assert.equal(body.skeleton.bones.length,19);
   assert.deepEqual(animations.map(a=>a.name),['Idle','Walk','Run','Roll','Roll_InPlace',
     'atk1','atk2','atk3','atk4','atk5','heavy1','heavy2','heavy3','heavy4','heavy5']);
   const clips=Object.fromEntries(animations.map(a=>[a.name,a]));
-  const player=new Player(modelStrides);
-  assert.ok(clips.Run.duration<clips.Walk.duration && modelStrides.run>modelStrides.walk);
+  const player=new Player(originalStrides);
+  assert.ok(clips.Run.duration<clips.Walk.duration && originalStrides.run>originalStrides.walk);
   for(const [clip,keys,length] of [
-    [clips.Walk,directions[0],modelStrides.walk],
-    [clips.Run,new Set(['KeyS','ShiftLeft']),modelStrides.run]
+    [clips.Walk,directions[0],originalStrides.walk],
+    [clips.Run,new Set(['KeyS','ShiftLeft']),originalStrides.run]
   ]){
     player.reset();
     for(let i=0;i<30;i++)player.advance(clip.duration/30,keys,0);
@@ -286,8 +353,8 @@ test('5타와 각 강공격의 연결 자세, 길이, 공중회전과 실제 타
   assert.equal(player.atk,'atk_heavy');
   assert.equal(electric[5].lunge,0);
 });
-test('몸을 낮추고 고개를 돌려도 목과 허벅지 표면이 급하게 접히지 않는다',async()=>{
-  const {scene,animations}=await loadFieldModel();
+for(const file of ['models/pikachu-soft-tail.glb',fieldModel])test(file+' 목과 허벅지 표면이 급하게 접히지 않는다',async()=>{
+  const {scene,animations}=await loadFieldModel(file);
   const mesh=scene.getObjectByName('Pikachu'),head=scene.getObjectByName('Head');
   const {index,attributes:{position,color,_part}}=mesh.geometry;
   // Compare adjacent triangles on the yellow skin only, excluding markings.
@@ -312,7 +379,7 @@ test('몸을 낮추고 고개를 돌려도 목과 허벅지 표면이 급하게 
     const action=mixer.clipAction(clip).play();
     for(const [dir,shape] of [[2,'CollarRight'],[6,'CollarLeft']]){
       const collar=mesh.morphTargetDictionary[shape];
-      for(const t of [.125,.33,.5,.58,.75]){
+      for(const t of file===fieldModel?[0,.125,.25,.375,.5,.625,.75,.875]:[.125,.33,.5,.58,.75]){
         mixer.setTime(clip.duration*t);
         const forward=head.quaternion.clone();
         head.rotateY(gaitHeadYaw(dir,0,1));

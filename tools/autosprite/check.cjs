@@ -113,14 +113,15 @@ for(const tier of tiers)for(const [clip,{count,cols,rows}] of Object.entries(cli
 assert(colors.size<=17)
 assert.equal(checked,3840)
 console.log(checked,'cels;',colors.size,'colors')
+const companion=require('../../sprites/companion/tripo/atlas.json')
 const walk=require('../../sprites/companion/walk.json')
+// Legacy comparison art. The active embedded textures are tested in tools/companion.test.mjs.
 const {createHash}=require('node:crypto')
 // A squashed eye-level view can pass the ordinary area tests. The high
 // camera should reveal a substantial shell even when facing the player.
 const shellColors=new Set([0x412d25,0x60412f,0x815538,0xa5734e,0xc99965])
 for(const tier of tiers){
   const png=fs.readFileSync('sprites/companion/walk_'+tier+'.png')
-  assert(html.includes(png.toString('base64')))
   const sheet=PNG.sync.read(png)
   for(let d=0;d<8;d++){
     const poses=new Set()
@@ -157,7 +158,7 @@ async function check(){
   const url=pathToFileURL(path.resolve('index.html')).href
   const shot=async name=>page.screenshot({path:folder+'/'+name+'.png'})
   try{
-    await page.addInitScript(({cols,heights})=>{
+    await page.addInitScript(({cols,heights,companionRows})=>{
       window.framesUsed=[]
       const api=WebGL2RenderingContext.prototype,original=api.uniform4f
       // Track actual character draws, independent of uniform changes. Ground
@@ -182,10 +183,10 @@ async function check(){
         return draw.apply(this,args)
       }
       api.uniform4f=function(loc,x,y,w,h){
-        if((w===cols&&heights.includes(h))||(w===8&&h===17))window.framesUsed.push([h,x+y*w])
+        if((w===cols&&heights.includes(h))||(w===8&&h===companionRows))window.framesUsed.push([h,x+y*w])
         return original.call(this,loc,x,y,w,h)
       }
-    },{cols:clips.roll.cols,heights:Object.values(clips).map(c=>c.rows)})
+    },{cols:clips.roll.cols,companionRows:companion.walkCount+3,heights:Object.values(clips).map(c=>c.rows)})
     async function verifySoloView(){
       for(const key of ['5','6','7','8']){
         await page.keyboard.press(key)
@@ -286,7 +287,7 @@ async function check(){
           }
           return [seen.map(s=>s.size),canvases[0].toDataURL()]
         },angle)
-        assert.deepEqual(result[0],turtle?Array(8).fill(walk.count):Object.values(clips).flatMap(c=>Array(8).fill(c.count)))
+        assert.deepEqual(result[0],turtle?Array(8).fill(companion.walkCount):Object.values(clips).flatMap(c=>Array(8).fill(c.count)))
         samples.add(result[1])
         if(!turtle){
           const sources=await page.evaluate(()=>[...document.querySelectorAll('#strips section')].map(section=>{
@@ -317,7 +318,7 @@ async function check(){
     await page.waitForFunction(()=>document.body.classList.contains('turtle')&&framesUsed.length>=2)
     await verifySoloView()
     await page.keyboard.down('a')
-    await page.waitForFunction(()=>framesUsed.some(([h,f])=>h===17&&f>=8&&f%8===6))
+    await page.waitForFunction(rows=>framesUsed.some(([h,f])=>h===rows&&f>=8&&f%8===6),companion.walkCount+3)
     await page.keyboard.up('a')
     await page.keyboard.press('6')
     await page.waitForTimeout(500)

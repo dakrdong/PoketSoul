@@ -2,12 +2,24 @@ export function battleHud(){
   const $=id=>document.getElementById(id);
   const level=$('power'),enemy=$('enemy'),bar=$('watts'),label=$('powerLabel');
   const phase=$('powerPhase'),amount=$('powerAmount'),practice=$('practice');
-  return (c,target)=>{
+  level.setAttribute('aria-label','전력');
+  const electric=$('electricTrack'),stamina=$('stamina');
+  function fill(track,value){
+    track.firstElementChild.style.transform='scaleX('+value/100+')';
+    track.setAttribute('aria-valuenow',Math.ceil(value));
+  }
+  return (c,target,player)=>{
+    if(player?.strafe){
+      fill(electric,c.energy);
+      fill(stamina,player.stamina);
+      $('resources').classList.toggle('tired',!!player.exhausted);
+      $('fatigue').textContent=player.exhausted?'지침 '+Math.ceil(player.exhausted):'';
+    }
     level.hidden=!(c.energy||c.charging);
     level.classList.toggle('boost',c.powered);
     const seconds=Math.ceil(c.remaining*10)/10;
     label.textContent=c.powered?'전력 해방':'전력';
-    amount.textContent=c.powered?seconds.toFixed(1)+'초':c.energy+' / 100';
+    amount.textContent=c.powered?seconds.toFixed(1)+'초':Math.ceil(c.energy)+' / 100';
     phase.textContent=c.powered?'공격력 +30%':c.charging?'충전 중':'';
     const percent=c.powered?c.remaining*10:c.energy;
     bar.style.width=percent+'%';

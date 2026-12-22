@@ -7,7 +7,8 @@
     "build": "node tools/atlas.mjs && node tools/build.mjs",
     "model:paint": "node tools/project-field.mjs --write",
     "test": "node --test tools/*.test.mjs",
-    "start": "node tools/serve.mjs"
+    "start": "node tools/serve.mjs",
+    "publish:web": "node tools/publish.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

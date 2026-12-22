@@ -56,6 +56,7 @@ import warn from '../sounds/warn.mp3';
 import wave from '../sounds/wave.mp3';
 import zap1 from '../sounds/zap1.mp3';
 import zap2 from '../sounds/zap2.mp3';
+import {bytes} from './asset.js';
 
 const music={field,battle,fury,victory,defeat};
 const effects={barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,cue,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
@@ -88,9 +89,9 @@ export function battleSound(settings){
     wanted=null;
     play(name);
   }
-  function load(name,bytes){
+  function load(name,asset){
     // decodeAudioData takes the buffer over, so hand it a copy.
-    if(!buffers.has(name))buffers.set(name,ctx.decodeAudioData(bytes.slice().buffer).then(b=>{buffers.set(name,b);return b;}));
+    if(!buffers.has(name))buffers.set(name,bytes(asset).then(v=>ctx.decodeAudioData(v)).then(b=>{buffers.set(name,b);return b;}));
     return buffers.get(name);
   }
   function mix(){

@@ -1,0 +1,22 @@
+// Build the web version and replace the gh-pages branch with it.
+// The branch holds generated files only, so it keeps a single commit.
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const root=execFileSync('git',['rev-parse','--show-toplevel'],{encoding:'utf8'}).trim();
+const temp=mkdtempSync(join(tmpdir(),'poketsoul-web-')),site=join(temp,'site');
+try{
+  execFileSync('node',['tools/build.mjs','--web',site],{cwd:root,stdio:'inherit'});
+  const git=(...args)=>execFileSync('git',['--git-dir',join(root,'.git'),'--work-tree',site,...args],
+    {cwd:site,encoding:'utf8',env:{...process.env,GIT_INDEX_FILE:join(temp,'index')}}).trim();
+  const source=git('rev-parse','--short','HEAD');
+  git('add','--all','--force','.');
+  const commit=git('commit-tree',git('write-tree'),'-m','Publish web build of '+source);
+  // The LFS hook has nothing to do here: Pages needs the files themselves.
+  git('push','--no-verify','--force','origin',commit+':refs/heads/gh-pages');
+  console.log('gh-pages',commit.slice(0,7),'←',source);
+}finally{
+  rmSync(temp,{recursive:true});
+}

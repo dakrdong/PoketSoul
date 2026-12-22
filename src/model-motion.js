@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import model from '../models/pikachu-field.glb';
+import {bytes} from './asset.js';
 import {fieldMaterial,inkPass} from './model-material.js';
 import {pawTravel} from './paw-travel.js';
 import {fieldMotion} from './field-motion.js';
@@ -13,7 +14,7 @@ const nearest={minFilter:T.NearestFilter,magFilter:T.NearestFilter};
 const fullTurn=gaitHeadYaw(6,0,1);
 
 export async function modelMotion(renderer){
-  const {scene,animations}=await new GLTFLoader().parseAsync(model.buffer,'');
+  const {scene,animations}=await new GLTFLoader().parseAsync(await bytes(model),'');
   const mesh=scene.getObjectByName('Pikachu');
   const head=scene.getObjectByName('Head'),forward=new T.Quaternion();
   const {morphTargetDictionary:shapes,morphTargetInfluences:weights}=mesh;

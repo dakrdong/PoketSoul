@@ -12,6 +12,7 @@ import {tripoInertia} from './tripo-inertia.js';
 import {liveFlex} from './tripo-flex.js';
 import {shapeControls} from './tripo-cage.js';
 import model from '../models/pikachu-tripo-v2-motion.glb';
+import {bytes} from './asset.js';
 
 const width=144,height=104,ground=70,samples=6;
 const nearest={minFilter:T.NearestFilter,magFilter:T.NearestFilter};
@@ -260,8 +261,7 @@ const resolveShader=`
 export const tripoShaders={vertexShader,fragmentShader,resolveShader};
 
 export async function tripoField(renderer,caster,style){
-  const {scene,animations,parser}=await new GLTFLoader().parseAsync(
-    model.buffer.slice(model.byteOffset,model.byteOffset+model.byteLength),'');
+  const {scene,animations,parser}=await new GLTFLoader().parseAsync(await bytes(model),'');
   const {units,strides}=parser.json.extras;
   const mesh=scene.getObjectByProperty('isSkinnedMesh',true),head=scene.getObjectByName('Head');
   const earL=scene.getObjectByName('EarL'),earR=scene.getObjectByName('EarR');

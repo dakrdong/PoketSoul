@@ -130,9 +130,13 @@ async function writeSite(){
     }finally{bar.remove();}
     // Fill the browser cache one file at a time, behind the game.
     if(fight)for(const url of later)await get(url).catch(()=>{});`;
+  // Cloudflare Web Analytics counts visits to the public page. The token is public by design.
+  // It comes after the loader, so a slow or blocked counter never delays the game.
+  const visits=`<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"1db122e033374eee9e8dbdf1634540df"}'></script>`;
   const html=page.replace('<a id="reviewLink"','<a id="reviewLink" hidden').replace('<title>','<link rel="icon" href="data:,">\n<title>').replace('<script>/* APP */</script>',()=>`<progress id="loading" value="0" aria-label="불러오는 중" style="position:fixed;left:50%;top:50%;width:min(280px,60vw);transform:translate(-50%,-50%);accent-color:#ffcf70"></progress>
 <button id="retry" type="button" hidden onclick="location.reload()" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%)">다시 불러오기</button>
-<script type="module">${loader}</script>`);
+<script type="module">${loader}</script>
+${visits}`);
   await writeFile(web+'/index.html',html);
   await writeFile(web+'/licenses.txt',license);
   await writeFile(web+'/.nojekyll','');

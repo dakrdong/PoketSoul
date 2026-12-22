@@ -38,6 +38,14 @@ canvas.moving{cursor:grabbing}
 #slots.dry #flasks{z-index:1;color:#d3685d}
 #gear{left:var(--edge);bottom:var(--edge);width:var(--gear)}
 #souls{right:var(--edge);bottom:var(--edge);width:var(--coin)}
+#hints{position:absolute;right:var(--edge);bottom:calc(var(--edge) + var(--coin)*.24 + 12px);width:max(12.6em,var(--coin));padding:.7em .75em;display:grid;gap:.42em;background:#151520a6;font-size:clamp(12px,1.55vmin,22px);line-height:1;color:var(--paper);text-shadow:0 1px 2px #0b0710}
+#hints div{display:flex;align-items:center;gap:.2em;height:1.5em}
+#hints span{margin-right:auto}
+#hints small{font-size:.86em;margin-right:.3em;color:#d8bd92}
+#hints kbd{display:grid;place-items:center;min-width:1.5em;height:1.5em;padding:0 .36em;font-size:1em;line-height:1;letter-spacing:0;color:var(--paper);background:#1b1820;border:1px solid var(--gold);text-shadow:none}
+#hints kbd svg{height:1.12em;display:block}
+body:not(.duel) #hints,body:has(#help:not([hidden])) #hints{display:none}
+@media(pointer:coarse){#hints{display:none}}
 #ruler:not([hidden])~#relics{display:none}
 button,aside,output,#power,#enemy{color:inherit;border:1px solid var(--gold);background:#151520ef;box-shadow:0 0 0 2px #231927,0 4px 0 #17142555,inset 0 0 0 2px #423038;font-variant-numeric:tabular-nums}
 button{cursor:pointer;padding:7px 9px;font:inherit;touch-action:manipulation}
@@ -121,6 +129,7 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
   #power,#enemy{font-size:11px;padding:8px}#powerPhase{display:none}
   output{top:28%}
   #enemy.boss{width:86vw;bottom:calc(var(--edge) + var(--gear) + 12px)}
+  #hints{bottom:calc(var(--edge) + var(--gear) + 62px)}
 }
 @media(max-height:510px){:root{--edge:10px;--vitals:min(46vw,63vh);--gear:28vh;--coin:28vh}}
 #ruler{position:fixed;pointer-events:none;border-right:3px solid #163a34;box-shadow:2px 0 #fffa;display:flex;flex-direction:column;justify-content:space-between;width:min(19vw,23vh);font:700 14px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -211,6 +220,17 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
     <kbd style="left:32%;top:88%">R</kbd>
     <b id="flasks" aria-label="물약">5</b>
   </div><img id="souls" alt="">
+  <div id="hints" aria-label="단축키">
+    <div><span>이동</span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+    <div><span>달리기</span><kbd>Shift</kbd></div>
+    <div><span>회피 · 패링</span><kbd>Space</kbd></div>
+    <div><span>공격</span><kbd aria-label="좌클릭"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseLeft"/></svg></kbd></div>
+    <div><span>강공격</span><kbd aria-label="우클릭"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseRight"/></svg></kbd></div>
+    <div><span>방어막</span><small>길게</small><kbd>F</kbd></div>
+    <div><span>기 모으기</span><small>길게</small><kbd>E</kbd></div>
+    <div><span>물약</span><kbd>R</kbd></div>
+    <div><span>락온</span><kbd>Q</kbd></div>
+  </div>
 </div>
 <div id="filters" role="group" aria-label="피카츄 렌더링" hidden>
   <button type="button" id="toon">카툰</button>

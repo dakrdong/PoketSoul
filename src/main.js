@@ -416,8 +416,8 @@ if(!turtle&&/^(combo|heavy[1-5])$/.test(demo)){
   });
 }
 function strike(){
-  if(player.strafe&&(keys.has('ShiftLeft')||keys.has('ShiftRight')))player.heavyAttack(keys,az);
-  else player.lightAttack(keys,az);
+  previewMotion=false;
+  player.lightAttack(keys,az);
 }
 // The browser hides and holds the pointer, so the mouse only looks around.
 // Where it refuses, dragging keeps working and a plain click still attacks.
@@ -437,7 +437,7 @@ function turnView(dx,dy){
 }
 document.addEventListener('pointerlockchange',()=>{
   // The lock can arrive between press and release. Do not lose that click.
-  if(looking()&&drag&&drag.btn===0&&!drag.moved&&!frozen){previewMotion=false;strike();}
+  if(looking()&&drag&&drag.btn===0&&!drag.moved&&!frozen)strike();
   drag=null;
   if(!looking()&&!document.hidden&&help.hidden&&duel.state==='fight')toggle(true);
 });
@@ -461,6 +461,14 @@ addEventListener('keydown',e=>{
   }
   if(!turtle&&e.code==='KeyQ'){
     if(!e.repeat)toggleLock();
+    return;
+  }
+  if(player.strafe&&e.code==='KeyF'){
+    if(e.repeat||frozen||!ruler.hidden)return;
+    if(sheet)reset();
+    previewMotion=false;
+    if(!player.combat.energy&&!player.exhausted)tell('전기 부족');
+    player.startGuard(az);
     return;
   }
   if(/^Key[EFKLQTXZ]$/.test(e.code)||dueling&&e.code==='KeyR'&&frozen)return;
@@ -499,7 +507,6 @@ addEventListener('keydown',e=>{
       }else{mode=(mode+1)%output.levels;resize();tell(canvas.width+' × '+canvas.height);}
       break;
     case 'Space':player.dodge(keys,az);if(player.parrying)previewCombo=0;break;
-    case 'KeyF':player.startJump();break;
     case 'KeyZ':player.startDashSide(1);break;
     case 'KeyX':player.startDashSide(-1);break;
     case 'KeyI':playCombo();break;
@@ -513,35 +520,38 @@ addEventListener('keydown',e=>{
     case 'KeyE':player.zap();break;
   }
 });
-addEventListener('keyup',e=>keys.delete(e.code==='KeyE'?'KeyY':e.code));
+addEventListener('keyup',e=>{
+  if(e.code==='KeyF')player.endGuard();
+  keys.delete(e.code==='KeyE'?'KeyY':e.code);
+});
 addEventListener('blur',()=>{player.endGuard();keys.clear();drag=null;canvas.classList.remove('moving');});
 canvas.addEventListener('pointerdown',e=>{
   sound.open();
-  if(!help.hidden){toggle(false);capture();return;}
+  // Closing the panel is not an attack. Hold back the mousedown as well.
+  if(!help.hidden){e.preventDefault();toggle(false);capture();return;}
   if(sheet) reset();
   if(!turtle&&e.button===1){
     e.preventDefault();
     toggleLock();
     return;
   }
-  if(e.button===2&&player.strafe){
-    if(!frozen&&ruler.hidden){
-      previewMotion=false;
-      if(!player.combat.energy&&!player.exhausted)tell('전기 부족');
-      player.startGuard(az);
-      grab(e.pointerId);
-    }
-    return;
-  }
+  if(e.button!==1&&!frozen)capture();
+  if(e.button===2)return;
   if(looking()){
-    if(e.button===0&&!frozen){previewMotion=false;strike();}
+    if(e.button===0&&!frozen)strike();
     return;
   }
-  if(e.button===0&&!frozen)capture();
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,btn:e.button,moved:false};
   orbit=false;
   grab(e.pointerId);
   if(e.button===0) canvas.classList.add('moving');
+});
+// A second button pressed during the first sends no pointerdown of its own.
+// Both attacks sit on the mouse, so read such presses here.
+canvas.addEventListener('mousedown',e=>{
+  if(turtle||frozen||!ruler.hidden)return;
+  if(e.button===2){previewMotion=false;player.heavyAttack(keys,az);}
+  else if(e.button===0&&e.buttons&2&&looking())strike();
 });
 canvas.addEventListener('pointermove',e=>{
   if(looking()){turnView(e.movementX,e.movementY);return;}
@@ -554,17 +564,11 @@ canvas.addEventListener('pointermove',e=>{
   drag.x=e.clientX;drag.y=e.clientY;
 });
 canvas.addEventListener('pointerup',e=>{
-  if(e.button===2&&player.strafe)player.endGuard();
   if(!drag||drag.id!==e.pointerId)return;
-  if(!frozen&&!turtle&&!drag.moved&&ruler.hidden&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=6){
-    previewMotion=false;
-    if(drag.btn===0)strike();
-    if(drag.btn===2&&!player.strafe)player.heavyAttack(keys,az);
-  }
+  if(!frozen&&!turtle&&!drag.moved&&ruler.hidden&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=6&&drag.btn===0)strike();
   drag=null;canvas.classList.remove('moving');
 });
-addEventListener('mouseup',e=>{if(e.button===2)player.endGuard();});
-canvas.addEventListener('lostpointercapture',()=>{player.endGuard();drag=null;canvas.classList.remove('moving');});
+canvas.addEventListener('lostpointercapture',()=>{drag=null;canvas.classList.remove('moving');});
 canvas.addEventListener('wheel',e=>{
   e.preventDefault();
   if(sheet) reset();

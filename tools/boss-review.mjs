@@ -107,9 +107,9 @@ async function recordBoxing(page,fps,events,capture){
       if(guard||read){
         if(sec===.05)await k.down('y');
         if(sec===(guard?1.45:1.35))await k.up('y');
-        if(sec===(guard?1.5:1.4))await mouse.down({button:'right'});
+        if(sec===(guard?1.5:1.4))await k.down('f');
         const punish=view==='answer'&&kind==='spin';
-        if(sec===(guard?6.1:punish?4:2.4))await mouse.up({button:'right'});
+        if(sec===(guard?6.1:punish?4:2.4))await k.up('f');
         if(punish&&sec===4.55){
           assert.equal(state.attack,'kneel');
           await k.press('j');
@@ -169,13 +169,13 @@ async function recordTideAndFlank(page,fps,events,capture){
       }else if(mode==='hold'){
         if(sec===.1)await k.down('y');
         if(sec===1.5)await k.up('y');
-        if(sec===2.05)await mouse.down({button:'right'});
+        if(sec===2.05)await k.down('f');
         if(sec===5.95){
           assert.equal(state.motion,'guard');
           assert.equal(+state.stamina,60);
           assert.ok(+state.energy>0);
         }
-        if(sec===6.2)await mouse.up({button:'right'});
+        if(sec===6.2)await k.up('f');
       }else if(mode==='escape'){
         if(sec===2.5||sec===4.85){
           const key=sec===2.5?'w':'s';
@@ -200,7 +200,7 @@ async function recordTideAndFlank(page,fps,events,capture){
 }
 
 async function recordIron(page,fps,events,capture){
-  const {keyboard:k,mouse}=page,button={button:'right'};
+  const {keyboard:k,mouse}=page;
   const cases={side:'hit,hit',guard:'hit,block',tail:'parry,parry',roll:'miss,miss',wait:''};
   for(const [mode,expected] of Object.entries(cases)){
     if(mode!=='side'){
@@ -224,8 +224,8 @@ async function recordIron(page,fps,events,capture){
       if(mode==='guard'){
         if(sec===.1)await k.down('y');
         if(sec===1.15)await k.up('y');
-        if(sec===2.35||sec===3.2)await mouse.down(button);
-        if(sec===2.9||sec===4.15)await mouse.up(button);
+        if(sec===2.35||sec===3.2)await k.down('f');
+        if(sec===2.9||sec===4.15)await k.up('f');
         if(sec===2.65||sec===3.65)assert.equal(state.motion,'guard');
       }
       if(sec===1.85&&mode!=='wait')await k.press(mode==='side'?'a+j':'j');
@@ -250,7 +250,7 @@ async function recordIron(page,fps,events,capture){
 }
 
 async function recordHydro(page,fps,events,capture){
-  const {keyboard:k,mouse}=page,button={button:'right'};
+  const {keyboard:k,mouse}=page;
   for(const mode of ['roll','tail','block','guard','crash']){
     const crash=mode==='crash',shield=mode==='block'||mode==='guard';
     if(mode!=='roll'){
@@ -276,13 +276,13 @@ async function recordHydro(page,fps,events,capture){
         await k.down('d');await k.press('Space');await k.up('d');
       }
       if(crash&&(sec===1.85||sec===3.1))await k.press('Space');
-      if((mode==='block'&&sec===3.1)||(crash&&sec===5.55))await mouse.down(button);
+      if((mode==='block'&&sec===3.1)||(crash&&sec===5.55))await k.down('f');
       if((mode==='tail'||mode==='guard')&&sec===3.6){
         assert.equal(state.parry,'true');
-        if(mode==='guard')await mouse.down(button);
+        if(mode==='guard')await k.down('f');
         else await k.press('Space');
       }
-      if((shield&&sec===4.1)||(crash&&sec===7.15))await mouse.up(button);
+      if((shield&&sec===4.1)||(crash&&sec===7.15))await k.up('f');
       const tag=[state.attack,state.result,state.curtain,state.shellHits,state.parry].join('/');
       if(tag!==previous){events.push({mode,sec,...state});previous=tag;}
       await capture();
@@ -373,7 +373,7 @@ async function recordNear(page,fps,events,capture){
       input.add(n);
       if(action==='guard'){
         await page.mouse.move(520,360);
-        await page.mouse.down({button:'right'});
+        await page.keyboard.down('f');
         release=frame+7;
       }else{
         if(action==='roll')await page.keyboard.down('d');
@@ -382,7 +382,7 @@ async function recordNear(page,fps,events,capture){
       }
       events.push({sec,input:action});
     }
-    if(frame===release)await page.mouse.up({button:'right'});
+    if(frame===release)await page.keyboard.up('f');
     if(state.result&&state.attack==='recover'&&!resolved.has(n)){
       assert.equal(state.pattern,rounds[n].move.id);
       assert.ok(Math.abs(sec-rounds[n].contact)<1/fps-1e-8,'착탄 시각 '+sec+'초');
@@ -402,7 +402,6 @@ async function recordNear(page,fps,events,capture){
 
 async function recordFar(page,fps,events,capture){
   const {keyboard:k,mouse}=page;
-  const right={button:'right'};
   const script={
     full:['block','block','block','block'],
     low:['block','block','block','block'],
@@ -435,7 +434,7 @@ async function recordFar(page,fps,events,capture){
       }
       if(guard&&sec===2.55){
         await k.up('y');
-        await mouse.down(right);
+        await k.down('f');
       }
       if(sec===3.85&&!guard){
         assert.equal(state.parry,'true');
@@ -465,7 +464,7 @@ async function recordFar(page,fps,events,capture){
         assert.equal(state.slam,mode==='full'?'block':mode==='roll'?'miss':'hit');
         if(guard)assert.equal(+state.stamina,0);
       }
-      if(sec===6.2&&guard)await mouse.up(right);
+      if(sec===6.2&&guard)await k.up('f');
       const tag=[state.pattern,state.attack,state.parry,state.result,state.rain,state.slam,state.hp,state.motion].join('/');
       if(prev!==tag){events.push({mode,sec,...state});prev=tag;}
       await capture();

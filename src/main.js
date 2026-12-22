@@ -10,6 +10,7 @@ import {
   modelPitchDegrees,orbitPitch,cameraFloor
 } from './animation.js';
 import {pixelStage} from './pixel-stage.js';
+import {lockMark} from './lock-mark.js';
 import {pixelEffects} from './pixel-effects.js';
 import {barrierEffect} from './guard.js';
 import {orbEffects} from './orb-fx.js';
@@ -207,6 +208,7 @@ const {root,display,displayModel,silhouette,displayTarget,ready,caster}=sprites(
 const updateHud=battleHud();
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impactEffects(stage),duel=new Duel();
+const markLock=lockMark(stage,calm);
 const veil=document.querySelector('#veil'),pain=document.querySelector('#pain'),flash=document.querySelector('#flash');
 const banner=document.querySelector('#banner'),again=document.querySelector('#again');
 let curtain=0,ache=0,spark=0,dash=0,finale=false;
@@ -873,6 +875,8 @@ function tick(now){
     canvas.dataset.blockDelay=player.blockDelay.toFixed(3);
     canvas.dataset.parry=String(!!water?.incoming(player));
   }
+  // Last, so that no effect on the body covers it.
+  markLock(frozen?0:rawDt,!sheet&&!player.dead&&(locked||state.look)?target:null,dir,pitch);
   stage.end();
   output.render(scene,camera);
   requestAnimationFrame(tick);

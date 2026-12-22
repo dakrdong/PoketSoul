@@ -18,6 +18,7 @@ const easeOut=u=>1-(1-u)**3;
 export function impactEffects(stage){
   const live=[],motes=[],R=rng(9,41);
   let seed=1;
+  // `skin` marks a blow on the boss itself. It has to show on the body.
   const spawn=(type,at,life,more)=>{if(live.length<40)live.push({type,at:at.clone(),age:0,life,seed:seed++,...more});};
   function shards(at,n,{speed=3,up=2.2,c=gold,size=.05,life=.42,gravity=9}={}){
     for(let i=0;i<n&&motes.length<190;i++){
@@ -115,13 +116,13 @@ export function impactEffects(stage){
           const [y,size,angle]=blows[e.action]??blows.atk1,k=e.target.isBoss?1:.62;
           const at=contact(player,e.target,y*k),c=e.boost?ice:gold,big=e.action==='atk5'||e.action==='power2'||e.action==='power3'||e.action==='atk_heavy';
           const grow=e.action==='atk_heavy'?.8+.12*e.level:1;
-          if(e.action!=='atk_heavy'&&e.action!=='power3')spawn('slash',at,big?.30:.20,{size:size*k*grow,angle,bend:e.action==='atk2'?-1:1,c});
-          if(e.action==='power1')spawn('slash',at,.22,{size:size*k*.8,angle:angle+.28,bend:-1,c});
-          spawn('flare',at,big?.26:.15,{size:size*k*grow*(big?.95:.62),angle:angle+.4,rays:big?12:7,c});
+          if(e.action!=='atk_heavy'&&e.action!=='power3')spawn('slash',at,big?.30:.20,{skin:true,size:size*k*grow,angle,bend:e.action==='atk2'?-1:1,c});
+          if(e.action==='power1')spawn('slash',at,.22,{skin:true,size:size*k*.8,angle:angle+.28,bend:-1,c});
+          spawn('flare',at,big?.26:.15,{skin:true,size:size*k*grow*(big?.95:.62),angle:angle+.4,rays:big?12:7,c});
           if(big){
-            spawn('ring',at,.32,{size:size*k*grow,c});
-            spawn('arcs',at,.46,{size:size*k*1.1,count:e.action==='power3'||e.level>3?5:3,c});
-          }else if(e.volts)spawn('arcs',at,.24,{size:size*k,count:2,c});
+            spawn('ring',at,.32,{skin:true,size:size*k*grow,c});
+            spawn('arcs',at,.46,{skin:true,size:size*k*1.1,count:e.action==='power3'||e.level>3?5:3,c});
+          }else if(e.volts)spawn('arcs',at,.24,{skin:true,size:size*k,count:2,c});
           shards(at,big?18:7,{speed:big?4.6:2.8,c,size:big?.07:.048});
           break;
         }
@@ -153,16 +154,16 @@ export function impactEffects(stage){
         case 'death':rise(player.position,24,{c:ice,life:2,speed:.8,radius:.4});break;
         case 'stagger':{
           const at=contact(player,boss,1.5);
-          spawn('ring',at,.5,{size:2.4,c:ice});
-          spawn('flare',at,.4,{size:1.9,angle:.1,rays:14,c:ice});
+          spawn('ring',at,.5,{skin:true,size:2.4,c:ice});
+          spawn('flare',at,.4,{skin:true,size:1.9,angle:.1,rays:14,c:ice});
           shards(at,30,{speed:5.4,up:4,c:ice,size:.085,life:.7});
           quake(boss.position,2.1);
           break;
         }
         case 'kill':{
           const at=contact(player,boss,1.4);
-          spawn('cross',at,.6,{size:2.6,c:gold});
-          spawn('ring',at,.7,{size:3.4,c:gold});
+          spawn('cross',at,.6,{skin:true,size:2.6,c:gold});
+          spawn('ring',at,.7,{skin:true,size:3.4,c:gold});
           shards(at,40,{speed:6,up:4.6,c:gold,size:.09,life:1});
           break;
         }
@@ -181,10 +182,10 @@ export function impactEffects(stage){
     },
     // dt is real time, so sparks keep flying while a blow holds the scene.
     draw(dt,boss,pitch){
-      const p=stage.p,squeeze=Math.max(.16,sin(pitch));
+      const squeeze=Math.max(.16,sin(pitch));
       if(boss?.hp>0&&boss.water?.mind?.phase===2&&!boss.stun&&R.range(0,1)<dt*34)
         rise(boss.position,1,{radius:1.25,height:1.9,c:water,life:.8,speed:2.1,size:.06});
-      if(boss?.hp&&boss.stun&&R.range(0,1)<dt*8)spawn('arcs',boss.position.clone().setY(1.5),.22,{size:1.5,count:2,c:ice});
+      if(boss?.hp&&boss.stun&&R.range(0,1)<dt*8)spawn('arcs',boss.position.clone().setY(1.5),.22,{skin:true,size:1.5,count:2,c:ice});
       if(boss&&!boss.hp&&boss.fade>0&&boss.fade<1)rise(boss.position,1+Math.floor(dt*60),{radius:1.2,height:2.6*(1-boss.fade)+.3,c:gold,life:1.6,speed:1.5,size:.06});
       for(let i=live.length-1;i>=0;i--){
         const e=live[i];
@@ -194,7 +195,7 @@ export function impactEffects(stage){
         const a=stage.project(e.at,e.flat?.04:e.at.y);
         if(a.depth<.4)continue;
         if(e.flat)flat[e.type](stage.ground,Object.assign(e,{squeeze}),a.x,a.y,a.scale,u);
-        else draw[e.type](p,e,a.x,a.y,a.scale,u);
+        else draw[e.type](stage.over(a.depth,e.skin?.9:-.35),e,a.x,a.y,a.scale,u);
       }
       for(let i=motes.length-1;i>=0;i--){
         const m=motes[i];
@@ -207,7 +208,7 @@ export function impactEffects(stage){
         m.v.y-=m.gravity*dt;
         const a=stage.project(m.at);
         if(a.depth<.4)continue;
-        const size=Math.max(1,m.size*a.scale*(1-u*u));
+        const size=Math.max(1,m.size*a.scale*(1-u*u)),p=stage.over(a.depth);
         if(from&&size>1.2)streak(p,a,stage.project(from),size,m.c);
         else if(size>2.6)star(p,a.x,a.y,size*.8,m.c[u<.5?6:4]);
         else p.rect(Math.round(a.x),Math.round(a.y),Math.ceil(size),Math.ceil(size),m.c[u<.35?7:u<.7?5:3]);

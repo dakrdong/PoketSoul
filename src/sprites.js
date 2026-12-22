@@ -118,6 +118,8 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   const composeHead=idleStudy?headLayers():null;
   let current=null;
   const geometry=new T.PlaneGeometry(1,1);
+  // The middle row of the boss follows its contact line in the shader.
+  const standing=new T.PlaneGeometry(1,1,1,2);
   // A hero without sheets shows nothing until its live frame is bound.
   const blank=new T.DataTexture(new Uint8Array(4),1,1);
   blank.needsUpdate=true;
@@ -151,7 +153,12 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
           vec4 center=projectionMatrix*modelViewMatrix*vec4(0.,.97,0.,1.);
           float ratio=screenSize.y/180.*6.32/max(.5,center.w);
           vec2 px=round((.5+foot.xy/foot.w*.5)*screenSize);
-          vec2 p=position.xy*cellSize;
+          vec2 at=position.xy,st=uv;
+          if(boss&&abs(at.y)<.25){
+            at.y=clamp((7.+padding-poseOffset.y)/cellSize.y-.5,-.5,.5);
+            st.y=at.y+.5;
+          }
+          vec2 p=at*cellSize;
           float sn=sin(turn),cs=cos(turn);
           p=mat2(cs,sn,-sn,cs)*p+vec2(0.,cellSize.y*.5-7.-padding);
           p=(p+poseOffset)*artScale;
@@ -163,13 +170,25 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
           surface=mix(modelMatrix[3].xyz,vec3(-1.36,0.,1.32),compareLight)+(right*p.x+up*p.y)*(2.*6.32/180.)/projectionMatrix[1].y;
           #endif
           foot.xy=(2.*(px+p*ratio)/screenSize-1.)*foot.w;
-          // Keep the large boss in its own depth plane. Tilting the entire
-          // quad from its bottom margin would draw its feet over the hero.
-          if(boss)foot.z-=.00004*foot.w;
+          // Keep the large boss in its own depth plane. Seen from above, its
+          // near toes reach below the contact line. Lay only that part on the
+          // field, or the grass in front of the line would cut them off.
+          if(boss){
+            foot.z-=.00004*foot.w;
+            if(p.y<0.){
+              vec4 under=vec4(modelMatrix[3].x,0.,modelMatrix[3].z,1.);
+              vec3 back=normalize(vec3(viewMatrix[0].z,0.,viewMatrix[2].z));
+              vec4 base=projectionMatrix*viewMatrix*under;
+              vec4 near=projectionMatrix*viewMatrix*(under+vec4(back*.5,0.));
+              float slope=(near.z/near.w-base.z/base.w)/min(-.0001,near.y/near.w-base.y/base.w);
+              float field=base.z/base.w+slope*(foot.y/foot.w-base.y/base.w)-.0004;
+              foot.z=min(foot.z,field*foot.w);
+            }
+          }
           else if(padding>0.)foot.z-=max(0.,-p.y)*.00048*foot.w;
           gl_Position=foot;
-          float u=mix(uv.x,1.-uv.x,flipX);
-          coord=(index.xy+vec2(u,1.-uv.y))/index.zw;
+          float u=mix(st.x,1.-st.x,flipX);
+          coord=(index.xy+vec2(u,1.-st.y))/index.zw;
         }`,
       fragmentShader:`
         varying vec2 coord;
@@ -306,13 +325,21 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     lockRing.visible=false;
     scene.add(lockRing);
   }
-  // Draw floor markers before the jet. The normal transparent pass would
-  // otherwise print the boss shadow and lock ring across the water.
+  // Order of the opaque pass: field, floor effects, these markers, the boss,
+  // effects on the boss, then the player. In the normal transparent pass the
+  // shadow and lock ring would print across the feet and the water.
   const markers=lockRing?[shadow,lockRing]:[shadow];
   for(const mark of markers){
     mark.material.blending=T.CustomBlending;
     mark.material.blendSrcAlpha=T.OneFactor;
+    mark.material.transparent=false;
+    mark.renderOrder=3;
   }
+  dummy.renderOrder=3.5;
+  // Blend without leaving the opaque pass, so that a boss that fades in
+  // front of the player still lies beneath the cues drawn on its body.
+  dummy.material.blending=T.CustomBlending;
+  dummy.material.blendSrcAlpha=T.OneFactor;
   function displayTarget(target,dir,pitch,locked=false,neck=0,cover=0){
     if(lockRing){
       lockRing.visible=locked&&!!target;
@@ -324,17 +351,11 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     dummy.visible=shadow.visible=!!target;
     if(!target)return;
     dummy.position.copy(target.position);
-    const flowing=!!(target.water?.hydro||target.water?.surf);
-    dummy.renderOrder=flowing?3.5:4;
-    for(const mark of markers){
-      mark.material.transparent=!flowing;
-      mark.renderOrder=flowing?3:0;
-    }
+    dummy.geometry=target.isBoss?standing:geometry;
     shadow.material.opacity=.38;
     shadow.position.copy(target.position).y=.018;
     const u=dummy.material.uniforms;
     u.steel.value=-1;
-    dummy.material.transparent=cover>0;
     dummy.material.depthWrite=cover===0;
     u.cover.value=cover;
     u.boss.value=!!target.isBoss;
@@ -618,13 +639,15 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
       u.useRelief.value=1;
     }
   }
-  // Reuse previously drawn dive poses at their actual world positions.
+  // Reuse previously drawn dive poses at their actual world positions. They
+  // blend in the opaque pass, beneath the living body they trail behind.
   const ghosts=[create(),create(),create()];
   ghosts.forEach((node,i)=>{
-    node.material.transparent=true;
+    node.material.blending=T.CustomBlending;
+    node.material.blendSrcAlpha=T.OneFactor;
     node.material.depthWrite=false;
     node.material.uniforms.ghost.value=(3-i)/4;
-    node.renderOrder=3;
+    node.renderOrder=3.9;
   });
   const history=[];
   let modelTarget,showTrail;

@@ -29,9 +29,12 @@ test('빛이 달라져도 그림자 방향은 하나이고 가로등 반대편�
 test('반딧불과 조명이 같은 위치에서 움직이고 정지 중 시점만 바꾸면 그림자를 유지한다',()=>{
   const scene=new Scene(),camera=new PerspectiveCamera(),hero=new Vector3(-1.36,0,1.32);
   const {uniforms,update}=nightMeadow(scene);
-  const dots=scene.children.find(m=>m.geometry.isInstancedBufferGeometry).geometry;
   const lamps=uniforms.flies.value;
-  assert.equal(dots.instanceCount,lamps.length+1);
+  const glows=scene.children.filter(m=>m.geometry.isInstancedBufferGeometry);
+  const swarm=glows.find(m=>m.geometry.instanceCount===lamps.length),dots=swarm.geometry;
+  assert.equal(glows.length,2);
+  // Fireflies belong to the scenery, beneath the boss (3.5) and the player (4).
+  assert.ok(!swarm.material.transparent&&swarm.renderOrder<3.5);
   camera.position.set(-1,3,6);
   update(0,null,hero,camera);
   const initial=lamps.map(l=>l.clone());
@@ -39,7 +42,7 @@ test('반딧불과 조명이 같은 위치에서 움직이고 정지 중 시점�
   for(let i=0;i<lamps.length;i++){
     const l=lamps[i];
     assert.ok(l.y>0&&l.w>0&&l.w<=1&&!l.equals(initial[i]));
-    const glow=new Vector4().fromBufferAttribute(dots.attributes.source,i+1);
+    const glow=new Vector4().fromBufferAttribute(dots.attributes.source,i);
     assert.ok(glow.sub(l).length()<1e-5);
   }
   const shadow=uniforms.shadowSlope.value.clone();

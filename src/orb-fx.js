@@ -3,15 +3,15 @@ const fire=ramp('431743 781e3e b02a39 ed4526 ff7825 ffce57 fff5ad ffffff');
 
 export function orbEffects(stage){
   return (orbs,player,time)=>{
-    const {p,project}=stage;
+    const {project}=stage;
     if(orbs.burst>0){
       const at=project(orbs.flash,.5),u=1-orbs.burst/.34;
-      if(at.depth>.25)ripple(p,at.x,at.y,(.18+u*.76)*at.scale,.75,gold[6],2,3*u,u);
+      if(at.depth>.25)ripple(stage.over(at.depth),at.x,at.y,(.18+u*.76)*at.scale,.75,gold[6],2,3*u,u);
     }
     function draw(pos,size,shot){
       const {x,y,depth,scale}=project(pos,.79);
       if(depth<.45)return;
-      const r=Math.max(2,size*scale*1.3);
+      const r=Math.max(2,size*scale*1.3),p=stage.over(depth);
       const c=shot?.returning?ice:shot&&orbs.incoming(player)===shot?gold:fire;
       if(shot)for(let i=5;i>0;i--){
         const b=project(pos.clone().addScaledVector(shot.velocity,-.038*i),.79);

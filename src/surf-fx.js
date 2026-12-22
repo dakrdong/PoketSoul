@@ -26,15 +26,15 @@ function ring(stage,axis,r,t,c,warning=false){
 }
 
 // A world-space cross section: trailing shallows, rising face, lip and
-// advancing foam. The far half sits behind the shell. The near face can
-// pass in front of the player, with whitecaps split at the contact plane.
+// advancing foam. The far half sits behind the shell. The near face
+// washes over the shell and stays beneath the player.
 function tide(stage,axis,w,player){
   const {time:t,move:m}=w.clock,{peak,reverse,gather}=w.surf;
   const r=waveRadius(w),going=t<peak,back=t>=reverse;
   const flow=1-2*clamp((t-peak)/(reverse-peak));
   const force=clamp((t-m.release+.05)*5)*clamp((gather-t+.08)*4);
-  const far=stage.ground,near=stage.stream,p=stage.p;
-  const center=stage.project(w.origin,0),hero=stage.project(player.position,0);
+  const far=stage.ground,near=stage.stream;
+  const center=stage.project(w.origin,0);
   const count=192;
   let last;
   for(let j=0;j<=count;j++){
@@ -56,7 +56,6 @@ function tide(stage,axis,w,player){
     const now={tail,mid,lip,seam,trough,toe,wash};
     if(last){
       const face=base.depth<center.depth?near:far;
-      const front=base.depth<hero.depth-.18?p:face;
       const width=Math.min(7,base.scale*.106);
       band(far,last.tail,tail,mid,last.mid,water[2]);
       if(q<.7)far.line(last.tail.x,last.tail.y,tail.x,tail.y,water[4]);
@@ -74,20 +73,20 @@ function tide(stage,axis,w,player){
         face.line(trough.x,trough.y,toe.x,toe.y,water[3]);
         face.circle(toe.x,toe.y-width*.55,width*.51,water[6]);
       }
-      front.beam(last.lip.x,last.lip.y,lip.x,lip.y,Math.max(1,width*1.54),water[5]);
-      front.line(last.lip.x,last.lip.y,lip.x,lip.y,water[7]);
+      face.beam(last.lip.x,last.lip.y,lip.x,lip.y,Math.max(1,width*1.54),water[5]);
+      face.line(last.lip.x,last.lip.y,lip.x,lip.y,water[7]);
       if(v+.4*q>-.4){
         const foam=width*(.6+.68*curl+.5*foamWave);
-        front.beam(lip.x,lip.y,seam.x,seam.y,foam,water[5]);
-        front.circle(lip.x,lip.y,foam,water[5]);
-        front.circle(lip.x,lip.y-foam*.43,foam*.69,water[7]);
-        if(j%4===0)front.circle(seam.x,seam.y,width*.51,water[7]);
+        face.beam(lip.x,lip.y,seam.x,seam.y,foam,water[5]);
+        face.circle(lip.x,lip.y,foam,water[5]);
+        face.circle(lip.x,lip.y-foam*.43,foam*.69,water[7]);
+        if(j%4===0)face.circle(seam.x,seam.y,width*.51,water[7]);
       }
       if(j%2===0){
         const u=(t*2.8+j*.38197)%1;
         const speck=world(rr+flow*(.23+.56*u),h+(.29+.32*curl)*4*u*(1-u));
-        front.circle(speck.x,speck.y,Math.max(.7,width*(1-u)*.91),water[j%3+5]);
-        if(j%12===0)star(front,speck.x,speck.y,width*.9,water[7]);
+        face.circle(speck.x,speck.y,Math.max(.7,width*(1-u)*.91),water[j%3+5]);
+        if(j%12===0)star(face,speck.x,speck.y,width*.9,water[7]);
       }
     }
     last=now;
@@ -100,8 +99,8 @@ function tide(stage,axis,w,player){
     const focus=stage.local(axis,sin(a)*r,1.05,cos(a)*r);
     if(focus.depth>1){
       const width=Math.min(13,.27*focus.scale);
-      p.ring(focus.x,focus.y,width,1.6,gold[4]);
-      star(p,focus.x,focus.y,width*.84,gold[7]);
+      stage.stream.ring(focus.x,focus.y,width,1.6,gold[4]);
+      star(stage.stream,focus.x,focus.y,width*.84,gold[7]);
     }
   }
 }
@@ -127,13 +126,13 @@ function foamTrails(stage,axis,outer,t,inward){
     }
   }
 }
-function geysers(stage,axis,w,foot,player,age){
+function geysers(stage,axis,w,foot,age){
   const {blast}=w.surf,c=water;
-  const far=stage.ground,near=stage.stream,hero=stage.project(player.position,0);
+  const far=stage.ground,near=stage.stream;
   const u=clamp(age/.73),power=clamp(age*13+.26)*(1-u*u);
   ring(stage,axis,blast*(.78+.22*clamp(age*9)),age,c);
   // One pressurised pool under the geysers. Keep the plume behind the
-  // head and the front spray between the boss and the player.
+  // head and the front spray on the shell.
   let prev;
   const reach=blast*(.84+.16*clamp(age*8))*(1-.45*u*u);
   for(let j=0;j<=96;j++){
@@ -175,14 +174,14 @@ function geysers(stage,axis,w,foot,player,age){
     for(let j=0;j<6;j++){
       const f=(j*.382+i*.77+age*2.5)%1;
       const dx=top.x+size*1.65*sin(j*9+i*3)*f,dy=top.y-size*f*(1-f)*4;
-      const foam=base.depth<hero.depth?stage.p:p;
+      const foam=p===far?far:stage.over(base.depth);
       foam.circle(dx,dy,Math.max(.5,(1-f)*size*.26),c[4+j%4]);
       if(!j)star(foam,dx,dy,2.8*(1-u),c[7]);
     }
   }
 }
 export function surfEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,jet,splash,gather}){
-  const {p,ground}=stage,{time:t,move:m}=w.clock,s=w.surf;
+  const {ground}=stage,{time:t,move:m}=w.clock,s=w.surf;
   const index=surfFrame(w);
   if(index<0)return;
   const axis={position:w.origin,yaw:w.boss.yaw};
@@ -195,8 +194,8 @@ export function surfEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,j
   if(t>.45&&t<1.87&&visible){
     for(const sign of [-1,1]){
       const port=ports[sign<0?0:1],to=stage.local(axis,sign*1.98,.08,1.22);
-      if(t<m.signal)gather(p,port,dot*(5+9*clamp((t-.45)*2)),t,false,sign);
-      else if(to.depth>1)jet(p,port,to,dot*12,t,sign,(t-m.signal)/.25,(t-1.54)/.33,water,false);
+      if(t<m.signal)gather(stage.skin(port),port,dot*(5+9*clamp((t-.45)*2)),t,false,sign);
+      else if(to.depth>1)jet(stage.skin(port),port,to,dot*12,t,sign,(t-m.signal)/.25,(t-1.54)/.33,water,false);
     }
   }
   if(t>=m.release&&t<s.gather){
@@ -209,12 +208,12 @@ export function surfEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,j
     foamTrails(stage,axis,s.blast,t,true);
     if(visible){
       const core=stage.local(axis,0,.98,1.4);
-      gather(p,core,(14+24*clamp((t-s.gather)/.75))*dot,t,false);
+      gather(stage.over(core.depth),core,(14+24*clamp((t-s.gather)/.75))*dot,t,false);
       guardBreak(stage,foot,dot,core,-age,w.incoming(player));
     }
   }
   if(age>=0&&age<.73){
-    geysers(stage,axis,w,foot,player,age);
+    geysers(stage,axis,w,foot,age);
     brokenRim(stage,w.surfShield,age);
     splash(ground,foot,dot*143,age/.73,water);
     splash(stage.stream,foot,dot*89,age/.52,water);
@@ -224,7 +223,7 @@ export function surfEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,j
   const at=stage.project(hit.position,hit.result==='block'?.62:.41),u=(t-hit.time)/.35;
   const c=hit.result==='hit'?water:gold;
   if(at.depth>1){
-    splash(p,at,Math.min(26,at.scale*.54),u,c);
-    if(hit.result==='parry'&&visible)jet(p,at,ports[5],dot*8,t,1,u*1.5,u*1.5-.46,gold,false);
+    splash(stage.over(at.depth),at,Math.min(26,at.scale*.54),u,c);
+    if(hit.result==='parry'&&visible)jet(stage.over(at.depth),at,ports[5],dot*8,t,1,u*1.5,u*1.5-.46,gold,false);
   }
 }

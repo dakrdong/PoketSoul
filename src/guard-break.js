@@ -25,7 +25,7 @@ const shield=[
 ];
 export function guardBreak(stage,foot,dot,source,left,available){
   if(left<=0||left>.75)return;
-  const p=stage.p,flash=available&&left<=parryWindow+1e-9;
+  const p=stage.stream,flash=available&&left<=parryWindow+1e-9;
   const size=stage.height>=210?2:1;
   const x=Math.round(foot.x),y=Math.round(Math.max(18*size,foot.y-166*dot-size*10));
   p.glow(x,y,14*size,danger[4],.52);
@@ -38,7 +38,7 @@ export function guardBreak(stage,foot,dot,source,left,available){
     p.beam(x+dx,y,x+dx+s*size*4,y+size*4,size*2,danger[4]);
   }
   const c=flash?gold:danger,r=Math.max(7,Math.min(18,20*dot));
-  p.glow(source.x,source.y,r*1.7,c[4],.65);
+  stage.skin(source).glow(source.x,source.y,r*1.7,c[4],.65);
   if(flash){
     p.ring(source.x,source.y,r*(1+left/parryWindow*.58),2,gold[4]);
     star(p,source.x,source.y,r*1.35,gold[7]);
@@ -49,14 +49,14 @@ export function guardBreak(stage,foot,dot,source,left,available){
 export function brokenRim(stage,shield,age){
   const {sin,cos}=Math,u=clamp(age/.24);
   if(!shield||u>=1)return;
-  const {p}=stage,floor=stage.project(shield.position,0);
+  const floor=stage.project(shield.position,0);
   for(let i=0;i<10;i++){
     const angle=tau*i/10+.12,span=(.46+.1*sin(i*13))*(1-u);
     const r=.72+u*(.73+.21*sin(i*9));
     const point=a=>stage.local(shield,r*cos(a),shieldHeight+r*sin(a)-.52*u*u,shieldReach-u*.88);
     const a=point(angle),b=point(angle+span*.48),c=point(angle+span);
     if(a.depth<1||b.depth<1||c.depth<1||shieldHeight+r*sin(angle+span*.48)<.52*u*u)continue;
-    const size=Math.max(1,floor.scale*.095*(1-u));
+    const size=Math.max(1,floor.scale*.095*(1-u)),p=stage.over(b.depth);
     p.beam(a.x,a.y,b.x,b.y,size,ice[1]);
     p.beam(b.x,b.y,c.x,c.y,size,ice[2]);
     p.line(a.x,a.y,b.x,b.y,ice[7]);

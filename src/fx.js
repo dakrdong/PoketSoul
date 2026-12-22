@@ -14,11 +14,12 @@ export function particles(stage,plants=[],pollen=true) {
   function speck(p,r,color,end=null) {
     const a=stage.project(p);
     if(a.depth<.35)return;
+    const layer=stage.over(a.depth,end?.9:-.35);
     const size=Math.max(1,Math.round(r*a.scale));
-    if(end)streak(stage.p,a,stage.project(end),size,color===white?ice:gold);
+    if(end)streak(layer,a,stage.project(end),size,color===white?ice:gold);
     else{
-      if(color===dust&&size>1)stage.p.rect(a.x-size/2,a.y-size/2+1,size,size,earth[3]);
-      stage.p.rect(a.x-size/2,a.y-size/2,size,size,color);
+      if(color===dust&&size>1)layer.rect(a.x-size/2,a.y-size/2+1,size,size,earth[3]);
+      layer.rect(a.x-size/2,a.y-size/2,size,size,color);
     }
   }
   const v=new T.Vector3(),projected=new T.Vector3();
@@ -146,8 +147,8 @@ function groundWave(stage,player){
   const age=landed?landingAge(player)/.29:player.impactAge/.30;
   const r=a.scale*(.25+1.95*age*(2-age));
   const c=player.combat.powered?ice:gold;
-  ripple(stage.p,a.x,a.y,r,.24,c[5],stage.unit*(2.6-1.6*age),age,age*1.5);
-  ripple(stage.p,a.x,a.y,r*.79,.24,c[7],1,-age,age*1.9);
+  ripple(stage.ground,a.x,a.y,r,.24,c[5],stage.unit*(2.6-1.6*age),age,age*1.5);
+  ripple(stage.ground,a.x,a.y,r*.79,.24,c[7],1,-age,age*1.9);
 }
 
 export function strokePoint(action,u,out){
@@ -193,8 +194,9 @@ export function attackTrails(stage){
       const at=stage.local(player,point.x,point.y+player.height,point.z)
       if(previous){
         const width=(spin||upper?.21:.15)*at.scale*Math.sqrt(f)*(1-.65*fade)*(1-.56*f**14)
-        streak(stage.p,previous,at,width,c)
-        if(j%4!==0)stage.p.line(previous.x,previous.y+width,at.x,at.y+width,c[4],.85-fade*.75)
+        const layer=stage.over((previous.depth+at.depth)/2,.9)
+        streak(layer,previous,at,width,c)
+        if(j%4!==0)layer.line(previous.x,previous.y+width,at.x,at.y+width,c[4],.85-fade*.75)
       }
       previous=at
     }

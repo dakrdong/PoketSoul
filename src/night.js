@@ -115,6 +115,7 @@ function streetLamp(scene){
 
 // Instanced camera-facing quads share depth with the world. Only the lantern
 // halo moves to the near surface of its glass to avoid clipping inside it.
+// Fireflies print before the fighters and never cross a face.
 function glows(scene,lantern,flies){
   const green=ramp('11262d 215634 528633 809333 b4cc3f c1eb60 f5ff97 fffff0');
   const {map}=pixelTexture(64,32,p=>{
@@ -125,46 +126,49 @@ function glows(scene,lantern,flies){
       if(!lamp)star(p,x,16,2,c[7]);
     }
   });
-  const geo=new T.InstancedBufferGeometry();
-  geo.copy(new T.PlaneGeometry(2,2));
-  const lights=new T.InstancedBufferAttribute(new Float32Array((count+1)*4),4);
-  geo.setAttribute('source',lights);
-  geo.instanceCount=count+1;
-  const mesh=new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms:{ink:{value:map}},transparent:true,blending:T.AdditiveBlending,depthWrite:false,
-    vertexShader:`
-      attribute vec4 source;
-      varying vec2 q;
-      varying float power;
-      varying float lamp;
-      void main(){
-        lamp=float(gl_InstanceID==0);
-        vec4 view=modelViewMatrix*vec4(source.xyz,1.);
-        float depth=-view.z;
-        view.z+=lamp*.38;
-        float size=mix(clamp(depth*.048,.155,.52),1.06,lamp);
-        view.xy+=position.xy*size;
-        q=position.xy;
-        power=source.w*smoothstep(.65,2.1,depth)*(1.-smoothstep(13.,23.,depth));
-        gl_Position=projectionMatrix*view;
-      }`,
-    fragmentShader:`
-      varying vec2 q;
-      varying float power;
-      varying float lamp;
-      uniform sampler2D ink;
-      void main(){
-        vec4 glow=texture2D(ink,vec2((lamp+.5+.49*q.x)*.5,.5+.49*q.y));
-        gl_FragColor=vec4(glow.rgb,power*glow.a);
-      }`
-  }));
-  mesh.frustumCulled=false;
-  mesh.renderOrder=5;
-  scene.add(mesh);
+  const glow=(n,lamp)=>{
+    const geo=new T.InstancedBufferGeometry();
+    geo.copy(new T.PlaneGeometry(2,2));
+    const lights=new T.InstancedBufferAttribute(new Float32Array(n*4),4);
+    geo.setAttribute('source',lights);
+    geo.instanceCount=n;
+    const mesh=new T.Mesh(geo,new T.ShaderMaterial({
+      uniforms:{ink:{value:map},lamp:{value:lamp}},transparent:!!lamp,blending:T.AdditiveBlending,depthWrite:false,
+      vertexShader:`
+        attribute vec4 source;
+        varying vec2 q;
+        varying float power;
+        uniform float lamp;
+        void main(){
+          vec4 view=modelViewMatrix*vec4(source.xyz,1.);
+          float depth=-view.z;
+          view.z+=lamp*.38;
+          float size=mix(clamp(depth*.048,.155,.52),1.06,lamp);
+          view.xy+=position.xy*size;
+          q=position.xy;
+          power=source.w*smoothstep(.65,2.1,depth)*(1.-smoothstep(13.,23.,depth));
+          gl_Position=projectionMatrix*view;
+        }`,
+      fragmentShader:`
+        varying vec2 q;
+        varying float power;
+        uniform float lamp;
+        uniform sampler2D ink;
+        void main(){
+          vec4 glow=texture2D(ink,vec2((lamp+.5+.49*q.x)*.5,.5+.49*q.y));
+          gl_FragColor=vec4(glow.rgb,power*glow.a);
+        }`
+    }));
+    mesh.frustumCulled=false;
+    mesh.renderOrder=lamp?5:3.4;
+    scene.add(mesh);
+    return lights;
+  };
+  const halo=glow(1,1),swarm=glow(count,0);
   return opacity=>{
-    lights.setXYZW(0,lantern.x,lantern.y,lantern.z,opacity);
-    for(let i=0;i<count;i++)flies[i].toArray(lights.array,4*i+4);
-    lights.needsUpdate=true;
+    halo.setXYZW(0,lantern.x,lantern.y,lantern.z,opacity);
+    for(let i=0;i<count;i++)flies[i].toArray(swarm.array,4*i);
+    halo.needsUpdate=swarm.needsUpdate=true;
   };
 }
 

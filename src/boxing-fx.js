@@ -15,7 +15,7 @@ function lowWake(stage,w,foot,dot){
     const u=1-j/16;
     const tip=point(a,2.58,.39),back=point(b,2.58,.39);
     if(tip.depth<.4||back.depth<.4)continue;
-    const p=tip.depth<foot.depth?stage.p:ground;
+    const p=stage.over(tip.depth);
     p.beam(tip.x,tip.y,back.x,back.y,Math.max(1,dot*6*u),ice[j<4?7:5],u*.9);
     const scrape=point(a,2.83,.06),last=point(b,2.83,.06);
     ground.beam(scrape.x,scrape.y,last.x,last.y,Math.max(1,dot*3*u),earth[6],u);
@@ -28,7 +28,7 @@ function lowWake(stage,w,foot,dot){
 export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets){
   const k=boxingFrame(w);
   if(k<0)return;
-  const {p,ground}=stage,{time:t}=w.clock;
+  const {ground}=stage,{time:t}=w.clock;
   const {at,shoulderStart,split}=boxingArt;
   const tips=i=>sockets(foot,dot,i,dir,pitch,boxingArt);
   const current=tips(k);
@@ -36,8 +36,8 @@ export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets){
   const next=w.clock.move.markers[w.clock.cursor];
   if(w.incoming(player)){
     const a=current[boxingSocket(next.event)];
-    p.ring(a.x,a.y,dot*18,1.5,gold[5]);
-    star(p,a.x,a.y,dot*12,gold[7]);
+    stage.stream.ring(a.x,a.y,dot*18,1.5,gold[5]);
+    star(stage.stream,a.x,a.y,dot*12,gold[7]);
   }
   for(const {at:beat,event,i} of w.boxing.strikes){
     const age=t-(event==='low'?(w.lowHitAt??Infinity):beat);
@@ -50,7 +50,7 @@ export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets){
         const u=(t-at[f]/1000)/(sweep?.17:.105);
         if(u>=1)break;
         const prev=f===shoulderStart?split-1:f-1;
-        const a=tips(prev)[hand],b=tips(f)[hand];
+        const a=tips(prev)[hand],b=tips(f)[hand],p=stage.skin(b);
         for(let j=-1;j<=1;j++){
           const y=j*dot*(sweep?8:5);
           p.beam(a.x,a.y+y,b.x,b.y+y,Math.max(1,dot*(j?2:5)*(1-u)),ice[j?5:7],(1-u)*.86);
@@ -64,7 +64,7 @@ export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets){
     if(u>=1)continue;
     const q=stage.project(w.aim,jab?jabHeight(beat):result==='block'?.64:.43);
     if(q.depth<.5)continue;
-    const c=result==='hit'?earth:gold,r=(jab?20:51)*dot;
+    const p=stage.over(q.depth),c=result==='hit'?earth:gold,r=(jab?20:51)*dot;
     for(let j=0;j<10;j++){
       const a=2.4*j,d=r*(.4+.73*u)*(.9+.25*Math.sin(j*6.99));
       const x=d*Math.cos(a),y=d*Math.sin(a);

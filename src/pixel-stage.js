@@ -22,36 +22,34 @@ export function pixelTexture(w,h,draw){
   return {frame,map,rgba};
 }
 
-// Nearest-sampled PixelFX surfaces for ground marks and foreground casts.
-// The 3D world still owns camera perspective, socket positions and collision.
+// Nearest-sampled PixelFX surfaces for effects. All of them lie beneath the
+// player. The 3D world still owns perspective, socket positions and collision.
 export function pixelStage(scene,canvas,camera){
-  const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    transparent:true,depthTest:false,depthWrite:false,uniforms:{ink:{value:null}},
-    vertexShader:'varying vec2 st;void main(){st=vec2(uv.x,1.-uv.y);gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:'uniform sampler2D ink;varying vec2 st;void main(){gl_FragColor=texture2D(ink,st);}'
-  }));
-  mesh.frustumCulled=false;
-  mesh.renderOrder=60;
-  scene.add(mesh);
-  // Keep the ground pass in the opaque render queue between the meadow
-  // and the actors (order 4). Transparent objects render after both, so
+  // Keep both passes in the opaque render queue between the meadow and the
+  // player (order 4). Transparent objects render after every actor, so
   // explicit source-over blending is needed here even for soft particles.
-  const ground=new T.Mesh(mesh.geometry,new T.ShaderMaterial({
-    vertexShader:mesh.material.vertexShader,fragmentShader:mesh.material.fragmentShader,
-    uniforms:{ink:{value:null}},depthTest:false,depthWrite:false,
-    blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
-    blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor
-  }));
-  ground.frustumCulled=ground.visible=false;
-  ground.renderOrder=2;
-  scene.add(ground);
+  function surface(order){
+    const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+      vertexShader:'varying vec2 st;void main(){st=vec2(uv.x,1.-uv.y);gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader:'uniform sampler2D ink;varying vec2 st;void main(){gl_FragColor=texture2D(ink,st);}',
+      uniforms:{ink:{value:null}},depthTest:false,depthWrite:false,
+      blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
+      blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor
+    }));
+    mesh.frustumCulled=mesh.visible=false;
+    mesh.renderOrder=order;
+    scene.add(mesh);
+    return mesh;
+  }
+  const ground=surface(2),current=surface(3.75);
   const v=new T.Vector3();
-  let tile,soil,current,water,w,h;
+  let soil,water,w,h,heroAt=Infinity,bossAt=Infinity;
   function layer(surface,texture){
     if(!surface.visible){
       if(!texture||texture.frame.w!==w||texture.frame.h!==h){
         texture?.map.dispose();
         texture=pixelTexture(w,h);
+        texture.painter=painterFor(texture.frame);
         surface.material.uniforms.ink.value=texture.map;
       }
       clearFrame(texture.frame);
@@ -78,40 +76,33 @@ export function pixelStage(scene,canvas,camera){
     project,local,
     get ground(){
       soil=layer(ground,soil);
-      return painterFor(soil.frame);
+      return soil.painter;
     },
-    // The unbroken jet runs between the actors. Contact foam is composited
-    // in the foreground only where the stream actually strikes the player.
+    // Drawn on top of the boss and beneath the player.
     get stream(){
-      if(!current){
-        current=ground.clone();
-        current.material=ground.material.clone();
-        current.visible=false;
-        current.renderOrder=3.75;
-        scene.add(current);
-      }
       water=layer(current,water);
-      return painterFor(water.frame);
+      return water.painter;
     },
-    begin(){
-      ground.visible=false;
-      if(current)current.visible=false;
+    // Effects lie beneath both fighters, or on the boss when they are nearer
+    // to the camera than its body. `slack` lets a blow show on the skin of
+    // the boss when both stand equally far from the camera.
+    over(depth,slack=-.35){return depth<bossAt+slack?this.stream:this.ground;},
+    // A socket on the boss, hidden by its body when it faces away.
+    skin({near=0}){return near<-18?this.ground:this.stream;},
+    get heroBehind(){return heroAt>bossAt+.2;},
+    begin(hero,boss){
+      ground.visible=current.visible=false;
       h=Math.min(240,canvas.height);
       w=Math.round(canvas.width*h/canvas.height);
-      if(!tile||tile.frame.w!==w||tile.frame.h!==h){
-        tile?.map.dispose();
-        tile=pixelTexture(w,h);
-        mesh.material.uniforms.ink.value=tile.map;
-      }
-      clearFrame(tile.frame);
-      this.p=painterFor(tile.frame);
       this.unit=h/180;
+      this.width=w;
       this.height=h;
+      heroAt=hero?project(hero,0).depth:Infinity;
+      bossAt=boss?project(boss,0).depth:Infinity;
     },
     end(){
       if(ground.visible)finish(soil);
-      if(current?.visible)finish(water);
-      finish(tile);
+      if(current.visible)finish(water);
     }
   };
 }

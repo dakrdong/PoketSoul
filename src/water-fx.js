@@ -21,7 +21,7 @@ export function sockets(origin,dot,pose,dir,pitch,meta=art){
     const depth=z*cos(a)-x*sin(a);
     const row=meta.pivots[pitch]+depth*sin(p)*(p<0?Math.min(1,y/155):1)-y*cos(p);
     return {x:origin.x+(x*cos(a)+z*sin(a))*dot,
-      y:origin.y+(row-body.ground+body.contactInset[pitch])*dot};
+      y:origin.y+(row-body.ground+body.contactInset[pitch])*dot,near:depth};
   });
 }
 
@@ -150,12 +150,13 @@ function jet(p,from,to,r,t,side,u,tail,c,warn){
   }
 }
 function hammer(stage,w,foot,dot,dir,pitch){
-  const {p,project}=stage,t=w.slamTime,i=hammerFrame(w);
+  const {project}=stage,t=w.slamTime,i=hammerFrame(w);
   if(i<0)return;
   const [hand]=sockets(foot,dot,i,dir,pitch,hammerArt);
   const at=project(w.slamAim,.03),r=at.scale*slamRadius;
   if(t<0){
-    if(t>-.58)targetRing(p,at,r,-t,t>=-.22);
+    if(t>-.58)targetRing(stage.ground,at,r,-t,t>=-.22);
+    const p=stage.skin(hand);
     const charge=clamp((t+1.65)/1.4);
     const radius=dot*(9+charge*15);
     const {x,y}=hand;
@@ -186,6 +187,7 @@ function hammer(stage,w,foot,dot,dir,pitch){
     at.y+=(hand.y+13*dot-at.y)*pin*pin;
     const c=w.slamResult==='parry'||w.slamResult==='block'?gold:blue;
     if(at.depth>.3){
+      const p=stage.over(at.depth);
       for(let j=0;j<9;j++){
         const a=j*2.4;
         const x=at.x+cos(a)*r*(.24+.76*u),y=at.y+sin(a)*r*u*.22;
@@ -206,7 +208,7 @@ function hammer(stage,w,foot,dot,dir,pitch){
   }
 }
 function barrage(stage,w,foot,dot,dir,pitch,player,visible,az){
-  const {p,project,unit}=stage;
+  const {project,unit}=stage;
   const {time:t,phase,move}=w.clock;
   const pose=w.pose-1,impact=-w.remaining;
   if(visible&&pose<4){
@@ -215,21 +217,21 @@ function barrage(stage,w,foot,dot,dir,pitch,player,visible,az){
       const i=next.i%2,charge=clamp(1-(next.at-t)/.42);
       const port=w.marching?sockets(foot,dot,marchFrame(t),dir,pitch,marchArt)[i]:
         sockets(foot,dot,pose,dir,pitch,volleyArt)[i];
-      gather(p,port,dot*(5+charge*14),t,charge>.91,i*2-1);
+      gather(stage.skin(port),port,dot*(5+charge*14),t,charge>.91,i*2-1);
     }
   }
   const focus=project(w.aim,.57);
-  if(visible&&phase==='signal')star(p,foot.x-40*dot,foot.y-88*dot,dot*23,blue[7]);
+  if(visible&&phase==='signal')star(stage.stream,foot.x-40*dot,foot.y-88*dot,dot*23,blue[7]);
   if(visible&&phase==='rush'){
     const warn=w.incoming(player);
     for(const s of [-1,1])for(let j=0;j<9;j++){
       const v=(j*.382+t*3)%1;
       const x=foot.x+s*dot*(79+v*32+8*sin(j*7)),y=foot.y-dot*(7+j*9+v*24);
-      p.beam(x,y,x-s*dot*9,y+dot*19,dot*(2+j%3),warn?gold[5]:blue[4+j%3]);
+      stage.ground.beam(x,y,x-s*dot*9,y+dot*19,dot*(2+j%3),warn?gold[5]:blue[4+j%3]);
     }
-    if(warn)star(p,foot.x-36*dot,foot.y-74*dot,25*dot,gold[6]);
+    if(warn)star(stage.stream,foot.x-36*dot,foot.y-74*dot,25*dot,gold[6]);
   }
-  if(impact>=0)splash(p,focus,unit*25,impact/.36,['block','parry'].includes(w.outcome)?gold:blue);
+  if(impact>=0)splash(stage.over(focus.depth),focus,unit*25,impact/.36,['block','parry'].includes(w.outcome)?gold:blue);
   if(visible)hammer(stage,w,foot,dot,dir,pitch);
   const marked=[];
   for(const shot of w.shells){
@@ -240,7 +242,7 @@ function barrage(stage,w,foot,dot,dir,pitch,player,visible,az){
     const r=rainRadius*at.scale;
     if(left>0&&!marked.some(v=>v.distanceToSquared(aim)<.16)){
       marked.push(aim);
-      targetRing(p,at,r,left);
+      targetRing(stage.ground,at,r,left);
     }
     if(age<.42){
       // After discharge only the camera can move the launch point on screen.
@@ -250,21 +252,21 @@ function barrage(stage,w,foot,dot,dir,pitch,player,visible,az){
         const port=shot.marching?sockets(start,size,marchFrame(launch),angle,pitch,marchArt)[side]:
           sockets(start,size,2+side,angle,pitch,volleyArt)[side];
         const u=age/.45,dx=(at.x-port.x)*.16;
-        torrent(p,port.x+dx*u,port.y-size*198*u,17*size,-dx*.26,59*size*clamp(age/.12),t);
+        torrent(stage.skin(port),port.x+dx*u,port.y-size*198*u,17*size,-dx*.26,59*size*clamp(age/.12),t);
       }
     }
     if(left>0&&left<.56){
       const to=project(aim,.43),u=left/.45,s=side*2-1;
-      torrent(p,to.x+s*u*at.scale*.64,to.y-at.scale*4.32*u*(1.15-.15*u),at.scale*.323,
+      torrent(stage.over(at.depth),to.x+s*u*at.scale*.64,to.y-at.scale*4.32*u*(1.15-.15*u),at.scale*.323,
         s*.24*at.scale,-1.18*at.scale,t);
     }
-    if(result)splash(p,result==='block'?project(aim,.73):at,r*.86,-left/.36,result==='block'?gold:blue);
+    if(result)splash(stage.over(at.depth),result==='block'?project(aim,.73):at,r*.86,-left/.36,result==='block'?gold:blue);
   }
 }
 export function waterEffects(stage){
   return (w,az,dir,pitch,player,cover)=>{
     if(!w||w.clock.time<0)return;
-    const {p,project,unit}=stage;
+    const {project,unit}=stage;
     const {time:t,move,phase}=w.clock;
     const pos=w.boss.position,foot=project(pos,0),depth=project(pos,.97).depth;
     const visible=depth>.5&&cover<=.7;
@@ -297,23 +299,23 @@ export function waterEffects(stage){
     const ports=sockets(foot,dot,w.pose,dir,pitch);
     if(t<move.release){
       const charge=t/move.release,pull=move.draw?clamp(1-Math.abs(t-move.draw)*3.5):0;
-      ports.forEach((port,i)=>gather(p,port,dot*(4+charge*14+pull*4),t,phase==='signal',i*2-1));
+      ports.forEach((port,i)=>gather(stage.skin(port),port,dot*(4+charge*14+pull*4),t,phase==='signal',i*2-1));
       return;
     }
     const aim=project(w.aim,.56),ground=project(w.aim,.02);
     if(aim.depth<.35)return;
     const hit=-w.remaining,size=Math.max(4*unit,Math.min(9*unit,14*dot));
     const counter=w.outcome==='parry',shield=counter||w.outcome==='block';
-    if(hit<0)targetRing(p,ground,ground.scale*.94,-hit,w.incoming(player));
+    if(hit<0)targetRing(stage.ground,ground,ground.scale*.94,-hit,w.incoming(player));
     if(visible&&(hit<0||(!counter&&hit<.15))){
       const u=(t-move.release)/(move.impact-move.release);
-      ports.forEach((port,i)=>jet(p,port,aim,size,t,(i*2-1)*Math.sign(ports[1].x-ports[0].x),u,hit/.15,blue,w.incoming(player)));
+      ports.forEach((port,i)=>jet(stage.over(aim.depth),port,aim,size,t,(i*2-1)*Math.sign(ports[1].x-ports[0].x),u,hit/.15,blue,w.incoming(player)));
     }
     if(counter&&visible){
       const u=hit/returnTime,center={x:foot.x,y:foot.y-90*dot,depth};
-      if(u<1.24)for(const s of [-1,1])jet(p,aim,center,size*.82,t,s,u,(u-.56)/.68,gold,false);
-      splash(p,center,size*4,(hit-returnTime)/.43,gold);
+      if(u<1.24)for(const s of [-1,1])jet(stage.over(aim.depth),aim,center,size*.82,t,s,u,(u-.56)/.68,gold,false);
+      splash(stage.stream,center,size*4,(hit-returnTime)/.43,gold);
     }
-    splash(p,shield?aim:ground,size*4,hit/.45,shield?gold:blue);
+    splash(stage.over(aim.depth),shield?aim:ground,size*4,hit/.45,shield?gold:blue);
   };
 }

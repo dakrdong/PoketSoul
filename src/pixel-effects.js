@@ -14,6 +14,7 @@ const palette=gold.map(hex),ice=blue.map(hex);
 const W=192,H=160,foot=112;
 
 // PixelFX buffers share the same foot anchor and projected pixel size as the sprite.
+// They print in the opaque pass, on top of the boss and before the player.
 function layer(scene,canvas){
   const frame=createFrame(W,H,-W/2,-foot);
   const rgba=new Uint8Array(W*H*4);
@@ -21,7 +22,9 @@ function layer(scene,canvas){
   tex.magFilter=tex.minFilter=T.NearestFilter;
   const screen=new T.Vector2();
   const mesh=new T.Mesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
-    depthTest:false,depthWrite:false,transparent:true,uniforms:{ink:{value:tex},screen:{value:screen}},
+    depthTest:false,depthWrite:false,uniforms:{ink:{value:tex},screen:{value:screen}},
+    blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
+    blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,
     vertexShader:`uniform vec2 screen;
       varying vec2 pt;
       void main(){
@@ -37,12 +40,13 @@ function layer(scene,canvas){
     fragmentShader:`uniform sampler2D ink;varying vec2 pt;
       void main(){gl_FragColor=texture2D(ink,pt);}`
   }));
-  mesh.renderOrder=9;mesh.frustumCulled=false;mesh.visible=false;
+  mesh.renderOrder=3.8;mesh.frustumCulled=false;mesh.visible=false;
   scene.add(mesh);
   return {
     frame,
     hide(){mesh.visible=false;},
-    draw(position,height=0){
+    draw(position,height=0,behind=false){
+      mesh.renderOrder=behind?3.2:3.8;
       composite(frame,rgba,null,.68);
       screen.set(canvas.width,canvas.height);
       tex.needsUpdate=true;
@@ -97,7 +101,7 @@ export function pixelEffects(scene,canvas,silhouette){
   const releasePoint=new T.Vector3();
   let coil,live,burst,contact,previous,dizzy,oldCombat,oldTarget;
   const blank=new Uint32Array(144*104);
-  return (player,state,dt,enabled)=>{
+  return (player,state,dt,enabled,behind)=>{
     const c=player.combat,target=c.targets[0];
     hero.hide();victim.hide();release.hide();
     if(c!==oldCombat||!enabled){
@@ -137,7 +141,7 @@ export function pixelEffects(scene,canvas,silhouette){
           burst.options.actor=actor;
           burst.update(dt*1.55);
           burst.draw(clearFrame(release.frame));
-          release.draw(releasePoint,releasePoint.y);
+          release.draw(releasePoint,releasePoint.y,behind);
           if(burst.done())burst=null;
         }
         live.options.actor={...actor,pixels:blank};
@@ -165,7 +169,7 @@ export function pixelEffects(scene,canvas,silhouette){
         }
       }
       streaks(p,state,player,c.time);
-      hero.draw(player.position,player.height);
+      hero.draw(player.position,player.height,behind);
     }
     if(!target)return;
     if(previous!==c.strike){

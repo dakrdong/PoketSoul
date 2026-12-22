@@ -157,7 +157,7 @@ function landingMarker(stage,w){
 }
 
 export function shellEffects(stage,w,dir,pitch,sockets,player){
-  const {p,project,unit}=stage,{time:t,move}=w.clock;
+  const {project,unit}=stage,{time:t,move}=w.clock;
   const pos=shellAnchor(anchor,w),ground=project(t>=w.shell.crash?w.aim:w.boss.position,.02),foot=project(pos,w.height);
   if(foot.depth<.5||t>=move.recover)return;
   const dot=unit*6.32/Math.max(2,project(pos,w.height+.97).depth);
@@ -170,11 +170,12 @@ export function shellEffects(stage,w,dir,pitch,sockets,player){
   const {spin,kick,launch,apex,lock,crash}=w.shell;
   const mark=move.markers[w.clock.cursor];
   if(t>=move.signal&&t<move.release){
+    const p=stage.skin(hand);
     star(p,hand.x,hand.y,12*dot,gold[6]);
     p.glow(hand.x,hand.y,23*dot,gold[5],.6);
   }
   if(t>=move.release&&t<1.18){
-    const trail=[];
+    const trail=[],p=stage.skin(hand);
     for(let j=Math.max(4,pose.index-4);j<=pose.index;j++){
       const {x,y}=tips(j)[4];
       trail.push({x,y,w:(j-pose.index+5)/5});
@@ -184,7 +185,7 @@ export function shellEffects(stage,w,dir,pitch,sockets,player){
   }
   if(w.slide>0&&t<move.shell.settle+.37)skid(stage,w,t);
   if(t>=1.42&&t<1.76)burst(stage.ground,ground,ground.scale*2.1,(t-1.42)/.34,earth);
-  if(t>=spin-.14&&t<kick+.15||t>=launch-.04&&t<apex)streams(p,w,pose,ports,foot,ground,dot,pitch);
+  if(t>=spin-.14&&t<kick+.15||t>=launch-.04&&t<apex)streams(stage.stream,w,pose,ports,foot,ground,dot,pitch);
   if(t>=launch-.02&&t<launch+.31){
     const pad=t<launch?ground:project(w.origin,.02);
     burst(stage.ground,pad,pad.scale*2.3,(t-launch+.02)/.33,water);

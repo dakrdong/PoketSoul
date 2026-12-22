@@ -831,7 +831,7 @@ function tick(now){
   const bearing=player.yaw+(strong?0:player.atk==='atk1'?-.55:.55);
   const offset=player.atk==='atk5'||strong>=3?0:.98;
   impact.set(Math.sin(bearing)*offset,Math.cos(bearing)*offset,power);
-  stage.begin();
+  stage.begin(player.position,subject?.position);
   const tip=slash(state,player,showTrails&&!sheet&&!turtle);
   field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered,locked?target.position:null);
   // The live shadow uses the light directions just updated by the field.
@@ -842,7 +842,7 @@ function tick(now){
   if(showTrails&&!sheet)fx(t,dt,player,camera,screwHeight>.03);
   else fx(t,dt,{...player,atk:null,landing:null},camera);
   discharge(player,showTrails&&!sheet&&!turtle,tip);
-  pixels(player,state,dt,showTrails&&!sheet&&!turtle);
+  pixels(player,state,dt,showTrails&&!sheet&&!turtle,!cover&&stage.heroBehind);
   drawBarrier?.(player,t);
   drawOrbs?.(player.orbs,player,t);
   if(!sheet)impacts.draw(frozen?0:rawDt*timeScale,boss,cameraPitch);

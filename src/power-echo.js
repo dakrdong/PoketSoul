@@ -5,7 +5,8 @@ import tail from '../sprites/autosprite/power/tail.png';
 import {powers,whipAngle,whipRadius} from './power.js';
 
 // Draw delayed exposures of the actual paw or tail, anchored to the
-// shoulder/hips. World-space strips pass behind the actor on the far side.
+// shoulder/hips. Only the living tail swings in front of the body. The
+// exposures left behind it are light, and stay beneath the player.
 export function powerEchoes(scene,load){
   const maps=[load(paw),load(tail)],echoMask=echoTexture();
   const steps=16;
@@ -14,7 +15,8 @@ export function powerEchoes(scene,load){
     geometry.attributes.position.setUsage(T.DynamicDrawUsage);
     const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
       uniforms:{echoMask:{value:echoMask},art:{value:maps[0]},whip:{value:0},opacity:{value:0},boost:{value:0},echo:{value:i/3}},
-      side:T.DoubleSide,transparent:true,depthWrite:false,
+      side:T.DoubleSide,depthWrite:false,
+      blending:T.CustomBlending,blendSrcAlpha:T.OneFactor,
       vertexShader:`
         varying vec2 coord;
         uniform float whip;
@@ -38,7 +40,6 @@ export function powerEchoes(scene,load){
         }`
     }));
     mesh.frustumCulled=false;
-    mesh.renderOrder=5-i*.2;
     mesh.visible=false;
     scene.add(mesh);
     return mesh;
@@ -62,6 +63,7 @@ export function powerEchoes(scene,load){
       uniforms.boost.value=Number(player.combat.powered);
       node.position.copy(player.position);
       node.rotation.y=player.yaw;
+      node.renderOrder=whip&&!i?5:3.95-i*.03;
       node.visible=true;
       const pos=node.geometry.attributes.position;
       for(let k=0;k<=steps;k++){

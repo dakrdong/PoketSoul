@@ -12,7 +12,7 @@ export function electricFX(stage){
   function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296-.5;}
   function segment(a,b,width){
     const start=stage.local(actor,...a),end=stage.local(actor,...b);
-    streak(stage.p,start,end,2*width*stage.unit,palette);
+    streak(stage.over((start.depth+end.depth)/2,.9),start,end,2*width*stage.unit,palette);
     count++;
   }
   function arc(a,b,width,jitter,steps=8){

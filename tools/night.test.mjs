@@ -99,7 +99,7 @@ test('정면과 후면의 넓은 공격 자세만 폭을 줄이고 접지 높이
   }
 });
 
-import {bakeNormals} from '../src/sprite-normal.js';
+import {bakeNormals,bossRadii,heroRadii} from '../src/sprite-normal.js';
 test('144×104 도트 노멀맵은 외곽과 프레임 끝에서도 광원 방향을 유지한다',()=>{
   const w=144,h=104;
   const pixels=new Uint8Array(w*h*4),out=new Uint8Array(pixels.length);
@@ -110,4 +110,19 @@ test('144×104 도트 노멀맵은 외곽과 프레임 끝에서도 광원 방�
   assert.ok(out[at(120,63)+1]>192&&out[at(120,103)+1]<64);
   assert.equal(out[at(119,83)+2],255);
   assert.deepEqual([...out.slice(0,4)],[128,128,255,255]);
+});
+test('노멀맵은 피카츄와 거북왕의 몸 한가운데까지 둥글게 채운다',()=>{
+  // Solid bodies as wide as the drawn ones: 48 and 180 dots.
+  for(const [w,h,rx,ry,radii] of [[144,104,24,27,heroRadii],[256,264,90,88,bossRadii]]){
+    const pixels=new Uint8Array(w*h*4),out=new Uint8Array(pixels.length);
+    const inside=i=>((i%w-w/2)/rx)**2+((Math.floor(i/w)-h/2)/ry)**2<1;
+    for(let i=0;i<w*h;i++)if(inside(i))pixels[i*4+3]=255;
+    bakeNormals(pixels,out,w,h,radii);
+    let body=0,flat=0;
+    for(let i=0;i<w*h;i++)if(inside(i)){
+      body++;
+      if(Math.hypot(out[i*4]-128,out[i*4+1]-128)<13)flat++;
+    }
+    assert.ok(flat/body<.1,w+' 평평한 비율 '+(flat/body).toFixed(2));
+  }
 });

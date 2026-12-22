@@ -1,8 +1,12 @@
 import {DataTexture} from 'three';
 
+// Coverage radii in dots. The widest has to reach the middle of the body, or
+// everything further in than that comes out flat and faces the viewer.
+export const heroRadii=[2,5,10],bossRadii=[6,16,38];
+
 // Estimate rounded volume from coverage at several scales. Ignore ink
 // luminance so eyes, cheeks and markings stay painted on the surface.
-export function bakeNormals(rgba,out,w=64,h=64){
+export function bakeNormals(rgba,out,w=64,h=64,radii=heroRadii){
   const stride=w+1;
   const sum=new Int32Array(stride*(h+1));
   for(let y=0;y<h;y++){
@@ -25,7 +29,7 @@ export function bakeNormals(rgba,out,w=64,h=64){
       continue;
     }
     let nx=0,ny=0;
-    for(const r of [2,5,10]){
+    for(const r of radii){
       nx+=box(x-r,y,r)-box(x+r,y,r);
       ny+=box(x,y+r,r)-box(x,y-r,r);
     }
@@ -39,7 +43,7 @@ export function bakeNormals(rgba,out,w=64,h=64){
 
 // Keep only recently displayed cels resident, including the fitted +60
 // and attack textures. Do not rescale rectangular sheets into square maps.
-export function normalLibrary(w=64,h=64){
+export function normalLibrary(w=64,h=64,radii=heroRadii){
   const cache=new Map();
   const canvas=document.createElement('canvas');
   canvas.width=w;
@@ -70,7 +74,7 @@ export function normalLibrary(w=64,h=64){
         ctx.drawImage(image,index.x*sw,index.y*sh,sw,sh,0,0,w,h);
         rgba=ctx.getImageData(0,0,w,h).data;
       }
-      bakeNormals(rgba,map.image.data,w,h);
+      bakeNormals(rgba,map.image.data,w,h,radii);
       map.userData.sourceVersion=atlas.version;
       map.needsUpdate=true;
     }

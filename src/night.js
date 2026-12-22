@@ -9,6 +9,8 @@ const lightHeight=2.38;
 // Each light's xyz and intensity also drive its visible glow in the scene.
 export const nightLightGLSL=`
   uniform vec3 lantern;
+  // Towards the moon, along the ground shadow it casts in shadowDirection.
+  const vec3 moonRay=vec3(-.231,.642,-.732);
   uniform vec4 flies[${count}];
   float lampLight(vec3 p){
     vec3 delta=lantern-p;

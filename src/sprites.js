@@ -73,7 +73,7 @@ import screwAxes from '../sprites/autosprite/classic/screw-axis.json';
 import {screwOffset} from './classic-motion.js';
 import designB from '../raw/pikachu/agy-frames/idle-b.png';
 import designC from '../raw/pikachu/agy-frames/idle-c.png';
-import {normalLibrary} from './sprite-normal.js';
+import {normalLibrary,bossRadii} from './sprite-normal.js';
 import {headLayers} from './sprite-head.js';
 import {spriteClock} from './anime-gait.js';
 import {frameLibrary,cellSize,ground as sole} from './agy-sheets.js';
@@ -111,7 +111,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   const rearSheet=sheets.run?load(rearWalk):null;
   const frames=idleStudy?frameLibrary(manager):null;
   const normals=night&&idleStudy?.normals?normalLibrary():null;
-  const sheetNormals=night&&castSheet&&sheets.run&&query.get('normals')!=='0'
+  const sheetNormals=night&&castSheet&&query.get('normals')!=='0'
     ?normalLibrary(frameSize[0],frameSize[1]):null;
   const designs=idleStudy?.designs?[load(designB),load(designC)]:null;
   const advanceCel=spriteClock();
@@ -203,7 +203,9 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
             float diffuse=dot(n,ray);
             float band=.17+.48*step(-.08,diffuse)+.55*step(.48,diffuse);
             float glow=lampLight(surface);
-            vec3 moon=ink*vec3(.52,.56,.82);
+            // Out of the lamp's reach the moon alone has to shape the body.
+            float sky=dot(n,mat3(viewMatrix)*moonRay);
+            vec3 moon=ink*vec3(.52,.56,.82)*(.84+.16*step(-.42,sky)+.18*step(.22,sky));
             vec3 gold=ink*vec3(.51,.38,.09);
             vec3 edge=vec3(.23,.2,.08)*step(.68,diffuse)*step(.38,ink.r);
             return moon+glow*(gold*band+edge)+flyLight(surface)*ink*vec3(.46,.6,.15);
@@ -296,7 +298,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   if(bossViews&&query.get('pattern')==='hydro'){load(hydroEye);load(hydroMid);}
   if(bossViews&&query.get('pattern')==='iron'){load(ironEye);load(ironMid);}
   if(bossViews&&query.get('pattern')==='surf'){load(surfEye);load(surfMid);}
-  const bossNormals=bossViews&&night&&query.get('normals')!=='0'?normalLibrary(companion.w,companion.h):null;
+  const bossNormals=bossViews&&night&&query.get('normals')!=='0'?normalLibrary(companion.w,companion.h,bossRadii):null;
   const lockRing=!turtle?new T.Mesh(new T.RingGeometry(.49,.54,48),
     new T.MeshBasicMaterial({color:0xffe08a,transparent:true,side:T.DoubleSide,depthWrite:false})):null;
   if(lockRing){

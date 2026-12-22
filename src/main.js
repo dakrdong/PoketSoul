@@ -18,6 +18,11 @@ import {Opponent} from './combat.js';
 import {lookStep} from './companion-look.js';
 import {Blastoise,bossCamera,lockOffset,bossCover,shellFraming} from './boss.js';
 import {battleHud} from './hud.js';
+import {battleEvents} from './battle-events.js';
+import {timeHold} from './time-hold.js';
+import {impactEffects} from './impact-fx.js';
+import {battleSound} from './sound.js';
+import {Duel} from './duel.js';
 import {motionClock,turtle,tripo,heroName,query,contactInset} from './auto-motion.js';
 import {reviewMotions} from './auto-review.js';
 import vitalsArt from '../sprites/hud/vitals.png';
@@ -107,10 +112,24 @@ showHeight();
 const speedInput=document.querySelector('#speed'), speedVal=document.querySelector('#speedVal');
 const speedLabel=document.querySelector('#speedbar label');
 let timeScale=1,frozen=false;
+const volume={music:.7,effects:.85};
+try{Object.assign(volume,JSON.parse(localStorage.getItem('poketsoul.volume')));}catch{}
+const sound=battleSound(volume);
+function hushSound(){sound.hush(frozen||document.hidden);}
+for(const input of document.querySelectorAll('#volumes input')){
+  input.value=volume[input.name];
+  input.oninput=()=>{
+    volume[input.name]=Number(input.value);
+    sound.mix();
+    try{localStorage.setItem('poketsoul.volume',JSON.stringify(volume));}catch{}
+  };
+  input.onchange=()=>input.blur();
+}
 function freeze(value){
   frozen=value;
+  hushSound();
   canvas.dataset.paused=String(frozen);
-  document.getElementById('paused').hidden=!frozen;
+  document.getElementById('paused').hidden=!frozen||!help.hidden;
 }
 function setSpeed(v){
   timeScale=Math.max(.1,Math.min(2,Math.round(v*20)/20));
@@ -134,7 +153,6 @@ const drawOrbs=player.orbs?orbEffects(stage):null;
 if(drawOrbs){
   document.querySelector('#rollTip span').textContent='회피 · 패링';
   document.querySelector('#guardTip').hidden=false;
-  document.querySelector('#heavyKey').textContent='U';
   document.querySelector('#resources').hidden=false;
 }
 const night=isNight?nightMeadow(scene):null;
@@ -145,10 +163,14 @@ const ironPreview=query.get('pattern')==='iron';
 const surfPreview=query.get('pattern')==='surf';
 const boxPreview=new Map([['boxroll','roll'],['boxspin','spin'],['boxing','mix']]).get(query.get('pattern'));
 const patternPreview=shellPreview||hydroPreview||ironPreview||surfPreview||boxPreview;
+// The real fight. Drills, model studies and ?mind=0 keep the written order.
+const dueling=!turtle&&!studyMode&&!query.has('demo')&&!patternPreview&&!tripo&&query.get('mind')!=='0';
 const startPosition=night?new T.Vector3(patternPreview?-4.5:-1.36,0,1.32):new T.Vector3();
 player.position.copy(startPosition);
 const encounter=!turtle&&!studyMode&&!query.has('demo');
 const drawWater=encounter?waterEffects(stage):null;
+document.body.classList.toggle('duel',dueling);
+document.querySelector('#drill').open=!dueling;
 const framing=bossCamera();
 let boss,bossDir;
 function placeBoss(){
@@ -172,10 +194,22 @@ function placeBoss(){
   }
   bossDir=undefined;
   player.combat.targets.push(boss);
+  if(!dueling)return;
+  boss.water.think();
+  player.mortal=true;
+  // Enough current to raise the barrier for the first exchange.
+  player.combat.energy=40;
+  player.yaw=Math.atan2(boss.position.x-startPosition.x,boss.position.z-startPosition.z);
+  player.followCamera=true;
 }
 placeBoss();
 const {root,display,displayModel,silhouette,displayTarget,ready,caster}=sprites(scene,canvas,night,spriteField||tripo,idleStudy);
 const updateHud=battleHud();
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impactEffects(stage),duel=new Duel();
+const veil=document.querySelector('#veil'),pain=document.querySelector('#pain'),flash=document.querySelector('#flash');
+const banner=document.querySelector('#banner'),again=document.querySelector('#again');
+let curtain=0,ache=0,spark=0,dash=0,finale=false;
 const plants=[];
 const field=meadow(scene,root,plants,night,caster),fx=particles(stage,plants,!night);
 const slash=attackTrails(stage);
@@ -194,9 +228,11 @@ const modelReady=!wantsModel?Promise.resolve():tripo?
 
 const practiceTarget=turtle?new Opponent(0,3.24,Math.PI):null;
 let tracking=turtle&&query.get('look')==='1',headTurn=0;
-const homeRange=turtle?12.64:tripo?5.25:6.32;
+const homeRange=turtle?12.64:tripo?5.25:dueling?6.9:6.32;
+// Behind the hero, a little above the shoulder, with the boss ahead.
+const homeAz=dueling?Math.atan2(startPosition.x-boss.position.x,startPosition.z-boss.position.z):0,homeElevation=.18;
 const framingWidth=.91;
-let mode=turtle?3:0, t=0,az=0,range=homeRange,drag=null, orbit=false;
+let mode=turtle?3:0, t=0,az=homeAz,range=homeRange,drag=null, orbit=false;
 if(/^[0-7]$/.test(query.get('dir')))az=-Number(query.get('dir'))*Math.PI/4;
 let cheer=0, targetCheer=0, sheet=false;
 const centers=turtle?new T.Vector3(-5.6,.14,5.6):new T.Vector3(-2.13,.14,2.1);
@@ -206,6 +242,7 @@ function compareViews(show){
   if(show)focus.copy(player.position.set(0,0,0));
 }
 let previous=0, noticeTimer, orbitDelay=0;
+if(dueling)elevation=homeElevation;
 const focus=startPosition.clone(), eye=new T.Vector3(), look=new T.Vector3();
 if(designs){
   centers.set(-1.82,0,1.82);
@@ -260,8 +297,11 @@ function tell(s) {
 }
 function toggle(show) {
   help.hidden=!show;
+  // A focused control must not keep Space once the panel is gone.
+  if(!show&&help.contains(document.activeElement))document.activeElement.blur();
+  if(dueling)freeze(show);
   button.setAttribute('aria-expanded',String(show));
-  button.setAttribute('aria-label',show?'메뉴 닫기':'조작키와 시연 메뉴');
+  button.setAttribute('aria-label',show?'옵션 닫기':'옵션');
 }
 button.onclick=()=>{toggle(help.hidden);button.blur();};
 const lockOn=spriteLook();
@@ -321,7 +361,10 @@ function reset(){
   placeBoss();
   player.position.copy(startPosition);
   focus.copy(player.position);
-  az=0;viewDir=undefined;selectHeight(initialDegrees,false);range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
+  duel.reset();pace.reset();impacts.clear();sound.clear();
+  ache=spark=dash=0;finale=false;player.fade=0;
+  az=homeAz;viewDir=undefined;selectHeight(initialDegrees,false);
+  if(dueling)elevation=homeElevation;range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
   if(patternPreview&&!query.has('dir'))toggleLock();
   keys.clear();
 }
@@ -372,20 +415,55 @@ if(!turtle&&/^(combo|heavy[1-5])$/.test(demo)){
     else playCombo(Number(demo.at(-1)),true);
   });
 }
+function strike(){
+  if(player.strafe&&(keys.has('ShiftLeft')||keys.has('ShiftRight')))player.heavyAttack(keys,az);
+  else player.lightAttack(keys,az);
+}
+// The browser hides and holds the pointer, so the mouse only looks around.
+// Where it refuses, dragging keeps working and a plain click still attacks.
+const looking=()=>document.pointerLockElement===canvas;
+function capture(){
+  if(!dueling||looking()||!canvas.requestPointerLock||matchMedia('(pointer: coarse)').matches)return;
+  Promise.resolve(canvas.requestPointerLock()).catch(()=>{});
+}
+// A locked pointer already belongs to the canvas and cannot be captured.
+function grab(id){
+  if(!looking())try{canvas.setPointerCapture(id);}catch{}
+}
+function turnView(dx,dy){
+  if(player.lockTarget||frozen)return;
+  az-=dx*.0030;
+  elevation=T.MathUtils.clamp(elevation+dy*.0021,T.MathUtils.degToRad(Math.max(-22,heights[0])),Math.PI/3);
+}
+document.addEventListener('pointerlockchange',()=>{
+  // The lock can arrive between press and release. Do not lose that click.
+  if(looking()&&drag&&drag.btn===0&&!drag.moved&&!frozen){previewMotion=false;strike();}
+  drag=null;
+  if(!looking()&&!document.hidden&&help.hidden&&duel.state==='fight')toggle(true);
+});
+document.addEventListener('visibilitychange',()=>hushSound());
+again.onclick=()=>{reset();again.blur();};
 addEventListener('keydown',e=>{
+  sound.open();
   if(e.ctrlKey||e.metaKey||e.altKey) return;
-  if(e.code==='Escape'){if(help.hidden)setMeasure(false);toggle(false);button.blur();return;}
-  if(e.target instanceof HTMLButtonElement && (e.code==='Space'||e.code==='Enter'))return;
+  if(e.code==='Escape'){if(help.hidden)setMeasure(false);toggle(dueling&&help.hidden);button.blur();return;}
+  if(e.target.closest?.('button,summary') && (e.code==='Space'||e.code==='Enter'))return;
   if(e.code==='Digit9'||e.code==='Pause'){
     if(!e.repeat)freeze(!frozen);
     return;
   }
   if(frozen&&/^(Key[JUYN]|Space)$/.test(e.code))return;
+  // One charge clock, two keys: E sits under the hand that moves.
+  if(!turtle&&e.code==='KeyE'){
+    previewMotion=false;
+    if(!e.repeat&&!frozen){if(sheet)reset();targetCheer=0;keys.add('KeyY');}
+    return;
+  }
   if(!turtle&&e.code==='KeyQ'){
     if(!e.repeat)toggleLock();
     return;
   }
-  if(/^Key[EFKLQTXZ]$/.test(e.code))return;
+  if(/^Key[EFKLQTXZ]$/.test(e.code)||dueling&&e.code==='KeyR'&&frozen)return;
   if(turtle&&/^Key[BGIJMOUY]$/.test(e.code))return;
   if(previewMotion&&/^(Key[WASDJUYN]|Space|Arrow)/.test(e.code))previewMotion=false;
   if(turtle&&e.code==='Space'){e.preventDefault();return;}
@@ -396,7 +474,8 @@ addEventListener('keydown',e=>{
   if(e.repeat)return;
   switch(e.code){
     case 'KeyH':case 'Slash':toggle(help.hidden);break;
-    case 'KeyR':case 'Digit1':reset();break;
+    case 'KeyR':if(dueling)player.drinkFlask();else reset();break;
+    case 'Backspace':case 'Digit1':reset();break;
     case 'Digit2':reset();az=-Math.PI/2;break;
     case 'Digit3':reset();az=Math.PI;break;
     case 'Digit4':{const show=!sheet;reset();compareViews(show);break;}
@@ -434,10 +513,11 @@ addEventListener('keydown',e=>{
     case 'KeyE':player.zap();break;
   }
 });
-addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('keyup',e=>keys.delete(e.code==='KeyE'?'KeyY':e.code));
 addEventListener('blur',()=>{player.endGuard();keys.clear();drag=null;canvas.classList.remove('moving');});
 canvas.addEventListener('pointerdown',e=>{
-  if(!help.hidden){toggle(false);return;}
+  sound.open();
+  if(!help.hidden){toggle(false);capture();return;}
   if(sheet) reset();
   if(!turtle&&e.button===1){
     e.preventDefault();
@@ -449,16 +529,22 @@ canvas.addEventListener('pointerdown',e=>{
       previewMotion=false;
       if(!player.combat.energy&&!player.exhausted)tell('전기 부족');
       player.startGuard(az);
-      canvas.setPointerCapture(e.pointerId);
+      grab(e.pointerId);
     }
     return;
   }
+  if(looking()){
+    if(e.button===0&&!frozen){previewMotion=false;strike();}
+    return;
+  }
+  if(e.button===0&&!frozen)capture();
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,btn:e.button,moved:false};
   orbit=false;
-  canvas.setPointerCapture(e.pointerId);
+  grab(e.pointerId);
   if(e.button===0) canvas.classList.add('moving');
 });
 canvas.addEventListener('pointermove',e=>{
+  if(looking()){turnView(e.movementX,e.movementY);return;}
   if(!drag||drag.id!==e.pointerId)return;
   if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6) drag.moved=true;
   if(drag.btn===0 && drag.moved&&!player.lockTarget){
@@ -472,7 +558,7 @@ canvas.addEventListener('pointerup',e=>{
   if(!drag||drag.id!==e.pointerId)return;
   if(!frozen&&!turtle&&!drag.moved&&ruler.hidden&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=6){
     previewMotion=false;
-    if(drag.btn===0)player.lightAttack(keys,az);
+    if(drag.btn===0)strike();
     if(drag.btn===2&&!player.strafe)player.heavyAttack(keys,az);
   }
   drag=null;canvas.classList.remove('moving');
@@ -490,6 +576,26 @@ canvas.addEventListener('wheel',e=>{
 addEventListener('resize',resize);
 resize();
 const tanHalfFov=Math.tan(T.MathUtils.degToRad(camera.fov*.5));
+// Everything the fight puts over the picture, in real time.
+function overlays(dt){
+  if(!dueling)return;
+  if(duel.advance(dt)){reset();curtain=1;}
+  curtain=Math.max(0,curtain-dt*1.15);
+  veil.style.opacity=Math.max(duel.veil,Math.min(1,curtain*1.3));
+  ache=Math.max(0,ache-dt*2.1);
+  const faint=player.dead?.5:player.hp<=28?.30+.10*Math.sin(t*5.2):0;
+  pain.style.opacity=Math.max(ache*.72,faint);
+  spark=Math.max(0,spark-dt*1.9);
+  flash.style.opacity=calm?0:spark;
+  const words=duel.words;
+  if(words)banner.textContent=words;
+  banner.dataset.show=String(!!words);
+  banner.dataset.end=duel.state;
+  again.hidden=!duel.encore;
+  const mind=boss.water.mind;
+  sound.play(duel.state==='lost'?'defeat':duel.state==='won'?(duel.encore?'field':duel.age>1?'victory':null):
+    player.combat.targets[0]===boss&&mind.awake?(mind.enraged?'fury':'battle'):'field',duel.state==='won'?.5:1.1);
+}
 function tick(now){
   const rawDt=Math.min(.05,(now-previous)/1000);
   previous=now;
@@ -500,13 +606,26 @@ function tick(now){
   }
   const wasRolling=player.strafe&&player.roll>0;
   if(boss)boss.water.disabled=sheet||!ruler.hidden;
-  const dt=frozen?0:player.advance(rawDt*timeScale,keys,az);
+  const dt=frozen?0:player.advance(pace.advance(rawDt*timeScale),keys,az);
+  const events=observe(player,boss);
+  const gapToBoss=boss?boss.position.distanceTo(player.position):Infinity;
+  pace.react(events,1-T.MathUtils.smoothstep(gapToBoss,3,12));
+  impacts.react(events,player,boss);
+  duel.react(events);
+  sound.react(events,player,boss,az);
+  sound.advance(dt,player);
+  for(const e of events){
+    if(e.type==='hurt')ache=Math.max(ache,e.heavy?1:.62);
+    if(e.type==='heal')ache=0;
+    if(e.type==='parry')spark=.16;
+    if(e.type==='kill'||e.type==='stagger')spark=.24;
+  }
   const continuing=wasRolling&&['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k));
   if(continuing&&!player.roll)player.speed=player.stance=1;
   t+=dt;
   const preview=previewMotion?motionDemo(demo,t,player.strides):null;
   if(player.atkEvent){
-    tell(player.atkEvent);
+    if(!dueling)tell(player.atkEvent);
     player.atkEvent=null;
   }
   const acting=player.speed>.01 || player.busy() || player.jump;
@@ -518,14 +637,25 @@ function tick(now){
   const atkGlow=(player.atk==='atk5'||player.atk==='atk_heavy')?Math.sin(Math.PI*player.atkT)*.85:0;
   const combat=player.combat,current=combat.targets[0];
   const target=sheet||(current?.isBoss&&(!current.hp||!ruler.hidden))?null:current;
-  if(player.lockTarget&&player.lockTarget!==target)clearLock();
+  // The beaten boss stays in the picture until the last dot has gone.
+  const body=duel.state==='won'&&current===boss&&!boss.hp&&duel.remains>0&&!sheet?boss:null;
+  if(player.lockTarget&&player.lockTarget!==target){
+    if(body){lockOn.clear();player.lockTarget=null;finale=true;}
+    else clearLock();
+  }
   const locked=!!player.lockTarget;
-  const frame=framing.sample(az,player,target?.isBoss?target:null,locked,frozen?0:rawDt,camera.aspect);
+  const frame=framing.sample(az,player,target?.isBoss?target:body,locked||finale&&duel.age<2.7,frozen?0:rawDt,camera.aspect);
+  if(boss){
+    boss.fade=1-duel.remains;
+    boss.down=duel.state==='won'?duel.age:0;
+    boss.rattle=pace.holding&&combat.strike?.hits.includes(boss)&&combat.time-combat.strike.time<.2?pace.rattle:0;
+  }
+  player.fade=duel.state==='lost'?T.MathUtils.smoothstep(duel.age,1.3,2.9)*.98:0;
   if(frame){
     az=frame.az;
     if(locked&&!player.busy()&&!player.runningForward&&!player.landing?.pose)player.yaw=az+Math.PI;
   }
-  let subject=target;
+  let subject=target??body;
   if(tracking&&!sheet&&!target){
     // A world-space path, independent of camera orbit and player motion.
     practiceTarget.position.x=3.45*Math.sin(t*1.28);
@@ -536,7 +666,8 @@ function tick(now){
   }
   const voltage=combat.powered?.84+.14*Math.sin(t*23):combat.charging?.2+combat.energy*.006:0;
   const glow=Math.max(Math.sin(Math.PI*player.spark),dashGlow,atkGlow,showTrails?voltage:0);
-  updateHud(combat,target,player);
+  updateHud(combat,target??(body&&duel.age<1.6?body:null),player);
+  overlays(frozen?0:rawDt);
   if(player.speed>.12||player.busy()||player.jump) targetCheer=0;
   cheer=T.MathUtils.damp(cheer,targetCheer,10,dt);
   focus.lerp(player.position,1-Math.exp(-dt*(player.backstep?48:17)));
@@ -551,7 +682,9 @@ function tick(now){
       (1-T.MathUtils.smoothstep(player.atkT,.64,1)):0;
   eye.y=(turtle?1.92:.97)-.136*player.speed-.46*frameWide;
   const pullback=frameWide?(electric[strong].reach-1.8)*frameWide*(1.1+2.4*Math.max(0,Math.sin(elevation))):0;
-  let distance=ruler.hidden?(range+pullback+training*1.25)*Math.max(1,(sheet?(turtle?2.26:1.78):tracking?1.16:framingWidth)/camera.aspect)
+  // Fall back a little at a run and close in again when the hero stops.
+  dash=T.MathUtils.damp(dash,dueling&&player.runningForward?1:0,3.2,dt);
+  let distance=ruler.hidden?(range+pullback+.85*dash+training*1.25)*Math.max(1,(sheet?(turtle?2.26:1.78):tracking?1.16:framingWidth)/camera.aspect)
     :measureRange*Math.max(1,.6/camera.aspect,480/innerHeight);
   let cameraPitch=wantsModel?orbitPitch(elevation,eye.y,distance):elevation;
   const shell=target?.water?.shell?target.water:null;
@@ -605,7 +738,7 @@ function tick(now){
     root.position.z+=state.motion.z;
   }
   root.rotation.y=player.yaw;
-  const useModel=drawModel&&!action.startsWith('power')&&(tripo||action==='idle'||action==='run'||action==='roll'||action==='charge'||!!player.atk||action==='atk4');
+  const useModel=drawModel&&!action.startsWith('power')&&(tripo||!player.dead&&!player.drink&&!player.hit&&(action==='idle'||action==='run'||action==='roll'||action==='charge'||!!player.atk||action==='atk4'));
   const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?(designs&&!idleStudy.side?0:2):viewDir;
   if(turtle){
     headTurn=state.motion.index===0?lookStep(player,subject,headTurn):0;
@@ -681,6 +814,12 @@ function tick(now){
     camera.position.add(shake);
     look.add(shake);
   }
+  if(showTrails&&!sheet&&ruler.hidden){
+    const dot=distance*2*tanHalfFov/180,jolt=pace.shake();
+    const push=new T.Vector3(Math.cos(az)*jolt.x*dot,jolt.y*dot,-Math.sin(az)*jolt.x*dot);
+    camera.position.add(push);
+    look.add(push);
+  }
   camera.lookAt(look);
   camera.updateMatrixWorld();
   if(!ruler.hidden){
@@ -706,6 +845,7 @@ function tick(now){
   pixels(player,state,dt,showTrails&&!sheet&&!turtle);
   drawBarrier?.(player,t);
   drawOrbs?.(player.orbs,player,t);
+  if(!sheet)impacts.draw(frozen?0:rawDt*timeScale,boss,cameraPitch);
   if(drawWater){
     const water=target?.water?.active?target.water:null;
     drawWater(water,az,dir,pitch,player,cover);
@@ -719,6 +859,13 @@ function tick(now){
     canvas.dataset.surfHits=water?.surf?water.contacts.join(','):'';
     canvas.dataset.bossHeight=(water?.height??0).toFixed(3);
     canvas.dataset.stamina=player.stamina.toFixed(2);
+    canvas.dataset.hp=player.hp;
+    canvas.dataset.flasks=player.flasks;
+    canvas.dataset.bossHp=boss.hp;
+    canvas.dataset.stun=boss.stun.toFixed(2);
+    canvas.dataset.gap=gapToBoss.toFixed(2);
+    canvas.dataset.duel=duel.state;
+    canvas.dataset.phase=boss.water.mind?.phase??'';
     canvas.dataset.blockDelay=player.blockDelay.toFixed(3);
     canvas.dataset.parry=String(!!water?.incoming(player));
   }

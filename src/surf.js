@@ -62,7 +62,7 @@ export function surfHit(w,player,i,damage){
     if(i===2&&player.guarding)w.surfShield={position:player.position.clone(),yaw:player.yaw};
     const dx=w.origin.x-player.position.x,dz=w.origin.z-player.position.z;
     player.yaw=Math.atan2(dx,dz)+(i===1?Math.PI:0);
-    player.startHit();
+    player.startHit(false,i===2?36:18);
   }
   w.contacts[i]=w.outcome;
   w.surfContact={i,time:t,position:player.position.clone(),result:w.outcome};

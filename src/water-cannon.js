@@ -5,12 +5,15 @@ import {landingStance} from './shell-motion.js';
 import {hydroRange,pressure} from './hydro.js';
 import {ironRange,ironHit,moveIron,startCounter} from './iron.js';
 import {surfHit,surfThreat,deflectSurf} from './surf.js';
+import {BossMind,bearing,duelHealth} from './boss-mind.js';
 import {boxingHit,boxingRange,moveBoxing,pivotBoxing,lowArrival,lowThreat} from './boxing.js';
 
 const score=compileScore(blastoiseScore);
 export const splashRadius=.94,returnTime=.42,returnDamage=32;
 export const rainRadius=1.3,slamRadius=1.45;
 export const shellRadii=[3.2,3.45,3.45,3.65];
+// What each contact costs the hero, out of 100.
+const harm={shell:[20,16,16,36],water:20,rush:24,rain:10,slam:28};
 export const slideLength=1.28,shellPeak=4.2;
 const facing=(from,to)=>Math.atan2(to.x-from.x,to.z-from.z);
 
@@ -32,6 +35,17 @@ export class WaterCannon{
     this.clock.reset();
     this.clearVolley();
   }
+  // Hand the choice of attack to the mind. Drills keep the written order.
+  think(random=Math.random){
+    const {catalog}=score,moves=Object.fromEntries(catalog);
+    const box=moves.boxing;
+    // The branch is still fixed before the first frame of the shared tell.
+    Object.defineProperty(moves,'boxing',{enumerable:true,get:()=>random()<.5?box.roll:box.spin});
+    this.mind=this.clock.mind=new BossMind(moves,random);
+    this.boss.hp=this.boss.maxHp=duelHealth;
+    this.reset();
+  }
+  get roaming(){return !!this.mind&&this.clock.time<0;}
   clearVolley(){
     this.outcome=this.parry=this.slamResult=this.slamParry='';
     this.curtainResult='';
@@ -187,7 +201,7 @@ export class WaterCannon{
       // A direct landing has no horizontal direction. Keep the hero's facing.
       if(player.position.distanceToSquared(this.boss.position)>1e-8)
         player.yaw=facing(player.position,this.boss.position);
-      player.startHit(i===3);
+      player.startHit(i===3,harm.shell[i]);
     }
     this.contacts.push(this.outcome);
   }
@@ -199,7 +213,7 @@ export class WaterCannon{
     else{
       this.outcome='hit';
       player.yaw=facing(player.position,this.boss.position);
-      player.startHit();
+      player.startHit(false,this.far?harm.rush:harm.water);
     }
   }
   land(player,shell){
@@ -208,7 +222,7 @@ export class WaterCannon{
     else if(player.blockImpact(.40,15))shell.result='block';
     else{
       shell.result='hit';
-      player.startHit(true);
+      player.startHit(true,harm.rain);
     }
   }
   slam(player){
@@ -221,7 +235,7 @@ export class WaterCannon{
     else{
       this.slamResult='hit';
       player.yaw=facing(player.position,this.boss.position);
-      player.startHit();
+      player.startHit(false,harm.slam);
     }
   }
   approach(player){
@@ -254,12 +268,14 @@ export class WaterCannon{
     this.slamAim.z+=1.72*c+.92*s;
   }
   advance(player,dt){
+    const {boss,clock,mind}=this;
+    mind?.watch(boss,player,dt);
     if(!this.active){this.reset();return;}
-    const {boss,clock}=this;
+    if(mind&&player.dead&&clock.time<0){mind.speed=0;return;}
     clock.advance(dt,(event,move,i)=>{
       if(event==='tell'){
         this.clearVolley();
-        if(this.far||this.shell||this.hydro||this.iron||this.surf||this.boxing)boss.yaw=facing(boss.position,player.position);
+        if(mind||this.far||this.shell||this.hydro||this.iron||this.surf||this.boxing)boss.yaw=facing(boss.position,player.position);
         if(this.hydro||this.surf||this.boxing)this.origin.copy(boss.position);
       }else if(move.boxing){
         if(event==='pivot')pivotBoxing(this,player);
@@ -299,8 +315,9 @@ export class WaterCannon{
         this.resolve(player);
       }else if(event==='fall')this.land(player,this.shells[i]);
       else if(event==='slam')this.slam(player);
-    },boss.position.distanceTo(player.position));
-    if(this.boxing)moveBoxing(this);
+    },boss.position.distanceTo(player.position),mind?bearing(boss,player):0);
+    if(this.roaming)mind.roam(boss,player,clock,dt);
+    else if(this.boxing)moveBoxing(this);
     else if(this.iron){
       if(this.ironCaught&&clock.move.counter)startCounter(this,player);
       moveIron(this);

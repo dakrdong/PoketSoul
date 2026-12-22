@@ -1,0 +1,217 @@
+// Contact effects for the duel, drawn with the same dot painter as the rest
+// of the field. Everything is anchored in world space and driven by events.
+import {Vector3} from 'three';
+import {gold,ice,water,earth,ramp,ripple,streak,star,tau,clamp} from './pixel-stage.js';
+import {rng} from '../vendor/pixelfx/src/core/index.js';
+import {crackle,zigzag} from '../vendor/pixelfx/src/fx/lightning/_lib.js';
+
+const {sin,cos,PI}=Math;
+const blood=ramp('2a0f24 5b1530 98203a d8374a ff6a5c ffa98a ffe3c4 ffffff');
+const leaf=ramp('17301f 24563a 3b8a4c 79c556 c6ee6a f3ffa6 fffcd8 ffffff');
+// How high the blow lands on the shell, its size, and the angle of the cut.
+const blows={
+  atk1:[1.05,.62,-.5],atk2:[1.15,.68,.6],atk3:[.95,.86,.08],atk4:[1.95,.84,-1.2],atk5:[1.1,1.15,1.45],
+  power1:[1.05,.84,.75],power2:[1.1,1.25,.05],power3:[1.3,1.45,0],atk_heavy:[1.35,1.15,0],counter:[1.35,.8,.4]
+};
+const easeOut=u=>1-(1-u)**3;
+
+export function impactEffects(stage){
+  const live=[],motes=[],R=rng(9,41);
+  let seed=1;
+  const spawn=(type,at,life,more)=>{if(live.length<40)live.push({type,at:at.clone(),age:0,life,seed:seed++,...more});};
+  function shards(at,n,{speed=3,up=2.2,c=gold,size=.05,life=.42,gravity=9}={}){
+    for(let i=0;i<n&&motes.length<190;i++){
+      const a=(i+R.range(0,1))*tau/n,v=speed*R.range(.35,1);
+      motes.push({at:at.clone(),v:new Vector3(sin(a)*v,up*R.range(.3,1.2),cos(a)*v),age:0,life:life*R.range(.6,1.2),size:size*R.range(.6,1.3),c,gravity,trail:true});
+    }
+  }
+  function rise(at,n,{radius=.6,height=.4,c=leaf,life=1.1,speed=1.3,size=.045}={}){
+    for(let i=0;i<n&&motes.length<190;i++){
+      const a=R.range(0,tau),r=radius*Math.sqrt(R.range(0,1));
+      motes.push({at:at.clone().add(new Vector3(sin(a)*r,R.range(0,height),cos(a)*r)),v:new Vector3(sin(a)*.12,speed*R.range(.4,1),cos(a)*.12),
+        age:-R.range(0,.3),life:life*R.range(.6,1.2),size:size*R.range(.7,1.4),c,gravity:-.4});
+    }
+  }
+  function contact(player,target,y){
+    const at=player.position.clone().sub(target.position).setY(0);
+    const gap=at.length();
+    if(gap>1e-6)at.multiplyScalar(Math.min(target.isBoss?.95:.3,gap*.6)/gap);
+    return at.add(target.position).setY(y+player.height*.4);
+  }
+  const draw={
+    // A cut that opens along its own direction, then thins from the tail.
+    slash(p,e,x,y,s,u){
+      const size=e.size*s,[ca,sa]=[cos(e.angle),sin(e.angle)],head=clamp(u/.22),tail=clamp((u-.2)/.8)**1.6;
+      const at=v=>{const k=2*v-1,b=.26*(1-k*k)*e.bend;return [x+size*(ca*k-sa*b),y+size*(sa*k+ca*b)];};
+      for(const [w,i] of [[1,1],[.72,3],[.46,5],[.24,7]])for(let j=0;j<14;j++){
+        const a=tail+(head-tail)*j/14,b=tail+(head-tail)*(j+1)/14,m=(a+b)/2;
+        const width=w*size*.24*sin(PI*m)*(1-.6*u);
+        if(width>.4)p.beam(...at(a),...at(b),width,e.c[i]);
+      }
+    },
+    flare(p,e,x,y,s,u){
+      const r=e.size*s*(.45+.75*easeOut(u)),fade=1-u;
+      if(u<.45)p.glow(x,y,r*1.15,e.c[4],.75*(1-u/.45));
+      for(let i=0;i<e.rays;i++){
+        const a=e.angle+i*tau/e.rays+.2*sin(e.seed*3+i*5),long=i%2?.62:1;
+        const from=r*(.12+.7*u),to=r*long*(1.02+.1*sin(i*9+e.seed));
+        if(to<=from)continue;
+        for(const [w,c] of [[.17,e.c[2]],[.10,e.c[5]],[.045,e.c[7]]])
+          p.beam(x+cos(a)*from,y+sin(a)*from,x+cos(a)*to,y+sin(a)*to,Math.max(1,w*r*fade),c);
+      }
+      if(u<.35)p.circle(x,y,r*.30*(1-u/.35)+1,e.c[7]);
+    },
+    ring(p,e,x,y,s,u){
+      const r=e.size*s*(.18+.95*easeOut(u));
+      const w=Math.max(1,Math.min(5,.15*r)*(1-u));
+      ripple(p,x,y,r+1,e.squeeze??.94,e.c[3],w+1.5,e.seed+3*u,.2+u*1.1);
+      ripple(p,x,y,r,e.squeeze??.94,e.c[5],w,e.seed+3*u,.2+u*1.1);
+      if(u<.6)ripple(p,x,y,r*.8,e.squeeze??.94,e.c[7],1,-e.seed,.4+u);
+    },
+    // Residual current crawling over the shell after an electric blow.
+    arcs(p,e,x,y,s,u){
+      const frame=Math.floor(e.age*22),q=rng(e.seed,frame);
+      for(let i=0;i<e.count;i++){
+        const a=q.range(0,tau),r=e.size*s*q.range(.2,.6),b=a+q.range(1.2,2.8),d=e.size*s*q.range(.5,1);
+        crackle(p,zigzag(q,x+cos(a)*r,y+sin(a)*r*1.1,x+cos(b)*d,y+sin(b)*d*1.1,.3,.5),(1-u)**.6*.95,e.c,.2);
+      }
+    },
+    cross(p,e,x,y,s,u){
+      // Four long points, the fixed sign for a perfect answer.
+      const r=e.size*s*(1-.55*u),w=Math.max(1,Math.min(5,r*.12)*(1-u));
+      p.glow(x,y,r*.9*(1-u),e.c[4],.7);
+      for(const [a,k] of [[0,1.5],[PI/2,1],[PI/4,.5],[-PI/4,.5]])for(const d of [-1,1]){
+        // Three nested spikes, each shorter and hotter, taper the point.
+        for(const [len,wide,ink] of [[1,.5,3],[.72,1,5],[.42,1.5,6],[.62,.45,7]])
+          p.beam(x,y,x+d*cos(a)*r*k*len,y+d*sin(a)*r*k*len,Math.max(1,w*wide*(k>.6?1:.6)),e.c[ink]);
+      }
+    }
+  };
+  const flat={
+    shock(p,e,x,y,s,u){
+      const r=e.size*s*easeOut(u);
+      for(const [k,c,w] of [[1,e.c[2],.07],[.97,e.c[5],.045],[.93,e.c[7],.018]])ripple(p,x,y,r*k,e.squeeze,c,Math.max(1,Math.min(6,w*r)*(1-u)),e.seed,u*1.2);
+    },
+    crack(p,e,x,y,s,u){
+      const q=rng(e.seed,2),r=e.size*s*Math.min(1,u*9),n=9;
+      for(let i=0;i<n;i++){
+        const a=i*tau/n+q.range(-.2,.2),k=r*q.range(.55,1),mx=x+cos(a+.16)*k*.5,my=y+sin(a+.16)*k*.5*e.squeeze;
+        const c=earth[u<.7?0:1],w=Math.max(1,.05*r*(1-u));
+        p.beam(x+cos(a)*r*.12,y+sin(a)*r*.12*e.squeeze,mx,my,w,c);
+        p.line(mx,my,x+cos(a)*k,y+sin(a)*k*e.squeeze,c);
+      }
+    }
+  };
+  const quake=(at,size=2.4)=>{
+    spawn('crack',at,1.5,{size,c:earth,flat:true});
+    spawn('shock',at,.42,{size:size*1.25,c:earth,flat:true});
+    shards(at,18,{speed:4.2,up:3.4,c:earth,size:.085,life:.55});
+  };
+  return {
+    clear(){live.length=motes.length=0;},
+    react(events,player,boss){
+      for(const e of events)switch(e.type){
+        case 'strike':{
+          const [y,size,angle]=blows[e.action]??blows.atk1,k=e.target.isBoss?1:.62;
+          const at=contact(player,e.target,y*k),c=e.boost?ice:gold,big=e.action==='atk5'||e.action==='power2'||e.action==='power3'||e.action==='atk_heavy';
+          const grow=e.action==='atk_heavy'?.8+.12*e.level:1;
+          if(e.action!=='atk_heavy'&&e.action!=='power3')spawn('slash',at,big?.30:.20,{size:size*k*grow,angle,bend:e.action==='atk2'?-1:1,c});
+          if(e.action==='power1')spawn('slash',at,.22,{size:size*k*.8,angle:angle+.28,bend:-1,c});
+          spawn('flare',at,big?.26:.15,{size:size*k*grow*(big?.95:.62),angle:angle+.4,rays:big?12:7,c});
+          if(big){
+            spawn('ring',at,.32,{size:size*k*grow,c});
+            spawn('arcs',at,.46,{size:size*k*1.1,count:e.action==='power3'||e.level>3?5:3,c});
+          }else if(e.volts)spawn('arcs',at,.24,{size:size*k,count:2,c});
+          shards(at,big?18:7,{speed:big?4.6:2.8,c,size:big?.07:.048});
+          break;
+        }
+        case 'parry':{
+          const at=player.position.clone().lerp(boss?.position??player.position,.24).setY(1.0);
+          spawn('cross',at,.34,{size:1.25,c:gold});
+          spawn('ring',at,.36,{size:1.5,c:ice});
+          shards(at,16,{speed:5,up:2.6,c:ice,size:.05,life:.36});
+          break;
+        }
+        case 'block':case 'clang':{
+          const at=player.position.clone().add(new Vector3(sin(player.yaw)*.6,.75,cos(player.yaw)*.6));
+          spawn('flare',at,.16,{size:.7,angle:.3,rays:8,c:ice});
+          shards(at,9,{speed:3.4,c:e.type==='clang'?gold:ice});
+          break;
+        }
+        case 'shatter':shards(player.position.clone().setY(.7),26,{speed:4.4,up:3,c:ice,size:.08,life:.6});break;
+        case 'hurt':{
+          const at=player.position.clone().setY(.55);
+          spawn('flare',at,e.heavy?.26:.18,{size:e.heavy?1.15:.72,angle:.2,rays:e.heavy?12:8,c:blood});
+          shards(at,e.heavy?18:8,{speed:e.heavy?4.4:2.6,c:blood});
+          if(e.heavy)spawn('ring',at,.3,{size:1.1,c:blood});
+          break;
+        }
+        case 'heal':
+          rise(player.position,26);
+          spawn('shock',player.position,.6,{size:1.1,c:leaf,flat:true});
+          break;
+        case 'death':rise(player.position,24,{c:ice,life:2,speed:.8,radius:.4});break;
+        case 'stagger':{
+          const at=contact(player,boss,1.5);
+          spawn('ring',at,.5,{size:2.4,c:ice});
+          spawn('flare',at,.4,{size:1.9,angle:.1,rays:14,c:ice});
+          shards(at,30,{speed:5.4,up:4,c:ice,size:.085,life:.7});
+          quake(boss.position,2.1);
+          break;
+        }
+        case 'kill':{
+          const at=contact(player,boss,1.4);
+          spawn('cross',at,.6,{size:2.6,c:gold});
+          spawn('ring',at,.7,{size:3.4,c:gold});
+          shards(at,40,{speed:6,up:4.6,c:gold,size:.09,life:1});
+          break;
+        }
+        case 'enrage':
+          for(let i=0;i<3;i++)spawn('shock',boss.position,.75+.2*i,{size:3+2.2*i,c:water,flat:true});
+          spawn('ring',boss.position.clone().setY(1.7),.7,{size:3.4,c:water});
+          shards(boss.position.clone().setY(1.2),44,{speed:5.4,up:5,c:water,size:.10,life:.95});
+          break;
+        case 'tread':{
+          const side=(Math.round(boss.water.mind.stride/1.16)%2?1:-1)*.55;
+          const at=boss.position.clone().add(new Vector3(cos(boss.yaw)*side,.05,-sin(boss.yaw)*side));
+          for(let i=0;i<6;i++)motes.push({at:at.clone(),v:new Vector3(R.range(-1,1),R.range(.3,.9),R.range(-1,1)),age:0,life:.45,size:R.range(.06,.12),c:earth,gravity:1.2});
+          break;
+        }
+      }
+    },
+    // dt is real time, so sparks keep flying while a blow holds the scene.
+    draw(dt,boss,pitch){
+      const p=stage.p,squeeze=Math.max(.16,sin(pitch));
+      if(boss?.hp>0&&boss.water?.mind?.phase===2&&!boss.stun&&R.range(0,1)<dt*34)
+        rise(boss.position,1,{radius:1.25,height:1.9,c:water,life:.8,speed:2.1,size:.06});
+      if(boss?.hp&&boss.stun&&R.range(0,1)<dt*8)spawn('arcs',boss.position.clone().setY(1.5),.22,{size:1.5,count:2,c:ice});
+      if(boss&&!boss.hp&&boss.fade>0&&boss.fade<1)rise(boss.position,1+Math.floor(dt*60),{radius:1.2,height:2.6*(1-boss.fade)+.3,c:gold,life:1.6,speed:1.5,size:.06});
+      for(let i=live.length-1;i>=0;i--){
+        const e=live[i];
+        e.age+=dt;
+        const u=e.age/e.life;
+        if(u>=1){live.splice(i,1);continue;}
+        const a=stage.project(e.at,e.flat?.04:e.at.y);
+        if(a.depth<.4)continue;
+        if(e.flat)flat[e.type](stage.ground,Object.assign(e,{squeeze}),a.x,a.y,a.scale,u);
+        else draw[e.type](p,e,a.x,a.y,a.scale,u);
+      }
+      for(let i=motes.length-1;i>=0;i--){
+        const m=motes[i];
+        m.age+=dt;
+        if(m.age<0)continue;
+        const u=m.age/m.life;
+        if(u>=1||m.at.y<0){motes.splice(i,1);continue;}
+        const from=m.trail?m.at.clone().addScaledVector(m.v,-.026):null;
+        m.at.addScaledVector(m.v,dt);
+        m.v.y-=m.gravity*dt;
+        const a=stage.project(m.at);
+        if(a.depth<.4)continue;
+        const size=Math.max(1,m.size*a.scale*(1-u*u));
+        if(from&&size>1.2)streak(p,a,stage.project(from),size,m.c);
+        else if(size>2.6)star(p,a.x,a.y,size*.8,m.c[u<.5?6:4]);
+        else p.rect(Math.round(a.x),Math.round(a.y),Math.ceil(size),Math.ceil(size),m.c[u<.35?7:u<.7?5:3]);
+      }
+    }
+  };
+}

@@ -187,7 +187,7 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
   if(tide&&(!middle||!catalog.get(tide)?.surf))throw Error('파도타기 분기를 확인하세요.');
   if(close?.alternate&&!catalog.get(close.alternate)?.counter)throw Error('철벽 반격 분기를 확인하세요.');
   if(close?.basic&&!catalog.get(close.basic)?.roll?.boxing)throw Error('권투 분기를 확인하세요.');
-  return {beat,leadIn:leadIn*beat,sequence,middle:catalog.get(middle),tide:catalog.get(tide),range:range&&{min:range.min,move:catalog.get(range.id)},
+  return {beat,leadIn:leadIn*beat,catalog,sequence,middle:catalog.get(middle),tide:catalog.get(tide),range:range&&{min:range.min,move:catalog.get(range.id)},
     close:close&&{max:close.max,move:catalog.get(close.id),alternate:catalog.get(close.alternate),basic:catalog.get(close.basic)}};
 }
 
@@ -214,6 +214,7 @@ export class PatternClock{
     this.selected=null;
     this.cursor=0;
     this.time=-this.score.leadIn;
+    if(this.mind){this.mind.plan=null;this.mind.speed=0;}
   }
   get move(){return this.selected??this.score.sequence[this.index];}
   get phase(){
@@ -283,16 +284,30 @@ export class PatternClock{
   }
   get boundary(){
     const t=this.time,m=this.move;
-    const end=t<0?0:m.markers[this.cursor]?.at??m.next;
+    // A thinking boss moves on as soon as the punish window has closed.
+    const end=t<0?0:m.markers[this.cursor]?.at??(this.mind?Math.min(m.recover,m.next):m.next);
     return end-t;
   }
-  advance(dt,emit,distance){
+  advance(dt,emit,distance,angle=0){
     while(dt>1e-10){
       const left=this.boundary;
       if(dt<left-1e-10){this.time+=dt;return;}
       dt-=left;
       const m=this.move,mark=m.markers[this.cursor];
-      if(this.time<0||!mark){
+      if(this.mind&&(this.time<0||!mark)){
+        const {mind}=this;
+        const ready=this.time<0&&mind.ready(distance,angle);
+        if(ready){
+          this.selected=ready;
+          this.time=0;
+          this.cursor=0;
+          emit('tell',ready);
+        }else{
+          this.time=this.time<0?-.08:-mind.rest(distance,Math.abs(angle)>2);
+          this.selected=null;
+          this.cursor=0;
+        }
+      }else if(this.time<0||!mark){
         // Insert a close punish only after a regular attack. Neither branch
         // consumes the queued beat or loops the shell attack at point blank.
         const regular=this.time>=0&&!this.selected;

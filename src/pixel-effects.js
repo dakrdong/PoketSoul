@@ -60,6 +60,7 @@ function streaks(p,state,player,t){
     // for contact sparks and the character's surface response.
     return;
   }else if(player.hit){
+    if(player.mortal)return;
     const u=player.hit;
     for(let i=0;i<7;i++){
       const a=i*.898,r=8+u*31;
@@ -169,7 +170,8 @@ export function pixelEffects(scene,canvas,silhouette){
     if(!target)return;
     if(previous!==c.strike){
       previous=c.strike;
-      if(recent && previous.hits.includes(target)){
+      // The duel draws its own contact, at the height of the blow.
+      if(recent && previous.hits.includes(target)&&!(player.mortal&&target.isBoss)){
         const opts={y:-34,seed:target.hits,height:0};
         contact=previous.volts?createFx(shock,{...opts,palette:previous.boost?blue:gold,light:.65})
           :createFx(spark,{...opts,light:.7});
@@ -177,14 +179,15 @@ export function pixelEffects(scene,canvas,silhouette){
       }
     }
     if(!target.stun)dizzy=null;
-    if(!contact&&!target.stun)return;
+    const stunned=target.stun&&!(player.mortal&&target.isBoss);
+    if(!contact&&!stunned)return;
     const frame=clearFrame(victim.frame);
     if(contact){
       contact.draw(frame);
       contact.update(dt*1.6);
       if(contact.done())contact=null;
     }
-    if(target.stun){
+    if(stunned){
       if(!dizzy)dizzy=createFx(stun,{actor:{w:29,y:-72}});
       dizzy.update(dt);dizzy.draw(frame);
       const p=painterFor(frame);

@@ -11,6 +11,7 @@ import power1v2 from '../sprites/autosprite/power/power1_30.png';
 import power1v1 from '../sprites/autosprite/power/power1_0.png';
 import power1v0 from '../sprites/autosprite/power/power1_-30.png';
 import {powers,powerFrame,landingAge} from './power.js';
+import {vitalMotion} from './vitals.js';
 import hop_p60 from '../sprites/autosprite/classic/hop_p60.png';
 import hop_p30 from '../sprites/autosprite/classic/hop_p30.png';
 import hop_00 from '../sprites/autosprite/classic/hop_00.png';
@@ -92,6 +93,8 @@ export function motionClock(){
       return {clip:'walk',index:moving?1+Math.floor((cycle%2+u)*walk.walkCount/2):0};
     }
     if(!player.stance)wasMoving=false;
+    const vital=!tripo&&vitalMotion(player);
+    if(vital)return vital;
     if(player.atk){
       const clip=player.atk==='atk_heavy'?'heavy'+pose.branch:player.atk;
       // Keep the launch pose until a follow-up or an actual drop. Playing

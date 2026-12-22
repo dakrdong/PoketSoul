@@ -1,6 +1,8 @@
 import {powers,quickDistance,quickHeight,landingAge,landingDuration} from './power.js';
+import {enragedHarm} from './boss-mind.js';
 import {GuardSteps} from './guard-steps.js';
 import {PracticeOrbs} from './practice-orbs.js';
+import {maxHealth,flaskCount,flaskHeal,drinkTime,swallowAt,hitTime,heavyHitTime,heavyBlow,shielded} from './vitals.js';
 import { MathUtils, Vector3 } from 'three';
 import {Combat} from './combat.js';
 import {airWindows,fourthLanding} from './animation.js';
@@ -14,6 +16,7 @@ export const sheetPace={walk:2.55,run:4.75};
 // Accelerate off the planted paws and brake before the landing.
 const retreat=u=>1-(1-u)**3*(1+3*u);
 const sprintCost=15,dodgeCost=20;
+const swingCost={atk1:8,atk2:8,atk3:10,atk4:10,atk5:14,atk_heavy:16,power1:14,power2:16,power3:18};
 const OCTANT=Math.PI/4;
 function airArc(progress,[start,end],height){
   if(progress<=start || progress>=end)return 0;
@@ -48,7 +51,14 @@ export class Player {
       this.lockTarget=null;
       this.stamina=100;
       this.exhausted=0;
+      this.hp=maxHealth;
+      this.flasks=flaskCount;
+      this.dead=0;
     }
+    this.drink=0;
+    this.staminaPause=0;
+    this.hitForce=0;
+    this.lastHurt=0;
     this.guarding=false;
     this.blockDelay=0;
     this.guardAge=this.guardBlend=this.guardReach=0;
@@ -81,7 +91,7 @@ export class Player {
     this.impactAge=Infinity;
   }
   startGuard(azimuth){
-    if(!this.strafe||this.blockDelay||this.guarding||this.exhausted||this.busy()||this.jump||this.height||this.combat.energy<=0)return;
+    if(!this.strafe||this.helpless||this.blockDelay||this.guarding||this.exhausted||this.busy()||this.jump||this.height||this.combat.energy<=0)return;
     this._clearCombat();
     this.combat.endCharge();
     this.guarding=this.followCamera=true;
@@ -113,14 +123,42 @@ export class Player {
   }
   spendStamina(amount){
     this.stamina=Math.max(0,this.stamina-amount);
+    this.staminaPause=.45;
     if(this.stamina<1e-8){
       this.stamina=this.runBlend=0;
-      this.exhausted=3;
+      this.exhausted=this.mortal?1.4:3;
       this.endGuard();
     }
   }
+  // Nothing can be started mid-swallow or after a fall.
+  get helpless(){return !!(this.dead||this.drink);}
+  drinkFlask(){
+    if(this.helpless||this.blockDelay||this.guarding||this.exhausted||this.busy()||this.jump||this.height||
+      this.flasks<=0||this.hp>=maxHealth)return false;
+    this._clearCombat();
+    this.combat.endCharge();
+    this.drink=.001;
+    return true;
+  }
+  hurt(amount){
+    if(!amount||this.dead)return;
+    if(this.water?.mind?.phase===2)amount=Math.round(amount*enragedHarm);
+    this.lastHurt=amount;
+    // Practice partners never finish the fight. Only a waking boss can.
+    this.hp=Math.max(this.mortal?0:1,this.hp-amount);
+    if(!this.hp)this.fall();
+  }
+  fall(){
+    this._clearCombat();
+    this.endGuard();
+    this.combat.endCharge();
+    this.roll=this.spark=this.jump=this.dashFwd=this.dashSide=this.hit=this.drink=this.knockdown=0;
+    this.dead=.001;
+    this.lock=Infinity;
+    this.stance=this.speed=this.height=0;
+  }
   busy(){
-    return !!(this.roll||this.spark||this.dashFwd||this.dashSide||this.hit||this.knockdown||this.atk);
+    return !!(this.dead||this.drink||this.roll||this.spark||this.dashFwd||this.dashSide||this.hit||this.knockdown||this.atk);
   }
   _clampStep(dx,dz){
     const nx=this.position.x+dx, nz=this.position.z+dz;
@@ -185,9 +223,11 @@ export class Player {
       this.atkEvent=spec.label;
     }
     this.comboStep=spec.step;
+    // In a real fight every swing is paid for. The parry spin has no input.
+    if(this.mortal&&keys)this.spendStamina(swingCost[name]);
   }
   lightAttack(keys,azimuth){
-    if(this.blockDelay||this.guarding||this.exhausted)return;
+    if(this.helpless||this.blockDelay||this.guarding||this.exhausted)return;
     if(this.parrying||this.hit||this.knockdown||this.roll||this.dashFwd||this.dashSide||this.spark) return;
     if(this.atk){
       // 1~4타 진행 중 입력 시 다음 타 선입력 버퍼링 (5타 중엔 강공격만 예약 가능)
@@ -204,7 +244,7 @@ export class Player {
       inElectricRange(this._atkChainFrom||1,this.position,this.yaw,target);
   }
   heavyAttack(keys,azimuth){
-    if(this.blockDelay||this.guarding||this.exhausted)return;
+    if(this.helpless||this.blockDelay||this.guarding||this.exhausted)return;
     if(this.parrying||this.hit||this.knockdown||this.roll||this.dashFwd||this.dashSide||this.spark) return;
     const from=this.comboStep;
     if(powers[this.atk]?.next)this.queuedAtk='power';
@@ -222,7 +262,7 @@ export class Player {
     else if(this.comboWindow>0)this._launchAtk('atk_heavy',keys,azimuth,from);
   }
   dodge(keys,azimuth){
-    if(powers[this.atk])return;
+    if(this.helpless||powers[this.atk])return;
     if(this.blockDelay||this.exhausted)return;
     if(this.water?.canRollOut&&(this.parrying||this.guarding)){
       this._clearCombat();
@@ -253,7 +293,8 @@ export class Player {
         const h=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
         const v=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
         this.followCamera=true;
-        this.backstep=v>0&&!h;
+        // In the duel a dodge without a direction hops straight back.
+        this.backstep=!h&&(v>0||!!this.mortal&&!v);
         // Commit the dodge type on key-down. A later Shift release or
         // stamina cost must not turn a forward tumble into a side roll.
         const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
@@ -268,14 +309,14 @@ export class Player {
     }
   }
   startJump(){
-    if(this.blockDelay||this.guarding||this.exhausted)return;
+    if(this.helpless||this.blockDelay||this.guarding||this.exhausted)return;
     if(this.lock<=0 && !this.busy() && !this.jump){
       this._clearCombat();
       this.jump=.001;
     }
   }
   startDashFwd(keys,azimuth){
-    if(powers[this.atk])return;
+    if(this.helpless||powers[this.atk])return;
     if(this.blockDelay||this.guarding||this.exhausted)return;
     if(this.hit||this.knockdown||this.spark||this.dashFwd||this.dashSide||this.roll) return;
     if(this.atk && this.atkT<.50) return;
@@ -289,7 +330,7 @@ export class Player {
     }
   }
   startDashSide(sign=1){
-    if(powers[this.atk])return;
+    if(this.helpless||powers[this.atk])return;
     if(this.blockDelay||this.guarding||this.exhausted)return;
     if(this.hit||this.knockdown||this.spark||this.dashFwd||this.dashSide||this.roll) return;
     if(this.atk && this.atkT<.50) return;
@@ -302,26 +343,31 @@ export class Player {
       this.stance=this.speed=0;
     }
   }
-  startHit(vertical=false){
-    if(this.knockdown) return;
+  startHit(vertical=false,amount=0){
+    if(this.knockdown||shielded(this)) return;
+    this.hurt(amount);
+    if(this.dead)return;
     this._clearCombat();
     this.endGuard();
-    this.roll=this.spark=this.jump=this.dashFwd=this.dashSide=0;
+    // The long tumble belongs to a real fight. Drills keep their spacing.
+    this.hitForce=Number(!!this.mortal&&amount>=heavyBlow);
+    this.drink=this.roll=this.spark=this.jump=this.dashFwd=this.dashSide=0;
     this.hitVertical=vertical;
     this.hit=.001;
-    this.lock=.40;
+    this.lock=this.hitForce?.64:.40;
     this.stance=this.speed=0;
   }
   startKnockdown(){
+    if(this.dead)return;
     this._clearCombat();
     this.endGuard();
-    this.roll=this.spark=this.jump=this.dashFwd=this.dashSide=this.hit=0;
+    this.drink=this.roll=this.spark=this.jump=this.dashFwd=this.dashSide=this.hit=0;
     this.knockdown=.001;
     this.lock=1.0;
     this.stance=this.speed=0;
   }
   zap(){
-    if(this.blockDelay||this.guarding||this.exhausted)return;
+    if(this.helpless||this.blockDelay||this.guarding||this.exhausted)return;
     if(!this.busy() && !this.jump){
       this._clearCombat();
       this.spark=.001;
@@ -405,11 +451,16 @@ export class Player {
         this._clearBoss();
       if(this.strafe){
         if(this.exhausted){
-          this.stamina=Math.min(100,this.stamina+5*step);
+          this.stamina=Math.min(100,this.stamina+(this.mortal?22:5)*step);
           this.exhausted=Math.max(0,this.exhausted-step);
           if(this.exhausted<1e-8)this.exhausted=0;
         }else if(activeSprint&&this.velocity.lengthSq())this.spendStamina(sprintCost*step);
-        else if(!rolling&&!this.guarding&&!recovering)this.stamina=Math.min(100,this.stamina+10*step);
+        else if(!rolling&&!this.guarding&&!recovering){
+          // Breathe between exchanges: a short pause, then a quick refill.
+          const rest=this.mortal?Math.min(step,this.staminaPause):0;
+          this.staminaPause-=rest;
+          if(!this.mortal||!this.atk)this.stamina=Math.min(100,this.stamina+(this.mortal?34:10)*(step-rest));
+        }
         if(this.guarding){
           this.guardAge+=step;
           this.combat.energy=Math.max(0,this.combat.energy-3*step);
@@ -484,7 +535,21 @@ export class Player {
     if(this.runningForward)this.yaw=travelYaw;
     this.velocity.set(Math.sin(travelYaw)*speed,0,Math.cos(travelYaw)*speed);
 
-    if(this.knockdown){
+    if(this.dead){
+      const start=this.dead;
+      this.dead=Math.min(1,this.dead+dt/2.4);
+      const slide=u=>.7*(1-(1-Math.min(1,u/.24))**2);
+      const dist=slide(this.dead)-slide(start);
+      this._clampStep(-dist*Math.sin(this.yaw),-dist*Math.cos(this.yaw));
+    } else if(this.drink){
+      const start=this.drink;
+      this.drink=Math.min(1,this.drink+dt/drinkTime);
+      if(start<swallowAt&&this.drink>=swallowAt){
+        this.flasks--;
+        this.hp=Math.min(maxHealth,this.hp+flaskHeal);
+      }
+      if(this.drink>=1)this.drink=0;
+    } else if(this.knockdown){
       const start=this.knockdown;
       this.knockdown=Math.min(1,this.knockdown+dt/.95);
       // 0..0.72 구간에서 뒤로 날아가 착지 후 미끄러지고, 0.72..1.0에서 일어난다.
@@ -496,9 +561,9 @@ export class Player {
       if(this.knockdown>=1){this.knockdown=0;this.height=0;}
     } else if(this.hit){
       const start=this.hit;
-      this.hit=Math.min(1,this.hit+dt/.38);
+      this.hit=Math.min(1,this.hit+dt/(this.hitForce?heavyHitTime:hitTime));
       const s0=Math.min(1,start/.55), s1=Math.min(1,this.hit/.55);
-      const dist=this.hitVertical?0:.65*((1-(1-s1)**2)-(1-(1-s0)**2));
+      const dist=this.hitVertical?0:(this.hitForce?1.7:.65)*((1-(1-s1)**2)-(1-(1-s0)**2));
       this._clampStep(-dist*Math.sin(this.yaw),-dist*Math.cos(this.yaw));
       this.height=0;
       if(this.hit>=1) this.hit=0;

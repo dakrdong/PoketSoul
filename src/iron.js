@@ -85,7 +85,7 @@ export function ironHit(w,player,i,damage){
     w.outcome='hit';
     if(!i&&player.guarding)w.ironShield={position:player.position.clone(),yaw:player.yaw};
     player.yaw=Math.atan2(w.boss.position.x-player.position.x,w.boss.position.z-player.position.z);
-    player.startHit();
+    player.startHit(false,i?20:32);
   }
   w.contacts.push(w.outcome);
 }

@@ -63,5 +63,5 @@ export function pressure(w,player,event,damage){
   if(!wall)w.pumpHit={time:t,shield:player.guarding?
     {position:player.position.clone(),yaw:player.yaw}:null};
   player.yaw=Math.atan2(boss.position.x-player.position.x,boss.position.z-player.position.z);
-  player.startHit();
+  player.startHit(false,wall?14:38);
 }

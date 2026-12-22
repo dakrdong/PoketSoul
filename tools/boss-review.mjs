@@ -62,7 +62,7 @@ async function replay(){
       window.advanceFrames=count=>{if(!count)tick(frame*1000/60);while(count--)tick(++frame*1000/60);};
     });
     const url=boxing?'&pattern=boxroll&night=0':surf?'&pattern=surf':belly?'&pattern=iron&night=0':iron?'&pattern=iron&dir=2&night=0':
-      hydro?'&pattern=hydro&night=0':shell?'&pattern=shell':'';
+      hydro?'&pattern=hydro&night=0':shell?'&pattern=shell':'&mind=0';
     await page.goto('http://127.0.0.1:4317/?sprite=1'+url);
     await page.waitForFunction(()=>window.reviewReady(),null,{polling:100});
     const capture=async()=>{
@@ -412,7 +412,7 @@ async function recordFar(page,fps,events,capture){
   await mouse.move(520,360);
   for(const [mode,expected] of Object.entries(script)){
     const guard=mode==='full'||mode==='low';
-    if(mode!=='full')await k.press('r');
+    if(mode!=='full')await k.press('1');
     await k.press('q');
     await k.down('s');
     if(mode==='low')await k.down('Shift');

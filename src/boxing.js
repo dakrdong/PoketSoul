@@ -52,15 +52,16 @@ export function moveBoxing(w){
 }
 
 // Reach and width in metres, stamina and guard recovery in seconds.
+// harm is taken from the hero's 100 health when the hit lands.
 // The hook and the tail sweep a sector. Straight hits have a narrow lane.
 const blows={
-  jab:     {reach:2.49,width:.83,cost:10,delay:.14,light:true,socket:5},
-  cross:   {reach:2.68,width:1.04,cost:20,delay:.24,socket:4},
-  tumble:  {reach:2.17,width:1.19,cost:24,delay:.30,socket:8},
-  low:     {reach:2.85,cost:24,delay:.27,socket:7},
-  shoulder:{reach:2.23,width:1.10,cost:18,delay:.21,socket:6},
-  hook:    {reach:2.66,arc:69,cost:16,delay:.17,light:true,socket:5},
-  tail:    {reach:2.86,arc:78,cost:24,delay:.27,socket:7}
+  jab:     {harm:8,reach:2.49,width:.83,cost:10,delay:.14,light:true,socket:5},
+  cross:   {harm:18,reach:2.68,width:1.04,cost:20,delay:.24,socket:4},
+  tumble:  {harm:22,reach:2.17,width:1.19,cost:24,delay:.30,socket:8},
+  low:     {harm:18,reach:2.85,cost:24,delay:.27,socket:7},
+  shoulder:{harm:18,reach:2.23,width:1.10,cost:18,delay:.21,socket:6},
+  hook:    {harm:12,reach:2.66,arc:69,cost:16,delay:.17,light:true,socket:5},
+  tail:    {harm:20,reach:2.86,arc:78,cost:24,delay:.27,socket:7}
 };
 export function boxingSocket(event){return blows[event].socket;}
 // Turn once about the planted boss, starting at its back. Keep the seam
@@ -115,7 +116,7 @@ export function boxingHit(w,player,i,damage){
     w.outcome='hit';
     player.yaw=event==='low'?Math.atan2(w.boss.position.x-player.position.x,w.boss.position.z-player.position.z):
       w.boss.yaw+Math.PI;
-    player.startHit(!!b.light);
+    player.startHit(!!b.light,b.harm);
   }
   w.contacts.push(w.outcome);
   w.aim.copy(player.position);

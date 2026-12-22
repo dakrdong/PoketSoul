@@ -84,7 +84,7 @@ export class PracticeOrbs{
         else if(this.frontal(player,s)&&player.blockImpact()){
           this.flash.copy(s.position);
           this.burst=.12;
-        }else if(!(player.roll&&player.roll<.8))player.startHit();
+        }else if(!(player.roll&&player.roll<.8))player.startHit(false,8);
         this.shots.splice(i,1);
       }else if(s.age>9)this.shots.splice(i,1);
       else s.position.addScaledVector(s.velocity,time);

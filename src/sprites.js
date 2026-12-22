@@ -3,6 +3,10 @@ import bossLow from '../sprites/companion/tripo/look_-30.png';
 import bossEye from '../sprites/companion/tripo/look_0.png';
 import bossMid from '../sprites/companion/tripo/look_30.png';
 import bossHigh from '../sprites/companion/tripo/look_60.png';
+import strollLow from '../sprites/companion/tripo/atlas.png?view=0';
+import strollEye from '../sprites/companion/tripo/atlas.png?view=1';
+import strollMid from '../sprites/companion/tripo/atlas.png?view=2';
+import strollHigh from '../sprites/companion/tripo/atlas.png?view=3';
 import companion from '../sprites/companion/tripo/atlas.json';
 import waterLow from '../sprites/companion/tripo/water_-30.png';
 import waterEye from '../sprites/companion/tripo/water_0.png';
@@ -121,7 +125,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   function create() {
     const uniforms={echoMask:{value:echoMask},...night?.uniforms,artScale:{value:1},compareLight:{value:0},relief:{value:blank},useRelief:{value:0},studyGrid:{value:0},ghost:{value:0},echo:{value:0},whipping:{value:false},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
       cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0},
-      boss:{value:false},cover:{value:0},steel:{value:-1},poseOffset:{value:new T.Vector2()}};
+      fade:{value:0},boss:{value:false},cover:{value:0},steel:{value:-1},poseOffset:{value:new T.Vector2()}};
     // 발바닥을 3D 좌표에 투영하고 화면 도트 하나에 고정한다.
     // 원근과 깊이 검사는 유지하되 그림 자체는 카메라를 향한다.
     const node=new T.Mesh(geometry,new T.ShaderMaterial({
@@ -172,7 +176,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
         uniform sampler2D atlas;
         uniform float charge;
         uniform sampler2D echoMask;
-        uniform float ghost,echo,cover,steel;
+        uniform float ghost,echo,cover,steel,fade;
         uniform vec4 index;
         uniform bool whipping;
         #ifdef STUDY
@@ -225,6 +229,15 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
           #endif
           if(pixel.a<.5)discard;
           if(opacity<.001)discard;
+          // Come apart dot by dot from the top, along a burning edge.
+          float ember=0.;
+          if(fade>0.){
+            vec2 texel=floor(coord*vec2(textureSize(atlas,0)));
+            float grain=fract(sin(dot(texel,vec2(12.9898,78.233)))*43758.5453);
+            float left=fract(coord.y*index.w)+.34*grain-1.36*fade;
+            if(left<0.)discard;
+            ember=1.-smoothstep(0.,.10,left);
+          }
           if(ghost>0.){
             float grid=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,4.);
             vec4 ink=texture2D(echoMask,vec2((grid+min(.999,pixel.g))*.25,(echo*4.+floor((1.-ghost)*4.)+.5)/8.));
@@ -245,6 +258,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
           pixel.rgb=litInk(pixel.rgb);
           #endif
           pixel.rgb+=glint;
+          pixel.rgb=mix(pixel.rgb,vec3(1.,.83,.36),ember);
           gl_FragColor=vec4(pixel.rgb+charge*vec3(.074,.083,.18),opacity);
         }`
     }));
@@ -266,6 +280,8 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   shadow.rotation.x=-Math.PI/2;
   scene.add(shadow);
   const bossViews=!turtle&&!idleStudy?[bossLow,bossEye,bossMid,bossHigh].map(load):null;
+  // Two full steps cover this many metres in the original walk.
+  const strollViews=[strollLow,strollEye,strollMid,strollHigh],strollLength=2.32;
   const waterViews=[waterLow,waterEye,waterMid,waterHigh];
   const hydroViews=[hydroLow,hydroEye,hydroMid,hydroHigh];
   const ironViews=[ironLow,ironEye,ironMid,ironHigh];
@@ -332,6 +348,17 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
       const pressure=water?.hydro?hydroFrame(water):-1;
       const clock=water?.clock;
       const box=water?.boxing?boxingFrame(water):-1;
+      const mind=water?.mind,soon=mind&&clock.time<0?mind.plan?.id:null;
+      const stroll=mind?load(strollViews[pitch]):null;
+      if(soon){
+        // The mind settles on an attack before the pause ends. Decode its
+        // sheet now, for this view and for the lock camera's usual one.
+        const page={boxing:boxingViews[0],shell:shellViews[0],iron:ironViews,surf:surfViews,hydro:hydroViews,
+          barrage:volleyViews,twin:waterViews,drawback:waterViews}[soon];
+        load(page[pitch]);
+        if(locked)load(page[1]);
+        if(soon==='barrage'){load(marchViews[pitch]);load(hammerViews[pitch]);}
+      }
       const pageSize=boxingArt.cols*boxingArt.rows/8;
       if(clock&&(clock.openWithBox&&clock.time<0||clock.boxNext&&!clock.selected&&clock.move.next-clock.time<.65))
         load(boxingViews[0][pitch]);
@@ -372,8 +399,23 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
       const attack=load((water?.far?volleyViews:waterViews)[pitch]);
       const march=water?.far?load(marchViews[pitch]):null;
       const hammer=water?.far?load(hammerViews[pitch]):null;
+      // A broken stance and the final fall share the drawings of the knee.
+      const down=target.hp<=0?target.down??0:target.stun?5-target.stun:-1;
+      const kneeling=down>=0||mind&&(target.shock>=60||target.hp<target.maxHp*.2)?load(boxingViews[2][pitch]):null;
       const swing=hammer?hammerFrame(water):-1;
-      if(box>=0&&gloves?.image?.width){
+      if(down>=0&&kneeling?.image?.width){
+        const rest=target.hp>0?target.stun:Infinity;
+        const cel=down<.2?83:rest<.16?89:rest<.42?88:rest<.75?87:[84,85,86,85][target.hp>0?Math.floor((down-.2)/.38)%4:0];
+        const {cols,rows,insets}=boxingArt,cell=cel%pageSize*8+dir;
+        u.index.value.set(cell%cols,Math.floor(cell/cols),cols,rows);
+        u.padding.value-=insets[pitch][cel];
+        u.atlas.value=kneeling;
+      }else if(water?.roaming&&mind?.walking&&stroll?.image?.width){
+        const {walkRow,walkCount,shoulderRow}=companion;
+        const step=Math.floor(mind.stride/strollLength*walkCount)%walkCount;
+        u.index.value.set(dir,walkRow+(step+walkCount)%walkCount,8,shoulderRow+2);
+        u.atlas.value=stroll;
+      }else if(box>=0&&gloves?.image?.width){
         const {cols,rows,insets}=boxingArt,cell=box%pageSize*8+dir;
         u.index.value.set(cell%cols,Math.floor(cell/cols),cols,rows);
         u.padding.value-=insets[pitch][box];
@@ -434,8 +476,12 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
         u.index.value.set(cell%waterArt.cols,Math.floor(cell/waterArt.cols),waterArt.cols,waterArt.rows);
         u.atlas.value=attack;
       }
+      u.fade.value=target.fade??0;
+      shadow.material.opacity*=1-u.fade.value;
+      u.poseOffset.value.x+=target.rattle??0;
       u.screenSize.value.set(canvas.width,canvas.height);
-      u.charge.value=Math.max(0,1-target.hitAge/.105)*3.6;
+      // A held frame keeps the flash on screen, so the duel uses less of it.
+      u.charge.value=Math.max(0,1-target.hitAge/.105)*(mind?1.9:3.6);
       if(bossNormals&&u.atlas.value.image?.width){
         u.relief.value=bossNormals(u.atlas.value,u.index.value);
         u.useRelief.value=1;
@@ -443,6 +489,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
       return;
     }
     shadow.scale.setScalar(1);
+    u.fade.value=0;
     u.cellSize.value.set(144,104);
     u.atlas.value=straw[pitch];
     const age=target.hitAge;
@@ -563,7 +610,8 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     if(frames&&node===root)canvas.dataset.idle='sheet';
     const attack=(dir===0||dir===4)&&/^(atk|heavy)/.test(motion.clip);
     if(castSheet&&!screw&&(state.pitch===3||attack))fitCel(node,u,state.pitch,dir,attack,motion.clip);
-    if(sheetNormals&&!u.ghost.value){
+    // The first frames can run before the sheet has been decoded.
+    if(sheetNormals&&!u.ghost.value&&u.atlas.value.image?.width){
       u.relief.value=sheetNormals(u.atlas.value,u.index.value);
       u.useRelief.value=1;
     }
@@ -600,6 +648,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   }
   function display(state,centers,charge,player,live=false,headTurn=0,time=0,actor=null) {
     showEchoes?.(centers?null:player);
+    root.material.uniforms.fade.value=player?.fade??0;
     root.material.uniforms.whipping.value=!centers&&player?.atk==='power2';
     current=frames&&!state.motion.clip.startsWith('power')?advanceCel(actor,state.motion,time):null;
     if(current?.clip==='barrier'||current?.clip==='guardwalk'){

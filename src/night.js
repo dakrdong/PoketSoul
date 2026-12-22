@@ -1,3 +1,4 @@
+import {pixelTexture,star,ramp,gold} from './pixel-stage.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -113,13 +114,22 @@ function streetLamp(scene){
 // Instanced camera-facing quads share depth with the world. Only the lantern
 // halo moves to the near surface of its glass to avoid clipping inside it.
 function glows(scene,lantern,flies){
+  const green=ramp('11262d 215634 528633 809333 b4cc3f c1eb60 f5ff97 fffff0');
+  const {map}=pixelTexture(64,32,p=>{
+    for(const [x,c] of [[16,green],[48,gold]]){
+      const lamp=x>32;
+      p.disc(x,16,lamp?15:11,r=>c[r<.22?5:r<.47?4:3],r=>r<.19?.46:r<.3?.22:r<.51?.13:r<.76?.06:.03);
+      p.glow(x,16,13,c[4],lamp?.48:.26);
+      if(!lamp)star(p,x,16,2,c[7]);
+    }
+  });
   const geo=new T.InstancedBufferGeometry();
   geo.copy(new T.PlaneGeometry(2,2));
   const lights=new T.InstancedBufferAttribute(new Float32Array((count+1)*4),4);
   geo.setAttribute('source',lights);
   geo.instanceCount=count+1;
   const mesh=new T.Mesh(geo,new T.ShaderMaterial({
-    transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+    uniforms:{ink:{value:map}},transparent:true,blending:T.AdditiveBlending,depthWrite:false,
     vertexShader:`
       attribute vec4 source;
       varying vec2 q;
@@ -140,17 +150,10 @@ function glows(scene,lantern,flies){
       varying vec2 q;
       varying float power;
       varying float lamp;
+      uniform sampler2D ink;
       void main(){
-        float r=length(q);
-        float glow=max(0.,exp(-4.8*r)-.009);
-        vec3 c;
-        if(lamp>.5){
-          c=vec3(1.,.54,.12)*(glow*.92+max(0.,.32-r)*.91);
-        }else{
-          float core=1.-smoothstep(.063,.14,r);
-          c=vec3(.72,1.,.23)*glow*.74+vec3(1.,1.,.68)*core;
-        }
-        gl_FragColor=vec4(c,power);
+        vec4 glow=texture2D(ink,vec2((lamp+.5+.49*q.x)*.5,.5+.49*q.y));
+        gl_FragColor=vec4(glow.rgb,power*glow.a);
       }`
   }));
   mesh.frustumCulled=false;
@@ -192,17 +195,20 @@ export function nightMeadow(scene){
     return {x:i<2?-1.38:r*Math.sin(a),z:i<2?1.32:r*Math.cos(a),
       y:.46+(i*7%11)*.113,phase:a,speed:.47+(i*3%7)*.068};
   });
-  function update(time,compare,hero,camera){
-    lamp.visible=!compare;
-    // Fade the whole lamp when it crosses the line of sight. The light
-    // and the cast shadows keep their world position and intensity.
-    const dx=camera.position.x-hero.x,dz=camera.position.z-hero.z;
+  function lampCover(point,camera,eyeHeight,width){
+    const dx=camera.position.x-point.x,dz=camera.position.z-point.z;
     const distance=Math.max(.001,Math.hypot(dx,dz));
-    const along=-(hero.x*dx+hero.z*dz)/distance;
-    const side=Math.abs(hero.x*dz-hero.z*dx)/distance;
-    const height=T.MathUtils.lerp(hero.y+.62,camera.position.y,along/distance);
-    const cover=T.MathUtils.smoothstep(along,-.28,.12)
-      *(1-T.MathUtils.smoothstep(side,.32,.94))*(1-T.MathUtils.smoothstep(height,3.,3.9));
+    const along=-(point.x*dx+point.z*dz)/distance;
+    const side=Math.abs(point.x*dz-point.z*dx)/distance;
+    const height=T.MathUtils.lerp(point.y+eyeHeight,camera.position.y,along/distance);
+    return T.MathUtils.smoothstep(along,-.28,.12)
+      *(1-T.MathUtils.smoothstep(side,width,width+.62))*(1-T.MathUtils.smoothstep(height,3.,3.9));
+  }
+  function update(time,compare,hero,camera,lockedTarget){
+    lamp.visible=!compare;
+    // Fade the whole lamp when it crosses either line of sight. The light
+    // and the cast shadows keep their world position and intensity.
+    const cover=Math.max(lampCover(hero,camera,.62,.32),lockedTarget?lampCover(lockedTarget,camera,2.85,.92):0);
     const opacity=1-.88*cover;
     lamp.material.uniforms.opacity.value=opacity;
     for(let i=0;i<count;i++){

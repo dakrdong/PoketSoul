@@ -1,11 +1,13 @@
 import {Vector3} from 'three';
 import {inElectricRange} from './attacks.js';
+import {catchesIron} from './iron.js';
 
 const EPS=1e-9;
 const damage={atk1:10,atk2:12,atk3:16,atk4:18,atk5:26,atk_heavy:30};
-const arcs={atk1:[1.55,1.36],atk2:[1.58,1.31],atk3:[1.90,Math.PI],
+const arcs={power1:[1.65,1.3],power2:[2.65,75*Math.PI/360],atk1:[1.55,1.36],atk2:[1.58,1.31],atk3:[1.90,Math.PI],
             atk4:[1.76,1.16],atk5:[1.82,Math.PI]};
 export function connects(player,target){
+  if(target.water?.height>1.2)return false;
   const {position,yaw,atk}=player;
   if(atk==='atk_heavy')return inElectricRange(player._atkChainFrom||1,position,yaw,target.position);
   const spec=arcs[atk];
@@ -110,11 +112,40 @@ export class Combat{
     }
   }
   // Called only when the simulation crosses the contact frame, before hitstop.
-  impact(player){
+  powerImpact(player,spec,from,step=0){
+    const boost=this.powered,amount=spec.damage*(boost?1.5:1);
+    const hits=this.targets.filter(target=>{
+      if(target.hp<=0||target.water?.height>1.2)return false;
+      if(!from)return connects(player,target);
+      if(player.crossed.has(target))return false;
+      // Swept capsule, including the end caps on a short frame.
+      const path=player.position.clone().sub(from);
+      const delta=target.position.clone().sub(from);
+      const u=Math.max(0,Math.min(1,delta.dot(path)/(path.lengthSq()||1)));
+      if(delta.addScaledVector(path,-u).lengthSq()>.65**2)return false;
+      player.crossed.add(target);
+      return true;
+    }).filter(target=>!catchesIron(target.water,step,from??player.position));
+    if(!hits.length)return;
+    const volts=boost?15:10;
+    for(const target of hits)target.receive(amount,volts,player.yaw);
+    this.strike={time:this.time,action:player.atk,boost,volts,hits,amount};
+    player.impactAge=0;
+    if(player.awarded)return;
+    player.awarded=true;
+    if(boost){
+      this.energy=Math.min(100,this.energy+spec.points);
+      this.remaining+=spec.points/10;
+    }else this.gain(spec.points);
+  }
+  impact(player,step=0){
     const heavy=player.atk==='atk_heavy',boost=this.powered;
     const amount=Math.round(damage[player.atk]*(boost?13:10))/10;
     const volts=heavy?(boost?15:10):(boost?5:0);
-    const hits=this.targets.filter(target=>target.hp>0 && connects(player,target));
+    // The redirected volley owns the one counter hit, even at point blank.
+    const hits=this.targets.filter(target=>target.hp>0&&
+      !(player.parrying&&(target.water?.parry==='tail'||target.water?.slamParry==='tail'))&&
+      connects(player,target)&&!catchesIron(target.water,step,player.position));
     for(const target of hits)target.receive(amount,volts,player.yaw);
     this.strike={time:this.time,action:player.atk,boost,volts,hits,amount};
     if(hits.length&&!player.parrying)this.gain(heavy?10:5);
@@ -126,7 +157,7 @@ export class Combat{
       if(target.hp<=0)continue;
       const x=target.position.x-player.position.x,z=target.position.z-player.position.z;
       const lateral=x*c-z*s,forward=x*s+z*c;
-      const radius=1.07;
+      const radius=target.clearance??1.07;
       if(forward>0 && Math.abs(lateral)<radius){
         distance=Math.min(distance,Math.max(0,forward-Math.sqrt(radius**2-lateral**2)));
       }

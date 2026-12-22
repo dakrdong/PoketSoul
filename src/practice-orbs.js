@@ -1,6 +1,7 @@
 import {Vector3} from 'three';
 
-const period=5, speed=2.45, radius=.42, windowSeconds=.22;
+export const parryWindow=.22;
+const period=5, speed=2.45, radius=.42;
 const offset=new Vector3();
 function contactTime(position,velocity,center){
   offset.subVectors(center,position);
@@ -26,14 +27,14 @@ export class PracticeOrbs{
     this.burst=0;
   }
   incoming(player){
-    return this.shots.find(s=>!s.returning&&contactTime(s.position,s.velocity,player.position)<=windowSeconds);
+    return this.shots.find(s=>!s.returning&&contactTime(s.position,s.velocity,player.position)<=parryWindow);
   }
   frontal(player,s){
     return -(s.velocity.x*Math.sin(player.yaw)+s.velocity.z*Math.cos(player.yaw))>=speed*.5;
   }
   reflect(player){
     const shot=this.shots.find(s=>!s.returning&&this.frontal(player,s)&&
-      contactTime(s.position,s.velocity,player.position)<=windowSeconds);
+      contactTime(s.position,s.velocity,player.position)<=parryWindow);
     if(!shot)return;
     this.flash.copy(player.position);
     this.burst=.34;
@@ -55,7 +56,7 @@ export class PracticeOrbs{
     return true;
   }
   advance(player,dt,start){
-    this.sync(player.combat.targets.find(t=>t.hp>0));
+    this.sync(player.combat.targets.find(t=>t.hp>0&&!t.isBoss));
     const target=this.target;
     if(!target)return;
     this.burst=Math.max(0,this.burst-dt);
@@ -80,7 +81,7 @@ export class PracticeOrbs{
       s.age+=time;
       if(contactTime(s.position,relative,center)<=time+1e-9){
         if(s.returning)target.receive(16,0,Math.atan2(s.velocity.x,s.velocity.z));
-        else if(player.guarding&&this.frontal(player,s)){
+        else if(this.frontal(player,s)&&player.blockImpact()){
           this.flash.copy(s.position);
           this.burst=.12;
         }else if(!(player.roll&&player.roll<.8))player.startHit();

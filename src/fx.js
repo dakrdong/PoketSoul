@@ -1,48 +1,28 @@
+import {landingAge} from './power.js';
 import * as T from 'three';
 import {seedRandom} from './meadow.js';
 import {pilot} from './attacks.js';
 
-export function particles(scene,plants=[],pollen=true) {
-  const rand=seedRandom(741),box=new T.BoxGeometry(1,1,1);
-  // 맵 전체의 꽃가루, 발먼지, 전기 불꽃을 인스턴스 한 묶음으로 그린다.
-  const mat=new T.ShaderMaterial({
-    vertexShader:`varying vec3 c;
-      void main(){
-        c=instanceColor;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`varying vec3 c; void main(){gl_FragColor=vec4(c,1.);}`
-  });
-  const cubes=new T.InstancedMesh(box,mat,256);
-  cubes.frustumCulled=false;
-  const dummy=new T.Object3D(), col=new T.Color(),up=new T.Vector3(0,1,0);
-  const yellow=col.setHex(0xffd21d).convertLinearToSRGB().clone(), white=new T.Color(1,1,.88);
-  // Allocate the instance colour attribute even on a night with no dust yet.
-  cubes.setColorAt(0,white);
-  const dust=new T.Color(.97,.884,.552);
+import {gold,earth,ice,ripple,streak} from './pixel-stage.js';
+
+export function particles(stage,plants=[],pollen=true) {
+  const rand=seedRandom(741);
+  const white=ice[7],yellow=gold[5],dust=earth[6];
   const motes=Array.from({length:pollen?86:0},()=>({x:rand()*27-13.5,y:rand()*2.2,z:rand()*27-13.5,phase:rand()*6.28}));
   const puffs=[];
-  let lastStep=-1,discharged=false,lastStrike=null;
+  let lastStep=-1,discharged=false,lastStrike=null,lastLanding=null;
   function speck(p,r,color,end=null) {
-    const i=cubes.count++;
-    if(end) {
-      const diff=end.clone().sub(p);
-      dummy.scale.set(r,diff.length()+r*.6,r);
-      dummy.position.copy(p).lerp(end,.5);
-      dummy.quaternion.setFromUnitVectors(up,diff.normalize());
-    } else {
-      dummy.rotation.set(.1,.3,r*19);
-      dummy.scale.setScalar(r);
-      dummy.position.copy(p);
+    const a=stage.project(p);
+    if(a.depth<.35)return;
+    const size=Math.max(1,Math.round(r*a.scale));
+    if(end)streak(stage.p,a,stage.project(end),size,color===white?ice:gold);
+    else{
+      if(color===dust&&size>1)stage.p.rect(a.x-size/2,a.y-size/2+1,size,size,earth[3]);
+      stage.p.rect(a.x-size/2,a.y-size/2,size,size,color);
     }
-    dummy.updateMatrix();
-    cubes.setMatrixAt(i,dummy.matrix);
-    cubes.setColorAt(i,color);
   }
-  scene.add(cubes);
   const v=new T.Vector3(),projected=new T.Vector3();
   return function(t,dt,player,camera,airborne=false){
-    cubes.count=0;
     for(const m of motes){
       const r=.019*Math.max(0,Math.sin(m.phase+t*1.4));
       if(r<=.007) continue;
@@ -66,6 +46,17 @@ export function particles(scene,plants=[],pollen=true) {
     }
     // Ballistic dirt clods and sparks originate at the actual contact
     // point and keep their world position when the camera or player moves.
+    if(player.landing&&player.landing!==lastLanding&&landingAge(player)<.09){
+      lastLanding=player.landing;
+      // A fast, low skirt of dust and a smaller set of ballistic sparks.
+      for(let j=0;j<38&&puffs.length<145;j++){
+        const a=(j+rand())*Math.PI*2/38,bolt=j%4===0;
+        const speed=bolt?2+2.5*rand():3.2+2.8*rand();
+        const velocity=new T.Vector3(Math.sin(a)*speed,(bolt?2.6:1.15)+rand(),Math.cos(a)*speed);
+        const p=lastLanding.position.clone().add(v.set(.15*Math.sin(a),.06,.15*Math.cos(a)));
+        puffs.push({p,velocity,age:0,r:bolt?.075:.10+rand()*.08,life:bolt?.36:.25,bolt,ice:player.combat.powered});
+      }
+    }
     const strike=player.combat?.strike;
     if(strike&&strike!==lastStrike){
       lastStrike=strike;
@@ -112,8 +103,6 @@ export function particles(scene,plants=[],pollen=true) {
       speck(f.p,f.r*(1-f.age/life),f.bolt?(f.ice?white:yellow):dust,tail);
     }
     const s=player.spark;
-    cubes.instanceMatrix.needsUpdate=true;
-    cubes.instanceColor.needsUpdate=true;
     if(!s) return;
     const power=Math.sin(Math.PI*s);
     const noise=seedRandom(Math.floor(s*17)*109);
@@ -149,46 +138,18 @@ export function particles(scene,plants=[],pollen=true) {
 }
 
 // Ground contact expands in the XZ plane from a fixed point of impact.
-function groundWave(scene){
-  const wave=new T.Mesh(new T.PlaneGeometry(5,5),new T.ShaderMaterial({
-    uniforms:{age:{value:0}},transparent:true,depthWrite:false,side:T.DoubleSide,
-    vertexShader:`varying vec2 uv0;
-      void main(){
-        uv0=uv*2.-1.;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`varying vec2 uv0;
-      uniform float age;
-      void main(){
-        float a=atan(uv0.y,uv0.x);
-        float r=length(uv0);
-        float front=.11+.8*age*(2.-age);
-        float width=.046*(1.-age)+.009;
-        float edge=abs(r-front);
-        float inner=abs(r-front*.72);
-        float arcs=sin(8.*a+3.*age)+.45*sin(17.*a);
-        if(edge<width && arcs>age*1.8-1.2){
-          gl_FragColor=vec4(edge<width*.50?vec3(1.,1.,.83):vec3(1.,.69,.04),1.-age*age);
-        }else if(inner<width*.63 && arcs<.64-age){
-          gl_FragColor=vec4(vec3(1.,.87,.24),1.-age);
-        }else discard;
-      }`
-  }));
-  wave.rotation.x=-Math.PI/2;
-  wave.renderOrder=2;
-  wave.visible=false;
-  scene.add(wave);
-  return (player,enabled)=>{
-    wave.visible=enabled && player.atk==='atk5' && player.impactAge<.30;
-    if(!wave.visible)return;
-    wave.position.copy(player.position);
-    wave.position.y=.065;
-    wave.material.uniforms.age.value=player.impactAge/.30;
-  };
+function groundWave(stage,player){
+  const landed=landingAge(player)<.29;
+  if(!landed&&!(player.atk==='atk5'&&player.impactAge<.30))return;
+  const a=stage.project(landed?player.landing.position:player.position,.065);
+  if(a.depth<.5)return;
+  const age=landed?landingAge(player)/.29:player.impactAge/.30;
+  const r=a.scale*(.25+1.95*age*(2-age));
+  const c=player.combat.powered?ice:gold;
+  ripple(stage.p,a.x,a.y,r,.24,c[5],stage.unit*(2.6-1.6*age),age,age*1.5);
+  ripple(stage.p,a.x,a.y,r*.79,.24,c[7],1,-age,age*1.9);
 }
 
-// Local axes are right, up and forward. Only the view/projection matrix
-// decides which part of a stroke passes behind a sprite or terrain.
 export function strokePoint(action,u,out){
   const a=(u-.5)*Math.PI*2
   switch(action){
@@ -207,48 +168,13 @@ export function strokePoint(action,u,out){
   }
 }
 
-export function attackTrails(scene){
-  const wave=groundWave(scene)
-  const geometry=new T.BufferGeometry()
-  const steps=44
-  const xyz=new T.BufferAttribute(new Float32Array((steps+1)*4*3),3).setUsage(T.DynamicDrawUsage)
-  const st=new T.BufferAttribute(new Float32Array((steps+1)*4*2),2)
-  const indices=[]
-  for(let row=0;row<2;row++)for(let i=0;i<=steps;i++){
-    const k=(row*(steps+1)+i)*2
-    st.setXY(k,i/steps,-1);st.setXY(k+1,i/steps,1)
-    if(i<steps)indices.push(k,k+1,k+2,k+2,k+1,k+3)
-  }
-  geometry.setAttribute('position',xyz)
-  geometry.setAttribute('uv',st)
-  geometry.setIndex(indices)
-  const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
-    uniforms:{boost:{value:0},fade:{value:0}},side:T.DoubleSide,transparent:true,depthWrite:false,
-    vertexShader:`varying vec2 s;
-      void main(){
-        s=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`varying vec2 s;
-      uniform float boost,fade;
-      void main(){
-        float v=abs(s.y);
-        float dots=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,4.);
-        if(dots+.3>min(1.,(1.-fade)*2.5)*min(1.,s.x*5.)*4.)discard;
-        vec3 gold=v<.35?vec3(1.,1.,.86):v<.74?vec3(1.,.81,.08):vec3(1.,.42,.015);
-        vec3 blue=v<.38?vec3(1.):v<.79?vec3(.41,1.,1.):vec3(.03,.52,1.);
-        gl_FragColor=vec4(mix(gold,blue,boost),1.);
-      }`
-  }))
-  mesh.frustumCulled=false
-  mesh.renderOrder=6
-  scene.add(mesh)
-  const point=new T.Vector3(),normal=new T.Vector3()
-  const tip=new T.Vector3()
+export function attackTrails(stage){
+  const steps=38
+  const point=new T.Vector3()
   return (state,player,enabled)=>{
-    wave(player,enabled)
-    mesh.visible=false
+    if(enabled)groundWave(stage,player)
     const track=pilot[state.action]
-    if(!enabled||!track?.stroke)return null
+    if(!enabled||!player.atk||!track?.stroke)return null
     const [first,last]=track.stroke,ms=player.atkT*track.duration
     const start=track.ends[first-1],finish=track.ends[last-1]
     if(ms<start||ms>=finish+92)return null
@@ -257,32 +183,21 @@ export function attackTrails(scene){
     const fade=T.MathUtils.clamp((ms-finish)/92,0,1)
     const spin=state.action==='atk3',upper=state.action==='atk4',dive=state.action==='atk5'
     const span=(spin?.58:upper?.68:.86)*(1-fade)
-    mesh.position.copy(player.position)
-    mesh.position.y=player.height
-    mesh.rotation.y=player.yaw
     const boosted=player.combat.powered||player.combat.strike?.boost&&Number.isFinite(player.impactAge)
-    mesh.material.uniforms.boost.value=Number(!!boosted)
-    mesh.material.uniforms.fade.value=fade
+    const c=boosted?ice:gold
+    let previous
     for(let j=0;j<=steps;j++){
       const f=j/steps,u=head-Math.min(head,span)*(1-f)
       strokePoint(state.action,u,point)
       if(dive)point.y-=1.42*(1-head*head)
-      if(upper)normal.set(.38,point.y-.4,point.z)
-      else if(dive)normal.set(1,.1,-.15)
-      else normal.set(point.x,spin?.57:.77,point.z)
-      normal.normalize()
-      const width=(spin||upper?.105:.075)*Math.sqrt(f)*(1-.65*fade)*(1-.56*f**14)
-      for(let row=0;row<2;row++){
-        const k=(row*(steps+1)+j)*2
-        for(let side=0;side<2;side++){
-          const v=width*((side*2-1)*(row?.23:1)-(row?1.68:0))
-          xyz.setXYZ(k+side,point.x+v*normal.x,point.y+v*normal.y,point.z+v*normal.z)
-        }
+      const at=stage.local(player,point.x,point.y+player.height,point.z)
+      if(previous){
+        const width=(spin||upper?.21:.15)*at.scale*Math.sqrt(f)*(1-.65*fade)*(1-.56*f**14)
+        streak(stage.p,previous,at,width,c)
+        if(j%4!==0)stage.p.line(previous.x,previous.y+width,at.x,at.y+width,c[4],.85-fade*.75)
       }
+      previous=at
     }
-    geometry.setDrawRange(0,indices.length)
-    xyz.needsUpdate=true
-    mesh.visible=true
-    return tip.copy(point)
+    return point
   }
 }

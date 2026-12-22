@@ -1,56 +1,29 @@
-import * as T from 'three';
+import {gold,ice,ramp,star,ripple,tau} from './pixel-stage.js';
+const fire=ramp('431743 781e3e b02a39 ed4526 ff7825 ffce57 fff5ad ffffff');
 
-export function orbEffects(scene){
-  const pool=[];
-  const ball=new T.SphereGeometry(1,20,12),hoop=new T.TorusGeometry(1,.045,8,48);
-  const material=(color,opacity=1)=>new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,depthTest:false});
-  const burst=new T.Mesh(hoop,material(0xfff397));
-  burst.rotation.x=Math.PI/2;
-  scene.add(burst);
-  function orb(){
-    const group=new T.Group();
-    const core=new T.Mesh(ball,material(0xfffbd9));
-    const shell=new T.Mesh(ball,material(0xff5625,.54));
-    shell.scale.setScalar(1.4);
-    const ring=new T.Mesh(hoop,material(0xffa440));
-    ring.scale.setScalar(1.7);
-    const trail=Array.from({length:5},(_,i)=>{
-      const dot=new T.Mesh(ball,material(0xff7930,.55-.09*i));
-      dot.scale.setScalar(.85-.13*i);
-      return dot;
-    });
-    group.renderOrder=50;
-    core.renderOrder=2;
-    shell.renderOrder=1;
-    group.add(core,shell,ring,...trail);
-    scene.add(group);
-    return {group,shell,ring,trail};
-  }
+export function orbEffects(stage){
   return (orbs,player,time)=>{
-    for(const item of pool)item.group.visible=false;
-    burst.visible=orbs.burst>0;
-    if(burst.visible){
-      burst.position.copy(orbs.flash).y=.48;
-      burst.scale.setScalar(.35+1.6*(1-orbs.burst/.34));
-      burst.material.opacity=orbs.burst/.34;
+    const {p,project}=stage;
+    if(orbs.burst>0){
+      const at=project(orbs.flash,.5),u=1-orbs.burst/.34;
+      if(at.depth>.25)ripple(p,at.x,at.y,(.18+u*.76)*at.scale,.75,gold[6],2,3*u,u);
     }
-    let index=0;
     function draw(pos,size,shot){
-      pool[index]??=orb();
-      const {group,shell,ring,trail}=pool[index++];
-      group.visible=true;
-      group.position.copy(pos).y=.79;
-      group.scale.setScalar(size);
-      const color=shot?.returning?0x29eaff:shot&&orbs.incoming(player)===shot?0xffce19:0xff4826;
-      shell.material.color.setHex(color);
-      ring.material.color.setHex(color);
-      ring.rotation.set(time*5,time*3,0);
-      for(const [i,dot] of trail.entries()){
-        dot.visible=!!shot;
-        if(!shot)continue;
-        dot.material.color.setHex(color);
-        dot.position.copy(shot.velocity).setLength(-.72*(i+1));
+      const {x,y,depth,scale}=project(pos,.79);
+      if(depth<.45)return;
+      const r=Math.max(2,size*scale*1.3);
+      const c=shot?.returning?ice:shot&&orbs.incoming(player)===shot?gold:fire;
+      if(shot)for(let i=5;i>0;i--){
+        const b=project(pos.clone().addScaledVector(shot.velocity,-.038*i),.79);
+        p.circle(b.x,b.y,r*(1-.15*i),c[6-i]);
       }
+      p.glow(x,y,2*r,c[3],.62);
+      p.circle(x,y,r,v=>c[v>.83?1:v>.66?3:v>.42?5:7]);
+      for(let j=0;j<3;j++){
+        const a=time*7+j*tau/3;
+        p.arc(x,y,r*1.35,k=>1+2*k,a,a+1.42,c[5]);
+      }
+      star(p,x-r*.35,y-r*.35,r*.38,c[7]);
     }
     if(orbs.target?.hp&&!orbs.target.stun&&orbs.next<.8)draw(orbs.target.position,.05+.14*(1-orbs.next/.8));
     for(const s of orbs.shots)draw(s.position,.14+.012*Math.sin(time*22),s);

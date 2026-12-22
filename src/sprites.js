@@ -1,3 +1,69 @@
+import {echoTexture} from './pixel-stage.js';
+import bossLow from '../sprites/companion/tripo/look_-30.png';
+import bossEye from '../sprites/companion/tripo/look_0.png';
+import bossMid from '../sprites/companion/tripo/look_30.png';
+import bossHigh from '../sprites/companion/tripo/look_60.png';
+import companion from '../sprites/companion/tripo/atlas.json';
+import waterLow from '../sprites/companion/tripo/water_-30.png';
+import waterEye from '../sprites/companion/tripo/water_0.png';
+import waterMid from '../sprites/companion/tripo/water_30.png';
+import waterHigh from '../sprites/companion/tripo/water_60.png';
+import waterArt from '../sprites/companion/tripo/water.json';
+import volleyLow from '../sprites/companion/tripo/barrage_-30.png';
+import volleyEye from '../sprites/companion/tripo/barrage_0.png';
+import volleyMid from '../sprites/companion/tripo/barrage_30.png';
+import volleyHigh from '../sprites/companion/tripo/barrage_60.png';
+import volleyArt from '../sprites/companion/tripo/barrage.json';
+import marchLow from '../sprites/companion/tripo/march_-30.png';
+import marchEye from '../sprites/companion/tripo/march_0.png';
+import marchMid from '../sprites/companion/tripo/march_30.png';
+import marchHigh from '../sprites/companion/tripo/march_60.png';
+import {marchArt,marchFrame} from './march.js';
+import {shellArt,shellFrame,punchOffset,shellAnchor} from './shell-motion.js';
+import {hydroArt,hydroFrame} from './hydro.js';
+import {ironArt,ironFrame} from './iron.js';
+import {surfArt,surfFrame} from './surf.js';
+import surfLow from '../sprites/companion/tripo/surf_-30.png';
+import surfEye from '../sprites/companion/tripo/surf_0.png';
+import surfMid from '../sprites/companion/tripo/surf_30.png';
+import surfHigh from '../sprites/companion/tripo/surf_60.png';
+import {boxingFrame,boxingArt} from './boxing.js';
+import glovesLow from '../sprites/companion/tripo/boxing0_-30.png';
+import glovesEye from '../sprites/companion/tripo/boxing0_0.png';
+import glovesMid from '../sprites/companion/tripo/boxing0_30.png';
+import glovesHigh from '../sprites/companion/tripo/boxing0_60.png';
+import finishLow from '../sprites/companion/tripo/boxing1_-30.png';
+import finishEye from '../sprites/companion/tripo/boxing1_0.png';
+import finishMid from '../sprites/companion/tripo/boxing1_30.png';
+import finishHigh from '../sprites/companion/tripo/boxing1_60.png';
+import comboLow from '../sprites/companion/tripo/boxing2_-30.png';
+import comboEye from '../sprites/companion/tripo/boxing2_0.png';
+import comboMid from '../sprites/companion/tripo/boxing2_30.png';
+import comboHigh from '../sprites/companion/tripo/boxing2_60.png';
+import ironLow from '../sprites/companion/tripo/iron_-30.png';
+import ironEye from '../sprites/companion/tripo/iron_0.png';
+import ironMid from '../sprites/companion/tripo/iron_30.png';
+import ironHigh from '../sprites/companion/tripo/iron_60.png';
+import hydroLow from '../sprites/companion/tripo/hydro_-30.png';
+import hydroEye from '../sprites/companion/tripo/hydro_0.png';
+import hydroMid from '../sprites/companion/tripo/hydro_30.png';
+import hydroHigh from '../sprites/companion/tripo/hydro_60.png';
+import shellLow from '../sprites/companion/tripo/shell0_-30.png';
+import shellEye from '../sprites/companion/tripo/shell0_0.png';
+import shellMid from '../sprites/companion/tripo/shell0_30.png';
+import shellHigh from '../sprites/companion/tripo/shell0_60.png';
+import diveLow from '../sprites/companion/tripo/shell1_-30.png';
+import diveEye from '../sprites/companion/tripo/shell1_0.png';
+import diveMid from '../sprites/companion/tripo/shell1_30.png';
+import diveHigh from '../sprites/companion/tripo/shell1_60.png';
+import hammerLow from '../sprites/companion/tripo/hammer_-30.png';
+import hammerEye from '../sprites/companion/tripo/hammer_0.png';
+import hammerMid from '../sprites/companion/tripo/hammer_30.png';
+import hammerHigh from '../sprites/companion/tripo/hammer_60.png';
+import {hammerArt,hammerFrame} from './hammer.js';
+import {headSteps} from './companion-look.js';
+import {powerEchoes} from './power-echo.js';
+import {powers,powerFrame,quickStart,quickDistance,quickHeight,landingAge} from './power.js';
 import rearWalk from '../sprites/autosprite/classic/rear-walk.png';
 import screwAxes from '../sprites/autosprite/classic/screw-axis.json';
 import {screwOffset} from './classic-motion.js';
@@ -13,7 +79,7 @@ import strawEye from '../sprites/scarecrow_00.png';
 import strawMid from '../sprites/scarecrow_p30.png';
 import strawHigh from '../sprites/scarecrow_p60.png';
 import {pilot} from './attacks.js';
-import {query,tripo,motionSheets,motionCell,frameSize,contactInset,walkFrames} from './auto-motion.js';
+import {query,turtle,motionSheets,motionCell,frameSize,contactInset,walkFrames} from './auto-motion.js';
 import {nightLightGLSL} from './night.js';
 import {overheadPixels,fitRearBack} from './overhead.js';
 import {attackPixels} from './attack-fit.js';
@@ -36,6 +102,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     }
     return cache.get(url);
   };
+  const showEchoes=motionSheets.power1?powerEchoes(scene,load):null;
   const sheets=Object.fromEntries(Object.entries(motionSheets).map(([clip,views])=>[clip,views.map(load)]));
   const rearSheet=sheets.run?load(rearWalk):null;
   const frames=idleStudy?frameLibrary(manager):null;
@@ -50,9 +117,11 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   // A hero without sheets shows nothing until its live frame is bound.
   const blank=new T.DataTexture(new Uint8Array(4),1,1);
   blank.needsUpdate=true;
+  const echoMask=echoTexture();
   function create() {
-    const uniforms={...night?.uniforms,artScale:{value:1},compareLight:{value:0},relief:{value:blank},useRelief:{value:0},studyGrid:{value:0},ghost:{value:0},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
-      cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0}};
+    const uniforms={echoMask:{value:echoMask},...night?.uniforms,artScale:{value:1},compareLight:{value:0},relief:{value:blank},useRelief:{value:0},studyGrid:{value:0},ghost:{value:0},echo:{value:0},whipping:{value:false},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
+      cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0},
+      boss:{value:false},cover:{value:0},steel:{value:-1},poseOffset:{value:new T.Vector2()}};
     // 발바닥을 3D 좌표에 투영하고 화면 도트 하나에 고정한다.
     // 원근과 깊이 검사는 유지하되 그림 자체는 카메라를 향한다.
     const node=new T.Mesh(geometry,new T.ShaderMaterial({
@@ -64,6 +133,8 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
         uniform vec2 cellSize;
         uniform float turn;
         uniform float padding;
+        uniform vec2 poseOffset;
+        uniform bool boss;
         uniform float artScale;
         uniform float flipX;
         varying vec2 coord;
@@ -79,7 +150,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
           vec2 p=position.xy*cellSize;
           float sn=sin(turn),cs=cos(turn);
           p=mat2(cs,sn,-sn,cs)*p+vec2(0.,cellSize.y*.5-7.-padding);
-          p*=artScale;
+          p=(p+poseOffset)*artScale;
           #ifdef NIGHT
           // Undo the pixel scale in the camera plane at the sprite's depth.
           // Keep the pivot at the feet even when the sheet is mirrored.
@@ -88,7 +159,10 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
           surface=mix(modelMatrix[3].xyz,vec3(-1.36,0.,1.32),compareLight)+(right*p.x+up*p.y)*(2.*6.32/180.)/projectionMatrix[1].y;
           #endif
           foot.xy=(2.*(px+p*ratio)/screenSize-1.)*foot.w;
-          if(padding>0.)foot.z-=max(0.,-p.y)*.00048*foot.w;
+          // Keep the large boss in its own depth plane. Tilting the entire
+          // quad from its bottom margin would draw its feet over the hero.
+          if(boss)foot.z-=.00004*foot.w;
+          else if(padding>0.)foot.z-=max(0.,-p.y)*.00048*foot.w;
           gl_Position=foot;
           float u=mix(uv.x,1.-uv.x,flipX);
           coord=(index.xy+vec2(u,1.-uv.y))/index.zw;
@@ -97,7 +171,10 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
         varying vec2 coord;
         uniform sampler2D atlas;
         uniform float charge;
-        uniform float ghost;
+        uniform sampler2D echoMask;
+        uniform float ghost,echo,cover,steel;
+        uniform vec4 index;
+        uniform bool whipping;
         #ifdef STUDY
         uniform float studyGrid;
         #endif
@@ -105,7 +182,6 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
         varying vec3 surface;
         uniform float flipX;
         ${night?nightLightGLSL:''}
-        uniform vec4 index;
         uniform sampler2D relief;
         uniform float useRelief;
         vec3 litInk(vec3 ink){
@@ -141,7 +217,8 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
         #endif
         void main(){
           vec4 pixel=texture2D(atlas,coord);
-          float opacity=1.;
+          if(whipping&&pixel.a<.9)discard;
+          float opacity=1.-cover;
           #ifdef STUDY
           if(studyGrid<0.){opacity=pixel.a;pixel.rgb/=max(.001,pixel.a);}
           else
@@ -150,13 +227,24 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
           if(opacity<.001)discard;
           if(ghost>0.){
             float grid=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,4.);
-            if(grid>=ghost*4.)discard;
-            gl_FragColor=vec4(mix(vec3(1.,.57,.07),vec3(1.,1.,.78),pixel.g),.68);
+            vec4 ink=texture2D(echoMask,vec2((grid+min(.999,pixel.g))*.25,(echo*4.+floor((1.-ghost)*4.)+.5)/8.));
+            if(ink.a<.5)discard;
+            gl_FragColor=vec4(ink.rgb,.68);
             return;
+          }
+          // Only the brown scutes harden. Leave the rim, eyes, belly and
+          // feet in their original ramps and use the same night normals.
+          float glint=0.;
+          if(steel>=0. && pixel.r<.82 && pixel.r-pixel.g>.09 && pixel.r-pixel.g>.9*(pixel.g-pixel.b)){
+            vec2 uv=fract(coord*index.zw);
+            float band=abs(uv.x+.42*uv.y-(.22+mod(steel,1.05)*1.35));
+            glint=band<.025?.44:band<.078?.18:0.;
+            pixel.rgb=vec3(.78,1.,1.15)*pixel.r+vec3(.01,.04,.075);
           }
           #ifdef NIGHT
           pixel.rgb=litInk(pixel.rgb);
           #endif
+          pixel.rgb+=glint;
           gl_FragColor=vec4(pixel.rgb+charge*vec3(.074,.083,.18),opacity);
         }`
     }));
@@ -177,23 +265,185 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     new T.MeshBasicMaterial({color:0x1a281f,transparent:true,opacity:.38,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;
   scene.add(shadow);
-  const lockRing=castSheet&&!tripo?new T.Mesh(new T.RingGeometry(.49,.54,48),
+  const bossViews=!turtle&&!idleStudy?[bossLow,bossEye,bossMid,bossHigh].map(load):null;
+  const waterViews=[waterLow,waterEye,waterMid,waterHigh];
+  const hydroViews=[hydroLow,hydroEye,hydroMid,hydroHigh];
+  const ironViews=[ironLow,ironEye,ironMid,ironHigh];
+  const surfViews=[surfLow,surfEye,surfMid,surfHigh];
+  const boxingViews=[[glovesLow,glovesEye,glovesMid,glovesHigh],[finishLow,finishEye,finishMid,finishHigh],
+    [comboLow,comboEye,comboMid,comboHigh]];
+  const hammerViews=[hammerLow,hammerEye,hammerMid,hammerHigh];
+  const volleyViews=[volleyLow,volleyEye,volleyMid,volleyHigh];
+  const marchViews=[marchLow,marchEye,marchMid,marchHigh];
+  const shellViews=[[shellLow,shellEye,shellMid,shellHigh],[diveLow,diveEye,diveMid,diveHigh]];
+  if(bossViews){load(waterEye);load(volleyEye);load(marchEye);}
+  if(bossViews&&query.get('pattern')==='hydro'){load(hydroEye);load(hydroMid);}
+  if(bossViews&&query.get('pattern')==='iron'){load(ironEye);load(ironMid);}
+  if(bossViews&&query.get('pattern')==='surf'){load(surfEye);load(surfMid);}
+  const bossNormals=bossViews&&night&&query.get('normals')!=='0'?normalLibrary(companion.w,companion.h):null;
+  const lockRing=!turtle?new T.Mesh(new T.RingGeometry(.49,.54,48),
     new T.MeshBasicMaterial({color:0xffe08a,transparent:true,side:T.DoubleSide,depthWrite:false})):null;
   if(lockRing){
     lockRing.rotation.x=-Math.PI/2;
     lockRing.visible=false;
     scene.add(lockRing);
   }
-  function displayTarget(target,dir,pitch,locked=false){
+  // Draw floor markers before the jet. The normal transparent pass would
+  // otherwise print the boss shadow and lock ring across the water.
+  const markers=lockRing?[shadow,lockRing]:[shadow];
+  for(const mark of markers){
+    mark.material.blending=T.CustomBlending;
+    mark.material.blendSrcAlpha=T.OneFactor;
+  }
+  function displayTarget(target,dir,pitch,locked=false,neck=0,cover=0){
     if(lockRing){
       lockRing.visible=locked&&!!target;
-      if(lockRing.visible)lockRing.position.copy(target.position).y=.026;
+      if(lockRing.visible){
+        lockRing.position.copy(target.position).y=.026;
+        lockRing.scale.setScalar(target.isBoss?2.85:1);
+      }
     }
     dummy.visible=shadow.visible=!!target;
     if(!target)return;
     dummy.position.copy(target.position);
+    const flowing=!!(target.water?.hydro||target.water?.surf);
+    dummy.renderOrder=flowing?3.5:4;
+    for(const mark of markers){
+      mark.material.transparent=!flowing;
+      mark.renderOrder=flowing?3:0;
+    }
+    shadow.material.opacity=.38;
     shadow.position.copy(target.position).y=.018;
     const u=dummy.material.uniforms;
+    u.steel.value=-1;
+    dummy.material.transparent=cover>0;
+    dummy.material.depthWrite=cover===0;
+    u.cover.value=cover;
+    u.boss.value=!!target.isBoss;
+    u.poseOffset.value.set(0,0);
+    u.useRelief.value=0;
+    if(target.isBoss){
+      shadow.scale.set(2.8,2.05,1);
+      u.cellSize.value.set(companion.w,companion.h);
+      u.index.value.set(dir,headSteps+neck,8,headSteps*2+1);
+      u.padding.value=companion.h-7-companion.ground+companion.contactInset[pitch];
+      u.atlas.value=bossViews[pitch];
+      const {water}=target,pose=water?.pose;
+      const pressure=water?.hydro?hydroFrame(water):-1;
+      const clock=water?.clock;
+      const box=water?.boxing?boxingFrame(water):-1;
+      const pageSize=boxingArt.cols*boxingArt.rows/8;
+      if(clock&&(clock.openWithBox&&clock.time<0||clock.boxNext&&!clock.selected&&clock.move.next-clock.time<.65))
+        load(boxingViews[0][pitch]);
+      if(box>=0){
+        const next=box<boxingArt.split&&water.boxing.kind==='spin'?boxingArt.shoulderStart:box+6;
+        if(next<boxingArt.at.length)load(boxingViews[Math.floor(next/pageSize)][pitch]);
+      }
+      const gloves=box>=0?load(boxingViews[Math.floor(box/pageSize)][pitch]):null;
+      const iron=water?.iron?ironFrame(water):-1;
+      const plating=iron>=0||clock?.ironNext&&!clock.selected&&clock.move.next-clock.time<.65?load(ironViews[pitch]):null;
+      const prepareJets=clock&&!clock.selected&&clock.index===clock.score.sequence.length-1&&
+        clock.move.next-clock.time<.65;
+      const surf=water?.surf?surfFrame(water):-1;
+      const wave=surf>=0||prepareJets&&clock.surfNext?load(surfViews[pitch]):null;
+      if(locked&&surf>=0&&clock.time<clock.move.release)load(surfMid);
+      const stream=pressure>=0||prepareJets&&!clock.surfNext?load(hydroViews[pitch]):null;
+      if(locked&&pressure>=0&&clock.time<water.hydro.open)load(hydroMid);
+      // Decode in advance of the close-range branch and its overhead cut.
+      // The lock camera changes tier twice during the same attack.
+      if(water&&!water.shell&&(water.clock.openWithShell&&water.clock.time<0||
+        water.clock.move.next-water.clock.time<.65&&!water.far))load(shellViews[0][pitch]);
+      const shell=water?.shell&&water.clock.time<water.clock.move.recover?shellFrame(water,dir):null;
+      const skin=shell?load(shellViews[shell.page][pitch]):null;
+      if(shell){
+        const lift=water.height;
+        shellAnchor(dummy.position,water).y+=lift;
+        shadow.scale.multiplyScalar(1-lift*.1);
+        shadow.material.opacity-=lift*.047;
+        if(locked){
+          load(shellViews[shell.page][1]);
+          load(shellViews[shell.page][2]);
+        }
+        if(water.clock.phase==='spin'){
+          load(shellViews[1][pitch]);
+          if(locked)load(diveEye);
+        }
+      }
+      const attack=load((water?.far?volleyViews:waterViews)[pitch]);
+      const march=water?.far?load(marchViews[pitch]):null;
+      const hammer=water?.far?load(hammerViews[pitch]):null;
+      const swing=hammer?hammerFrame(water):-1;
+      if(box>=0&&gloves?.image?.width){
+        const {cols,rows,insets}=boxingArt,cell=box%pageSize*8+dir;
+        u.index.value.set(cell%cols,Math.floor(cell/cols),cols,rows);
+        u.padding.value-=insets[pitch][box];
+        u.atlas.value=gloves;
+      }else if(surf>=0&&wave?.image?.width){
+        const {cols,rows,insets}=surfArt,cell=surf*8+dir;
+        u.index.value.set(cell%cols,Math.floor(cell/cols),cols,rows);
+        u.padding.value-=insets[pitch][surf];
+        u.atlas.value=wave;
+      }else if(iron>=0&&plating?.image?.width){
+        const {cols,rows,insets}=ironArt,cell=iron*8+dir;
+        u.index.value.set(cell%cols,Math.floor(cell/cols),cols,rows);
+        u.padding.value-=insets[pitch][iron];
+        u.atlas.value=plating;
+        if(clock.phase==='brace'||clock.phase==='coil'||clock.phase==='bash'||
+          !clock.move.counter&&clock.time<clock.move.impact+.14)
+          u.steel.value=clock.time-water.iron.open;
+      }else if(pressure>=0&&stream?.image?.width){
+        const {cols,rows,insets}=hydroArt,cell=pressure*8+dir;
+        u.index.value.set(cell%cols,Math.floor(cell/cols),cols,rows);
+        u.padding.value-=insets[pitch][pressure];
+        u.atlas.value=stream;
+      }else if(skin?.image?.width){
+        const {cols,rows,insets}=shellArt;
+        const offset=punchOffset(water,shell,pitch);
+        u.poseOffset.value.set(offset.x,-offset.y);
+        u.index.value.set(shell.cell%cols,Math.floor(shell.cell/cols),cols,rows);
+        u.padding.value-=insets[pitch][shell.index];
+        u.atlas.value=skin;
+      }else if(swing>=0&&hammer.image?.width){
+        const cell=swing*8+dir;
+        u.index.value.set(cell%hammerArt.cols,Math.floor(cell/hammerArt.cols),hammerArt.cols,hammerArt.rows);
+        u.padding.value-=hammerArt.insets[pitch][swing];
+        u.atlas.value=hammer;
+      }else if(water?.marching&&march.image?.width){
+        const cell=marchFrame(water.clock.time)*8+dir;
+        u.index.value.set(cell%marchArt.cols,Math.floor(cell/marchArt.cols),marchArt.cols,marchArt.rows);
+        u.atlas.value=march;
+      }else if(water?.far&&pose&&attack.image?.width){
+        let row=pose-1;
+        if(water.clock.phase==='rush'){
+          const {impact,release}=water.clock.move;
+          const u=1-water.remaining/(impact-release);
+          row=volleyArt.rush[Math.min(volleyArt.rush.length-1,Math.floor(u*volleyArt.rush.length))];
+        }else if(pose>=10){
+          const clip=companion.shoulder;
+          const ms=clip.frames[clip.contactFrame].startMs-water.remaining*1000;
+          row=ms<clip.totalMs?4+clip.frames.findLastIndex(f=>f.startMs<=ms):-1;
+        }
+        if(row>=0){
+          const cell=row*8+dir;
+          u.index.value.set(cell%volleyArt.cols,Math.floor(cell/volleyArt.cols),volleyArt.cols,volleyArt.rows);
+          u.atlas.value=attack;
+        }
+      }else if(pose&&attack.image?.width){
+        const index=Math.round((neck+headSteps)*(waterArt.views.length-1)/(2*headSteps));
+        const cell=((pose-1)*waterArt.views.length+index)*8+dir;
+        u.index.value.set(cell%waterArt.cols,Math.floor(cell/waterArt.cols),waterArt.cols,waterArt.rows);
+        u.atlas.value=attack;
+      }
+      u.screenSize.value.set(canvas.width,canvas.height);
+      u.charge.value=Math.max(0,1-target.hitAge/.105)*3.6;
+      if(bossNormals&&u.atlas.value.image?.width){
+        u.relief.value=bossNormals(u.atlas.value,u.index.value);
+        u.useRelief.value=1;
+      }
+      return;
+    }
+    shadow.scale.setScalar(1);
+    u.cellSize.value.set(144,104);
     u.atlas.value=straw[pitch];
     const age=target.hitAge;
     const f=target.stun?10:age<.49?8+[.018,.04,.058,.084,.106,.13,.16,.185,.21,.25,.28,.32,.36,.40,.44,.49].findIndex(v=>age<v)
@@ -289,7 +539,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     }
     // The optional legacy sheet set predates the grounded fifth discharge.
     const motion=state.motion.clip==='heavy5'?{...state.motion,clip:'heavy2'}:state.motion;
-    if(frames)u.artScale.value=.90;
+    if(frames&&!motion.clip.startsWith('power'))u.artScale.value=.90;
     u.index.value.set(...motionCell(motion,dir));
     u.atlas.value=sheets[motion.clip][state.pitch];
     const screw=motion.clip==='sideRoll';
@@ -349,12 +599,38 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     });
   }
   function display(state,centers,charge,player,live=false,headTurn=0,time=0,actor=null) {
-    current=frames?advanceCel(actor,state.motion,time):null;
+    showEchoes?.(centers?null:player);
+    root.material.uniforms.whipping.value=!centers&&player?.atk==='power2';
+    current=frames&&!state.motion.clip.startsWith('power')?advanceCel(actor,state.motion,time):null;
     if(current?.clip==='barrier'||current?.clip==='guardwalk'){
       current={clip:'idle',index:current.index};
     }
     modelTarget=null;
-    for(const ghost of ghosts)ghost.visible=false;
+    for(const ghost of ghosts){
+      ghost.visible=false;
+      ghost.material.uniforms.echo.value=0;
+    }
+    // Sample the dash by time, not by display frames. Never draw a copy
+    // beyond the distance actually covered at the edge of the arena.
+    if(player&&!centers&&!live&&state.motion.clip==='power3'){
+      const dash=powers.power3;
+      const now=player.atk==='power3'?player.atkT*dash.dur:dash.dur+landingAge(player);
+      if(now>quickStart&&now<dash.dur+.1&&player.dashOrigin){
+        const covered=player.dashOrigin.distanceTo(player.position);
+        ghosts.forEach((node,i)=>{
+          const past=now-.031*(i+1);
+          if(past<quickStart||past>=dash.dur)return;
+          const distance=quickDistance(past);
+          if(covered-distance<.28)return;
+          const index=powerFrame(dash,past/dash.dur);
+          set(node,{...state,motion:{clip:'power3',index}},state.dir,0);
+          node.position.lerpVectors(player.dashOrigin,player.position,distance/covered);
+          node.position.y=quickHeight(past);
+          node.material.uniforms.echo.value=Number(player.combat.powered);
+          node.visible=true;
+        });
+      }
+    }
     showTrail=!centers && player && state.action==='atk5' && player.atkT>=pilot.atk5.push[0] && player.atkT<pilot.atk5.impact;
     if(!live && showTrail){
       const ms=player.atkT*pilot.atk5.duration;

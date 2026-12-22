@@ -10,3 +10,29 @@ export function lookStep(player,target,previous=0){
   if(Math.abs(angle)<(same?17:26)||Math.abs(angle)>(same?116:108))return 0;
   return side;
 }
+
+// A stationary boss turns the neck in world space. Ease back to neutral
+// directly behind the shell rather than flipping sides at the angle seam.
+export const headSteps=6,headDegrees=9;
+export function bossGaze(){
+  let angle,step=0;
+  return (boss,player,dt,az=0,dir=0)=>{
+    const dx=player.position.x-boss.position.x,dz=player.position.z-boss.position.z;
+    const a=Math.atan2(dx,dz)-boss.yaw;
+    const yaw=Math.atan2(Math.sin(a),Math.cos(a))*180/Math.PI;
+    const limit=headSteps*headDegrees;
+    const rear=Math.max(0,Math.min(1,(180-Math.abs(yaw))/35));
+    const goal=dx*dx+dz*dz<.01?0:Math.max(-limit,Math.min(limit,yaw))*rear;
+    angle??=goal;
+    const delta=goal-angle;
+    angle+=Math.sign(delta)*Math.min(dt*200,Math.abs(delta)*(1-Math.exp(-14*dt)));
+    // Quantize only once, after compensating for the snapped body view.
+    // Rounding both angles separately flickers while the camera orbits.
+    const error=boss.yaw-az-dir*Math.PI/4;
+    const view=angle+Math.atan2(Math.sin(error),Math.cos(error))*180/Math.PI;
+    if(Math.abs(view-step*headDegrees)>headDegrees*.60){
+      step=Math.max(-headSteps,Math.min(headSteps,Math.round(view/headDegrees)));
+    }
+    return {degrees:angle,step};
+  };
+}

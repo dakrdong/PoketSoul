@@ -1,0 +1,75 @@
+import surfArt from '../sprites/companion/tripo/surf.json' with {type:'json'};
+import {parryWindow} from './practice-orbs.js';
+export {surfArt};
+
+export function surfFrame(w){
+  const {time:t,move:m}=w.clock;
+  return t<0||t>=m.recover?-1:surfArt.at.findLastIndex(ms=>ms<=t*1000+1e-6);
+}
+
+// One radial path for the visual crest, crossing test and warning time.
+export function waveRadius(w,t=w.clock.time){
+  const {peak,reverse,gather,inside,outside}=w.surf;
+  const start=w.clock.move.release;
+  const f=t<peak?(t-start)/(peak-start):t<reverse?1:(gather-t)/(gather-reverse);
+  return inside+(outside-inside)*Math.max(0,Math.min(1,f));
+}
+function arrival(w,pass,gap){
+  const m=w.clock.move,{inside,outside,peak,reverse,gather}=w.surf;
+  const u=(gap-inside)/(outside-inside);
+  return pass===0?m.release+(peak-m.release)*u:reverse+(gather-reverse)*(1-u);
+}
+export function surfThreat(w,player){
+  const {time:t,move:m}=w.clock,{peak,reverse,gather,inside,outside,blast}=w.surf;
+  const gap=w.origin.distanceTo(player.position);
+  const i=t<=peak?0:t<gather?1:2;
+  if(w.contacts[i]||w.counter===i)return -1;
+  if(i===2)return gap<=blast&&m.impact-t<=parryWindow+1e-9&&t<m.impact?i:-1;
+  if(gap<inside||gap>outside||i===1&&t<reverse-parryWindow)return -1;
+  const lead=arrival(w,i,gap)-t;
+  return lead>=-1e-9&&lead<=parryWindow+1e-9?i:-1;
+}
+
+export function surfHit(w,player,i,damage){
+  if(w.contacts[i])return;
+  const t=w.clock.time,{peak,gather,blast,outside}=w.surf;
+  const gap=w.origin.distanceTo(player.position);
+  const counter=w.counter===i;
+  if(i<2){
+    const remaining=i===0?gap-waveRadius(w):waveRadius(w)-gap;
+    const crossed=remaining<=1e-8&&w.waveGap[i]>0;
+    w.waveGap[i]=remaining;
+    const end=i===0?peak:gather;
+    // A successful timed deflection stays attached to the accepted crest.
+    if(counter&&t+1e-9<w.surfParryAt&&t<end)return;
+    if(!counter&&!crossed&&Math.abs(remaining)>1e-8){
+      if(t>=end)w.contacts[i]='miss';
+      return;
+    }
+    if(!counter&&gap>outside+1e-8){
+      if(t>=end)w.contacts[i]='miss';
+      return;
+    }
+  }
+  if(counter){
+    w.outcome='parry';
+    w.boss.receive(damage,0,w.boss.yaw+Math.PI);
+  }else if(i===2&&gap>blast)w.outcome='miss';
+  else if(player.roll&&player.roll<.8)w.outcome='evade';
+  else if(i!==2&&w.frontal(player)&&player.blockImpact(.28,20))w.outcome='block';
+  else{
+    w.outcome='hit';
+    if(i===2&&player.guarding)w.surfShield={position:player.position.clone(),yaw:player.yaw};
+    const dx=w.origin.x-player.position.x,dz=w.origin.z-player.position.z;
+    player.yaw=Math.atan2(dx,dz)+(i===1?Math.PI:0);
+    player.startHit();
+  }
+  w.contacts[i]=w.outcome;
+  w.surfContact={i,time:t,position:player.position.clone(),result:w.outcome};
+}
+
+export function deflectSurf(w,player){
+  const i=surfThreat(w,player);
+  w.counter=i;
+  w.surfParryAt=i===2?w.clock.move.impact:arrival(w,i,w.origin.distanceTo(player.position));
+}

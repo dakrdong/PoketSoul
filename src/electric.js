@@ -1,60 +1,19 @@
+import {powers,quickStart,whipAngle,whipRadius} from './power.js';
 import * as T from 'three';
 import {rng} from '../vendor/pixelfx/src/core/index.js';
 import {zigzag} from '../vendor/pixelfx/src/fx/lightning/_lib.js';
 import {electric,pilot} from './attacks.js';
 
-// One dynamic mesh, with thickness in screen dots and endpoints in world space.
-export function electricFX(scene,canvas){
-  const geometry=new T.BufferGeometry();
-  const xyz=new T.BufferAttribute(new Float32Array(12288*3),3);
-  const other=new T.BufferAttribute(new Float32Array(12288*3),3);
-  const strip=new T.BufferAttribute(new Float32Array(12288*3),3);
-  geometry.setAttribute('position',xyz);
-  geometry.setAttribute('opposite',other);
-  geometry.setAttribute('edge',strip);
-  const screen=new T.Vector2();
-  const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{screen:{value:screen},boost:{value:0}},
-    vertexShader:`
-      attribute vec3 opposite;
-      attribute vec3 edge;
-      uniform vec2 screen;
-      varying float lateral;
-      varying float intensity;
-      void main(){
-        vec4 a=projectionMatrix*modelViewMatrix*vec4(position,1.);
-        vec4 b=projectionMatrix*modelViewMatrix*vec4(opposite,1.);
-        vec2 d=(a.xy/a.w-b.xy/b.w)*screen;
-        vec2 n=vec2(-d.y,d.x)/max(.001,length(d));
-        a.xy+=n*edge.x*edge.y*2.*a.w/screen;
-        lateral=edge.z;
-        intensity=edge.y;
-        gl_Position=a;
-      }`,
-    fragmentShader:`
-      uniform float boost;
-      varying float lateral;
-      varying float intensity;
-      void main(){
-        float x=abs(lateral);
-        vec3 tone=x<.37?vec3(1.,1.,.92):x<.74?vec3(1.,.89,.13):vec3(1.,.50,.02);
-        vec3 ion=x<.37?vec3(1.):x<.74?vec3(.46,.96,1.):vec3(.09,.56,1.);
-        gl_FragColor=vec4(mix(tone,ion,boost),min(1.,intensity*1.6));
-      }`
-  }));
-  mesh.renderOrder=7;
-  mesh.frustumCulled=false;
-  scene.add(mesh);
-  let count=0,seed=0,scale=1;
+import {ice,gold,streak} from './pixel-stage.js';
+
+export function electricFX(stage){
+  const origin=new T.Vector3();
+  let count=0,seed=0,actor,palette;
   function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296-.5;}
   function segment(a,b,width){
-    function vertex(p,q,side){
-      xyz.setXYZ(count,...p);
-      other.setXYZ(count,...q);
-      strip.setXYZ(count++,side,width*scale,p===a?side:-side);
-    }
-    vertex(a,b,-1);vertex(b,a,1);vertex(b,a,-1);
-    vertex(a,b,-1);vertex(b,a,-1);vertex(a,b,1);
+    const start=stage.local(actor,...a),end=stage.local(actor,...b);
+    streak(stage.p,start,end,2*width*stage.unit,palette);
+    count++;
   }
   function arc(a,b,width,jitter,steps=8){
     // Lift PixelFX's midpoint-displacement path into the plane of each 3D bolt.
@@ -69,16 +28,13 @@ export function electricFX(scene,canvas){
   }
   const polar=(angle,r,h)=>[r*Math.sin(angle),h,r*Math.cos(angle)];
   return (player,enabled,tip)=>{
-    mesh.visible=false;
     if(!enabled)return;
     const c=player.combat,heavy=player.atk==='atk_heavy';
-    const boosted=Number.isFinite(player.impactAge)&&player.atk?c.strike?.boost:c.powered;
-    if(!heavy&&!c.charging&&!boosted)return;
-    mesh.position.copy(player.position);
-    mesh.rotation.y=player.yaw;
-    mesh.material.uniforms.boost.value=Number(!!boosted);
-    screen.set(canvas.width,canvas.height);
-    scale=canvas.height/180;
+    const power=powers[player.atk];
+    const boosted=power?c.powered:Number.isFinite(player.impactAge)&&player.atk?c.strike?.boost:c.powered;
+    if(!power&&!heavy&&!c.charging&&!boosted)return;
+    actor=player;
+    palette=boosted?ice:gold;
     seed=13+Math.floor(c.time*22);
     count=0;
     if(boosted||c.charging){
@@ -108,11 +64,73 @@ export function electricFX(scene,canvas){
         for(let i=0;i<3;i++)arc(p,p.map(v=>v+random()*.62),.72,.1,5);
       }
     }
+    if(power)powerFX(player,player.atkT*power.dur,boosted);
     if(heavy)discharge(player);
-    geometry.setDrawRange(0,count);
-    xyz.needsUpdate=other.needsUpdate=strip.needsUpdate=true;
-    mesh.visible=count>0;
   };
+  function powerFX(player,t,boost){
+    const width=boost?1.65:1;
+    function sparks(p,r){
+      for(let i=0;i<(boost?7:4);i++){
+        const a=i*2.4+player.combat.time*8;
+        arc(p,[p[0]+r*Math.cos(a),p[1]+r*Math.sin(a),p[2]+r*random()],width,.09,4);
+      }
+    }
+    if(player.atk==='power1'){
+      if(t<.72){
+        for(const side of [-1,1])sparks([side*.24,.59,.2],.08+t*.25);
+      }else if(t<1.12){
+        const hand=t<.90?1:-1;
+        const u=T.MathUtils.clamp((t-(hand===1?.7:.9))/.2,0,1);
+        for(let j=0;j<3;j++){
+          const point=f=>polar(hand*(f-.5)*2.6,1.42-j*.12,.86-.53*f-j*.07);
+          for(let i=0;i<10;i++){
+            const f=u-(10-i)*.054;
+            if(f>=0)segment(point(f),point(f+.054),width*(i+2)/9);
+          }
+        }
+      }
+    }else if(player.atk==='power2'){
+      if(t<1){
+        const lift=T.MathUtils.smoothstep(t,.07,.83);
+        const p=[-.22,.46+.42*lift,-.60+.10*lift];
+        sparks(p,.12+.38*t);
+        arc([0,.28,-.19],p,width,.12);
+      }else if(t<1.34){
+        if(t<=1.3){
+          const u=(t-1)/.3;
+          const path=f=>polar(whipAngle(u,f),whipRadius(u,f),.31+.23*f+.08*Math.sin(Math.PI*2*u));
+          arc(path(.14),path(.62),width,.09,5);
+          arc(path(.62),path(1),width*1.35,.12,5);
+        }
+        if(t<1.11)return;
+        const radius=2.65*T.MathUtils.smoothstep(t,1.1,1.16);
+        const half=75*Math.PI/360;
+        const ray=i=>polar(half*(i/5-1),radius,.23);
+        for(let i=0;i<=10;i++){
+          if(i)arc(ray(i-1),ray(i),width,.08,3);
+          if(boost||i%2===0)arc([0,.47,.15],ray(i),width,.23);
+        }
+      }
+    }else{
+      const h=player.height;
+      const load=T.MathUtils.smoothstep(t,0,.71);
+      for(let i=0;i<5;i++){
+        const a=i*1.257+t*4+4*t*t;
+        arc(polar(a,.4,h+.12),polar(a+.65,.46,h+.75-.2*load),width*(.55+.45*load),.15);
+      }
+      // The stomp stays on the ground at the takeoff point while the
+      // character and the leading ends of the bolts travel forward.
+      origin.subVectors(player.dashOrigin,player.position).applyAxisAngle(T.Object3D.DEFAULT_UP,-player.yaw);
+      if(t>=.71&&t<.9){
+        sparks([origin.x-.18,.08,origin.z],.38);
+        const ring=i=>[origin.x+Math.sin(i*Math.PI/8)*(t-.71)*6,.04,origin.z+Math.cos(i*Math.PI/8)*(t-.71)*6];
+        for(let i=0;i<16;i++)segment(ring(i),ring(i+1),width);
+      }
+      if(t>quickStart)for(let i=-2;i<=2;i++){
+        arc([i*.13,h+.34,.28],[origin.x+i*.24,.29+random()*.28,origin.z],width*1.35,.16,12);
+      }
+    }
+  }
   function discharge(player){
     const level=player._atkChainFrom||1,s=electric[level];
     const t=player.atkT*pilot.atk_heavy.duration/1000;

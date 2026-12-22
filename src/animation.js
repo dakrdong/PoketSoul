@@ -1,3 +1,4 @@
+import {powers,powerFrame} from './power.js';
 import {pilot,attackFrame} from './attacks.js';
 export const rows=8,columns={
   idle:10,run:15,cheer:12,charge:18,
@@ -124,7 +125,7 @@ export function animation(player,t,azimuth,cheer,elevation=0,prevPitch=1,prevDir
   if(player.atk){
     const cols=columns[player.atk];
     const track=pilot[player.atk];
-    const frame=track?attackFrame(track,player.atkT):Math.min(cols-1,Math.floor(player.atkT*cols));
+    const frame=powers[player.atk]?powerFrame(powers[player.atk],player.atkT):track?attackFrame(track,player.atkT):Math.min(cols-1,Math.floor(player.atkT*cols));
     const pose={action:player.atk,dir,pitch,frame,angle:0,flipX:0,branch:player._atkChainFrom||1};
     if(player.atk==='atk1'||player.atk==='atk2'||player.atk==='atk4'){
       const elapsed=player.atkT*track.duration-(track.ends[frame-1]??0);

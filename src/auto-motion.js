@@ -1,3 +1,16 @@
+import power3v3 from '../sprites/autosprite/power/power3_60.png';
+import power3v2 from '../sprites/autosprite/power/power3_30.png';
+import power3v1 from '../sprites/autosprite/power/power3_0.png';
+import power3v0 from '../sprites/autosprite/power/power3_-30.png';
+import power2v3 from '../sprites/autosprite/power/power2_60.png';
+import power2v2 from '../sprites/autosprite/power/power2_30.png';
+import power2v1 from '../sprites/autosprite/power/power2_0.png';
+import power2v0 from '../sprites/autosprite/power/power2_-30.png';
+import power1v3 from '../sprites/autosprite/power/power1_60.png';
+import power1v2 from '../sprites/autosprite/power/power1_30.png';
+import power1v1 from '../sprites/autosprite/power/power1_0.png';
+import power1v0 from '../sprites/autosprite/power/power1_-30.png';
+import {powers,powerFrame,landingAge} from './power.js';
 import hop_p60 from '../sprites/autosprite/classic/hop_p60.png';
 import hop_p30 from '../sprites/autosprite/classic/hop_p30.png';
 import hop_00 from '../sprites/autosprite/classic/hop_00.png';
@@ -36,7 +49,11 @@ export const tripo=!turtle&&!query.has('review')&&query.get('tripo')==='1';
 export const heroName=turtle?'거북왕':'피카츄';
 export const idleTakes=[directLow,idle,directMid,directHigh];
 const classicViews=[poses_m30,poses_00,poses_p30,poses_p60];
-export const motionSheets=turtle?{walk:[walk_m30,walk_00,walk_p30,walk_p60]}:tripo?{}:{
+const powerSheets={power1:[power1v0,power1v1,power1v2,power1v3],
+  power2:[power2v0,power2v1,power2v2,power2v3],
+  power3:[power3v0,power3v1,power3v2,power3v3]};
+export const motionSheets=turtle?{walk:[walk_m30,walk_00,walk_p30,walk_p60]}:tripo?powerSheets:{
+  ...powerSheets,
   ...Object.fromEntries(Object.keys(classicRows).map(k=>[k,classicViews])),
   sidestep:[hop_m30,hop_00,hop_p30,hop_p60],
   sideRoll:Array(4).fill(screw),
@@ -81,6 +98,10 @@ export function motionClock(){
       // the landing here would rewind to the airborne cel on release.
       return {clip,index:clip==='atk4'?Math.min(22,pose.frame):pose.frame};
     }
+    if(player.landing?.pose&&pose.action==='idle'){
+      const dash=powers.power3;
+      return {clip:'power3',index:powerFrame(dash,1+landingAge(player)/dash.dur)};
+    }
     if(player.comboStep===4&&player.comboWindow>0){
       // The last tucked pose stays airborne until the next input or drop.
       const {fallStart,contact}=fourthLanding;
@@ -113,6 +134,7 @@ export function motionClock(){
   };
 }
 export function motionCell({clip,index},dir){
+  if(powers[clip])return [dir,index,8,powers[clip].frames];
   if(clip==='sidestep')return [index,0,8,1];
   if(Object.hasOwn(classicRows,clip))return [index,classicRows[clip],8,4];
   if(clip==='sideRoll')return [index%6,Math.floor(index/6),6,4];

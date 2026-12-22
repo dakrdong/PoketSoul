@@ -1,3 +1,4 @@
+import {landingAge} from './power.js';
 import {classicMotion,screwLift,sideHopClock} from './classic-motion.js';
 import * as T from 'three';
 import {spriteLook} from './sprite-look.js';
@@ -8,11 +9,14 @@ import {
   animation,elevations,elevationTier,facing,groundView,modelElevations,
   modelPitchDegrees,orbitPitch,cameraFloor
 } from './animation.js';
+import {pixelStage} from './pixel-stage.js';
 import {pixelEffects} from './pixel-effects.js';
 import {barrierEffect} from './guard.js';
 import {orbEffects} from './orb-fx.js';
+import {waterEffects} from './water-fx.js';
 import {Opponent} from './combat.js';
 import {lookStep} from './companion-look.js';
+import {Blastoise,bossCamera,lockOffset,bossCover,shellFraming} from './boss.js';
 import {battleHud} from './hud.js';
 import {motionClock,turtle,tripo,heroName,query,contactInset} from './auto-motion.js';
 import {reviewMotions} from './auto-review.js';
@@ -92,6 +96,7 @@ function showHeight(){
   reviewLink.href='?hero='+(turtle?'blastoise':'auto')+'&review=1&pitch='+elevations[pitch];
 }
 function selectHeight(deg,notify=true){
+  if(player.lockTarget)clearLock();
   elevation=T.MathUtils.degToRad(deg);
   pitch=elevationTier(elevation,pitch);
   viewPitch=deg;
@@ -123,8 +128,9 @@ if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
 const player=new Player(undefined,{strafe:spriteField||wantsModel,faceSprint:spriteField&&!studyMode});
+const stage=pixelStage(scene,canvas,camera);
 const drawBarrier=player.strafe?barrierEffect(scene,spriteField):null;
-const drawOrbs=player.orbs?orbEffects(scene):null;
+const drawOrbs=player.orbs?orbEffects(stage):null;
 if(drawOrbs){
   document.querySelector('#rollTip span').textContent='회피 · 패링';
   document.querySelector('#guardTip').hidden=false;
@@ -133,14 +139,47 @@ if(drawOrbs){
 }
 const night=isNight?nightMeadow(scene):null;
 // The lamp owns the centre. Leave both its base and the character visible.
-const startPosition=night?new T.Vector3(-1.36,0,1.32):new T.Vector3();
+const shellPreview=query.get('pattern')==='shell';
+const hydroPreview=query.get('pattern')==='hydro';
+const ironPreview=query.get('pattern')==='iron';
+const surfPreview=query.get('pattern')==='surf';
+const boxPreview=new Map([['boxroll','roll'],['boxspin','spin'],['boxing','mix']]).get(query.get('pattern'));
+const patternPreview=shellPreview||hydroPreview||ironPreview||surfPreview||boxPreview;
+const startPosition=night?new T.Vector3(patternPreview?-4.5:-1.36,0,1.32):new T.Vector3();
 player.position.copy(startPosition);
+const encounter=!turtle&&!studyMode&&!query.has('demo');
+const drawWater=encounter?waterEffects(stage):null;
+const framing=bossCamera();
+let boss,bossDir;
+function placeBoss(){
+  if(!encounter)return;
+  boss=new Blastoise(startPosition);
+  if(boxPreview){
+    boss.position.copy(startPosition).z-=2.15;
+    boss.water.clock.openWithBox=boxPreview;
+  }else if(surfPreview){
+    boss.position.copy(startPosition).z-=4;
+    boss.water.clock.openWithSurf=true;
+  }else if(ironPreview){
+    boss.position.copy(startPosition).z-=1.55;
+    boss.water.clock.openWithIron=true;
+  }else if(shellPreview){
+    boss.position.copy(startPosition).z-=2.5;
+    boss.water.clock.openWithShell=true;
+  }else if(hydroPreview){
+    boss.position.copy(startPosition).z-=6.25;
+    boss.water.clock.openWithHydro=true;
+  }
+  bossDir=undefined;
+  player.combat.targets.push(boss);
+}
+placeBoss();
 const {root,display,displayModel,silhouette,displayTarget,ready,caster}=sprites(scene,canvas,night,spriteField||tripo,idleStudy);
 const updateHud=battleHud();
 const plants=[];
-const field=meadow(scene,root,plants,night,caster),fx=particles(scene,plants,!night);
-const slash=attackTrails(scene);
-const discharge=electricFX(scene,canvas);
+const field=meadow(scene,root,plants,night,caster),fx=particles(stage,plants,!night);
+const slash=attackTrails(stage);
+const discharge=electricFX(stage);
 let previewCombo=0,previewStrong=false,previewLevel=0,showTrails=true;
 const impact=new T.Vector3();
 let output;
@@ -179,6 +218,7 @@ const projectedFoot=new T.Vector3(), depthPoint=new T.Vector3();
 // Eye-level crown heights in the eight idle views. Keep the same reference at other pitches.
 const standingHeights=[45,43,46,44,44,44,46,43];
 function setMeasure(on){
+  if(on)clearLock();
   ruler.hidden=!on;
   measure.setAttribute('aria-pressed',String(on));
   if(on){
@@ -225,12 +265,23 @@ function toggle(show) {
 }
 button.onclick=()=>{toggle(help.hidden);button.blur();};
 const lockOn=spriteLook();
+function clearLock(){
+  lockOn.clear();
+  player.lockTarget=null;
+  framing.reset();
+}
 function toggleLock(){
   const subject=player.combat.targets[0];
-  if(!frozen&&!sheet&&subject?.hp)lockOn.toggle(subject);
+  if(frozen||sheet||!ruler.hidden||!subject?.hp)return;
+  const on=lockOn.toggle(subject);
+  player.lockTarget=on&&subject.isBoss?subject:null;
+  if(player.lockTarget){
+    orbit=false;
+    player.followCamera=true;
+  }
 }
 function practice(){
-  lockOn.clear();
+  clearLock();
   previewMotion=false;
   if(turtle){
     tracking=!tracking;
@@ -238,9 +289,12 @@ function practice(){
     return;
   }
   player.orbs?.sync(null);
-  if(player.combat.targets[0]?.hp===0)player.combat.targets.length=0;
+  boss?.water.reset();
+  const current=player.combat.targets[0];
+  if(current?.isBoss||current?.hp===0)player.combat.targets.length=0;
   if(player.combat.targets.length){
     player.combat.targets.length=0;
+    if(boss?.hp)player.combat.targets.push(boss);
     tell('허수아비 해제');
     return;
   }
@@ -258,15 +312,17 @@ function practice(){
   if(!player.strafe)tell('허수아비 · J 기본 공격 / U 강공격');
 }
 function reset(){
-  lockOn.clear();
+  clearLock();
   freeze(false);
   setMeasure(false);
   previewCombo=0;
   compareViews(false);
   player.reset();
+  placeBoss();
   player.position.copy(startPosition);
   focus.copy(player.position);
   az=0;viewDir=undefined;selectHeight(initialDegrees,false);range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
+  if(patternPreview&&!query.has('dir'))toggleLock();
   keys.clear();
 }
 function previewElectric(){
@@ -279,15 +335,16 @@ for(const b of document.querySelectorAll('#routes button')){
   b.onclick=()=>{playCombo(Number(b.dataset.level),true);toggle(false);b.blur();};
 }
 function playCombo(count=3,strong=false){
-  if(player.guarding||player.exhausted)return;
+  if(player.blockDelay||player.guarding||player.exhausted)return;
   previewMotion=false;
   freeze(false);
   previewStrong=strong;
   // Replay the pilot without changing the current camera, direction or speed.
-  sheet=false;orbit=false;
+  compareViews(false);orbit=false;
   const yaw=player.yaw;
   const origin=player.position.clone();
   player.reset(true);
+  if(player.lockTarget)player.followCamera=true;
   player.position.copy(player.combat.targets.length?origin:startPosition);
   player.yaw=yaw;
   focus.copy(player.position);
@@ -324,7 +381,7 @@ addEventListener('keydown',e=>{
     return;
   }
   if(frozen&&/^(Key[JUYN]|Space)$/.test(e.code))return;
-  if(spriteField&&e.code==='KeyQ'){
+  if(!turtle&&e.code==='KeyQ'){
     if(!e.repeat)toggleLock();
     return;
   }
@@ -347,8 +404,8 @@ addEventListener('keydown',e=>{
     case 'KeyT':if(sheet)reset();targetCheer=1-targetCheer;break;
     case 'KeyN':practice();break;
     case 'KeyY':sheet=false;targetCheer=0;break;
-    case 'KeyC':targetCheer=0;az=player.yaw+Math.PI;range=turtle?15:10.55;elevation=.245;orbit=false;break;
-    case 'KeyV':orbit=!orbit;break;
+    case 'KeyC':clearLock();targetCheer=0;az=player.yaw+Math.PI;range=turtle?15:10.55;elevation=.245;orbit=false;break;
+    case 'KeyV':clearLock();orbit=!orbit;break;
     case 'KeyM':setMeasure(ruler.hidden);break;
     case 'KeyP':
       if(designs&&sheet){
@@ -364,7 +421,6 @@ addEventListener('keydown',e=>{
       break;
     case 'Space':player.dodge(keys,az);if(player.parrying)previewCombo=0;break;
     case 'KeyF':player.startJump();break;
-    case 'KeyQ':player.startDashFwd(keys,az);break;
     case 'KeyZ':player.startDashSide(1);break;
     case 'KeyX':player.startDashSide(-1);break;
     case 'KeyI':playCombo();break;
@@ -383,7 +439,7 @@ addEventListener('blur',()=>{player.endGuard();keys.clear();drag=null;canvas.cla
 canvas.addEventListener('pointerdown',e=>{
   if(!help.hidden){toggle(false);return;}
   if(sheet) reset();
-  if(spriteField&&e.button===1){
+  if(!turtle&&e.button===1){
     e.preventDefault();
     toggleLock();
     return;
@@ -405,7 +461,7 @@ canvas.addEventListener('pointerdown',e=>{
 canvas.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return;
   if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6) drag.moved=true;
-  if(drag.btn===0 && drag.moved){
+  if(drag.btn===0 && drag.moved&&!player.lockTarget){
     az-=(e.clientX-drag.x)*.008;
     elevation=T.MathUtils.clamp(elevation+(e.clientY-drag.y)*.005,T.MathUtils.degToRad(heights[0]),Math.PI/3);
   }
@@ -426,6 +482,7 @@ canvas.addEventListener('lostpointercapture',()=>{player.endGuard();drag=null;ca
 canvas.addEventListener('wheel',e=>{
   e.preventDefault();
   if(sheet) reset();
+  if(player.lockTarget)return;
   const zoom=Math.exp(.0011*e.deltaY*(e.deltaMode===1?16:1));
   if(!ruler.hidden)measureRange=T.MathUtils.clamp(measureRange*zoom,10.2,17);
   else range=T.MathUtils.clamp(range*zoom,turtle?9:3.65,turtle?24:12.5);
@@ -442,6 +499,7 @@ function tick(now){
     else if(!player.queuedAtk)player.lightAttack(keys,az);
   }
   const wasRolling=player.strafe&&player.roll>0;
+  if(boss)boss.water.disabled=sheet||!ruler.hidden;
   const dt=frozen?0:player.advance(rawDt*timeScale,keys,az);
   const continuing=wasRolling&&['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k));
   if(continuing&&!player.roll)player.speed=player.stance=1;
@@ -458,7 +516,15 @@ function tick(now){
   const lift=Math.min(1,player.height/1.12);
   const dashGlow=Math.sin(Math.PI*(player.dashFwd||player.dashSide))*.75;
   const atkGlow=(player.atk==='atk5'||player.atk==='atk_heavy')?Math.sin(Math.PI*player.atkT)*.85:0;
-  const combat=player.combat,target=sheet?null:combat.targets[0];
+  const combat=player.combat,current=combat.targets[0];
+  const target=sheet||(current?.isBoss&&(!current.hp||!ruler.hidden))?null:current;
+  if(player.lockTarget&&player.lockTarget!==target)clearLock();
+  const locked=!!player.lockTarget;
+  const frame=framing.sample(az,player,target?.isBoss?target:null,locked,frozen?0:rawDt,camera.aspect);
+  if(frame){
+    az=frame.az;
+    if(locked&&!player.busy()&&!player.runningForward&&!player.landing?.pose)player.yaw=az+Math.PI;
+  }
   let subject=target;
   if(tracking&&!sheet&&!target){
     // A world-space path, independent of camera orbit and player motion.
@@ -475,7 +541,7 @@ function tick(now){
   cheer=T.MathUtils.damp(cheer,targetCheer,10,dt);
   focus.lerp(player.position,1-Math.exp(-dt*(player.backstep?48:17)));
   eye.copy(focus);
-  const training=target&&player.orbs?1-T.MathUtils.smoothstep(target.position.distanceTo(player.position),3.6,6):0;
+  const training=target&&!target.isBoss&&player.orbs?1-T.MathUtils.smoothstep(target.position.distanceTo(player.position),3.6,6):0;
   if(training)eye.lerp(target.position,.17*training);
   else if(!player.orbs&&target&&target.position.distanceTo(player.position)<3.6)eye.lerp(target.position,.35);
   const strong=player.atk==='atk_heavy'?(player._atkChainFrom||1):0;
@@ -485,19 +551,32 @@ function tick(now){
       (1-T.MathUtils.smoothstep(player.atkT,.64,1)):0;
   eye.y=(turtle?1.92:.97)-.136*player.speed-.46*frameWide;
   const pullback=frameWide?(electric[strong].reach-1.8)*frameWide*(1.1+2.4*Math.max(0,Math.sin(elevation))):0;
-  const distance=ruler.hidden?(range+pullback+training*1.25)*Math.max(1,(sheet?(turtle?2.26:1.78):tracking?1.16:framingWidth)/camera.aspect)
+  let distance=ruler.hidden?(range+pullback+training*1.25)*Math.max(1,(sheet?(turtle?2.26:1.78):tracking?1.16:framingWidth)/camera.aspect)
     :measureRange*Math.max(1,.6/camera.aspect,480/innerHeight);
-  const cameraPitch=wantsModel?orbitPitch(elevation,eye.y,distance):elevation;
+  let cameraPitch=wantsModel?orbitPitch(elevation,eye.y,distance):elevation;
+  const shell=target?.water?.shell?target.water:null;
+  const flight=shell?shellFraming(shell,true):0;
+  if(flight){
+    distance+=Math.max(0,18-distance)*flight;
+    const pad=shell.clock.time>=shell.shell.launch?shell.origin:target.position;
+    eye.lerp(pad.clone().setY(eye.y),.5*flight);
+  }
+  if(frame){
+    const k=frame.weight;
+    distance=T.MathUtils.lerp(distance,frame.distance,k);
+    cameraPitch=T.MathUtils.lerp(cameraPitch,frame.pitch,k);
+    eye.x=T.MathUtils.lerp(eye.x,frame.x,k);
+    eye.z=T.MathUtils.lerp(eye.z,frame.z,k);
+    eye.y=T.MathUtils.lerp(eye.y,.97,k);
+  }
   // A grounded character cannot show its underside. Keep the contact point
   // in the same plane as the field shadow, including during sprite attacks.
   const actorPitch=wantsModel?Math.max(0,cameraPitch):cameraPitch;
   // Snap only the actor. Camera orbit, steering and combat still use the continuous angles.
   const state=animation(player,t,az,cheer>.5,actorPitch,pitch,viewDir);
   viewDir=state.dir;
-  if(spriteField){
-    state.look=lockOn.sample(player,target,az,viewDir);
-    canvas.dataset.locked=String(!!state.look);
-  }
+  if(spriteField)state.look=lockOn.sample(player,target,az,viewDir);
+  canvas.dataset.locked=String(locked||!!state.look);
   state.motion=motion(player,t,state);
   if(spriteField&&!studyMode){
     const facingDir=state.look&&!player.runningForward?state.look.head:state.dir;
@@ -512,10 +591,10 @@ function tick(now){
   if(canvas.dataset.motion!==shownMotion)canvas.dataset.motion=shownMotion;
   canvas.dataset.cel=state.motion.rearFrame??state.motion.index;
   const snapped=drawModel?modelPitchDegrees(actorPitch,viewPitch):elevations[state.pitch];
-  const nextPitch=wantsModel&&elevation<=T.MathUtils.degToRad(groundView)?groundView:snapped;
+  const nextPitch=wantsModel&&!frame&&elevation<=T.MathUtils.degToRad(groundView)?groundView:snapped;
   if(tripo)state.lowView=nextPitch===groundView;
   if(state.pitch!==pitch||nextPitch!==viewPitch){
-    if(nextPitch!==viewPitch)tell(heightLabel(nextPitch));
+    if(nextPitch!==viewPitch&&!frame)tell(heightLabel(nextPitch));
     pitch=state.pitch;
     viewPitch=nextPitch;
     showHeight();
@@ -526,7 +605,7 @@ function tick(now){
     root.position.z+=state.motion.z;
   }
   root.rotation.y=player.yaw;
-  const useModel=drawModel&&(tripo||action==='idle'||action==='run'||action==='roll'||action==='charge'||!!player.atk||action==='atk4');
+  const useModel=drawModel&&!action.startsWith('power')&&(tripo||action==='idle'||action==='run'||action==='roll'||action==='charge'||!!player.atk||action==='atk4');
   const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?(designs&&!idleStudy.side?0:2):viewDir;
   if(turtle){
     headTurn=state.motion.index===0?lookStep(player,subject,headTurn):0;
@@ -539,7 +618,14 @@ function tick(now){
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
   const source=tripo?'tripo':useModel?'model':'sprite';
   if(canvas.dataset.source!==source)canvas.dataset.source=source;
-  displayTarget(subject,subject?facing(subject.yaw,az):0,pitch,!!state.look);
+  const dir=subject?facing(subject.yaw,az,subject.isBoss?bossDir:undefined):0;
+  const gaze=subject?.isBoss?subject.gaze(subject,player,dt,az,dir):null;
+  if(subject?.isBoss)bossDir=dir;
+  const cover=subject?.isBoss?bossCover(player.position,subject.position,az,cameraPitch,distance):0;
+  displayTarget(subject,dir,pitch,locked||!!state.look,gaze?.step,cover);
+  canvas.dataset.boss=String(!!subject?.isBoss);
+  canvas.dataset.gaze=String(Math.round(gaze?.degrees??0));
+  canvas.dataset.bossDir=subject?.isBoss?String(dir):'';
   const rawY=eye.y+distance*Math.sin(cameraPitch);
   let camY=rawY, horiz=distance*Math.cos(cameraPitch);
   look.copy(eye);
@@ -560,10 +646,26 @@ function tick(now){
     const projected=.5+look.y/(2*tanHalfFov*(horiz+camY*slope));
     const feet=turtle?Math.min(tracking?(camera.aspect<1?.57:.69):.91,.60+.235*homeRange/distance):Math.min(.86,.62+.15*6.32/distance)-.05*frameWide-.055*training;
     const inset=contactInset[pitch]*6.32/(180*(distance+(eye.y-.97)*Math.sin(cameraPitch)));
-    camera.setViewOffset(innerWidth,innerHeight,0,Math.round((projected-feet+inset)*innerHeight),innerWidth,innerHeight);
+    const shift=projected-feet+inset-flight*.145;
+    const offset=frame?T.MathUtils.lerp(shift,lockOffset(frame,tanHalfFov),frame.weight):shift;
+    camera.setViewOffset(innerWidth,innerHeight,0,Math.round(offset*innerHeight),innerWidth,innerHeight);
   }else if(camera.view?.enabled)camera.clearViewOffset();
   camera.position.set(eye.x+Math.sin(az)*horiz,camY,eye.z+Math.cos(az)*horiz);
-  if(showTrails && pilot[player.atk]?.contactStop && combat.strike?.hits.length && player.impactAge<.085){
+  const landed=landingAge(player);
+  const crash=shell?shell.clock.time-shell.shell.crash:-1;
+  if(crash>=0&&crash<.22){
+    const u=crash/.22,amp=distance*2*tanHalfFov/180*(1-u)**2;
+    const shake=new T.Vector3(1.4*Math.sin(17*u),-4.2*Math.cos(16*u),0)
+      .applyAxisAngle(new T.Vector3(0,1,0),az).multiplyScalar(amp);
+    camera.position.add(shake);
+    look.add(shake);
+  }else if(showTrails&&!sheet&&landed<.16){
+    const u=landed/.16,amp=distance*2*tanHalfFov/180*(1-u)**2;
+    const shake=new T.Vector3(.52*Math.sin(18*u),-3.3*Math.cos(13*u),0)
+      .applyAxisAngle(new T.Vector3(0,1,0),az).multiplyScalar(amp);
+    camera.position.add(shake);
+    look.add(shake);
+  }else if(showTrails && pilot[player.atk]?.contactStop && combat.strike?.hits.length && player.impactAge<.085){
     // One short impulse along the attack, damped before the next wind-up.
     const phase=player.impactAge/.085;
     const kick=distance*2*tanHalfFov/180*(player.atk==='atk1'?1.1:1.45)*(1-phase)**2;
@@ -590,20 +692,42 @@ function tick(now){
   const bearing=player.yaw+(strong?0:player.atk==='atk1'?-.55:.55);
   const offset=player.atk==='atk5'||strong>=3?0:.98;
   impact.set(Math.sin(bearing)*offset,Math.cos(bearing)*offset,power);
-  const tip=slash(state,player,showTrails&&!sheet&&!!player.atk);
-  field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered);
+  stage.begin();
+  const tip=slash(state,player,showTrails&&!sheet&&!turtle);
+  field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered,locked?target.position:null);
   // The live shadow uses the light directions just updated by the field.
   if(useModel)drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing);
-  if(showTrails||!player.atk)fx(t,dt,player,camera,screwHeight>.03);
-  else fx(t,dt,{...player,atk:null},camera);
+  if(player.hit&&(target?.water?.outcome==='hit'||target?.water?.curtainResult==='hit'||target?.water?.slamResult==='hit'||player.hitVertical)){
+    root.material.uniforms.charge.value+=3.5*Math.max(0,1-player.hit/.35);
+  }
+  if(showTrails&&!sheet)fx(t,dt,player,camera,screwHeight>.03);
+  else fx(t,dt,{...player,atk:null,landing:null},camera);
   discharge(player,showTrails&&!sheet&&!turtle,tip);
   pixels(player,state,dt,showTrails&&!sheet&&!turtle);
   drawBarrier?.(player,t);
   drawOrbs?.(player.orbs,player,t);
+  if(drawWater){
+    const water=target?.water?.active?target.water:null;
+    drawWater(water,az,dir,pitch,player,cover);
+    canvas.dataset.pattern=water?.clock.move.id??'';
+    canvas.dataset.attack=water?.clock.phase??'';
+    canvas.dataset.result=water?.outcome??'';
+    canvas.dataset.curtain=water?.curtainResult??'';
+    canvas.dataset.slam=water?.slamResult??'';
+    canvas.dataset.rain=water?.shells.map(s=>s.result).filter(Boolean).join(',')??'';
+    canvas.dataset.shellHits=water?.contacts.join(',')??'';
+    canvas.dataset.surfHits=water?.surf?water.contacts.join(','):'';
+    canvas.dataset.bossHeight=(water?.height??0).toFixed(3);
+    canvas.dataset.stamina=player.stamina.toFixed(2);
+    canvas.dataset.blockDelay=player.blockDelay.toFixed(3);
+    canvas.dataset.parry=String(!!water?.incoming(player));
+  }
+  stage.end();
   output.render(scene,camera);
   requestAnimationFrame(tick);
 }
 modelReady.then(draw=>{
+  if(patternPreview&&!query.has('dir'))toggleLock();
   drawModel=draw;
   if(draw)player.strides=draw.strides??modelStrides;
   requestAnimationFrame(tick);

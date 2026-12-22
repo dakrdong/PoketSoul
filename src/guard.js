@@ -1,3 +1,5 @@
+import {pixelTexture,ice,gold,star,tau} from './pixel-stage.js';
+import {painterFor,clearFrame,composite} from '../vendor/pixelfx/src/core/index.js';
 import * as T from 'three';
 
 // Match the field camera to each rig's orthographic render scale.
@@ -78,44 +80,43 @@ export function guardPose(scene){
   return {apply,restore};
 }
 
+export const shieldReach=.48,shieldHeight=.56;
 export function barrierEffect(scene,sprite=false){
-  const material=new T.ShaderMaterial({
-    transparent:true,side:T.DoubleSide,depthWrite:false,
-    uniforms:{time:{value:0},pulse:{value:0}},
-    vertexShader:`varying vec2 xy;
-      void main(){
-        xy=position.xy;
-        vec3 p=position;
-        p.z=.18*(1.-dot(xy,xy));
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-      }`,
-    fragmentShader:`varying vec2 xy;
-      uniform float time,pulse;
-      float zig(float a){return abs(fract(a)*2.-1.);}
-      void main(){
-        float r=length(xy),a=atan(xy.y,xy.x)/6.2831853+.5;
-        float arc=.82+.095*zig(a*13.+time*1.4)+.05*zig(a*29.-time*2.);
-        float bolt=1.-smoothstep(.004,.027,abs(r-arc));
-        float edge=smoothstep(.935,.985,r);
-        float sparks=pow(zig(a*6.+time*.65),8.)*smoothstep(.6,.96,r);
-        float light=max(edge,bolt)+sparks;
-        vec3 color=mix(vec3(.03,.52,1.),vec3(.68,1.,1.),light);
-        color=mix(color,vec3(1.,.94,.34),pulse*.72);
-        gl_FragColor=vec4(color,clamp(.12+.21*r*r+light*.78+pulse*.25,0.,1.));
-      }`
-  });
-  const shield=new T.Mesh(new T.CircleGeometry(1,64),material);
+  const {frame,map,rgba}=pixelTexture(64,64);
+  const shield=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({
+    map,side:T.DoubleSide,transparent:true,depthWrite:false
+  }));
   shield.visible=false;
   scene.add(shield);
+  let last=-1;
   return (player,t)=>{
     shield.visible=player.guarding;
-    if(!shield.visible)return;
+    if(!shield.visible){last=-1;return;}
     shield.rotation.y=player.yaw;
     shield.position.copy(player.position);
-    shield.translateZ(.48);
-    shield.position.y=sprite?.56:.62;
-    shield.scale.setScalar(.71*(.72+.28*T.MathUtils.smoothstep(player.guardAge,0,.09)));
-    material.uniforms.time.value=t;
-    material.uniforms.pulse.value=player.orbs.burst/.34;
+    shield.translateZ(shieldReach);
+    shield.position.y=sprite?shieldHeight:.62;
+    shield.scale.setScalar(.83*(.72+.28*T.MathUtils.smoothstep(player.guardAge,0,.09)));
+    const tick=Math.floor(t*22);
+    if(tick===last)return;
+    last=tick;
+    const c=player.blockDelay||player.orbs.burst?gold:ice;
+    const p=painterFor(clearFrame(frame));
+    p.disc(32,32,27,c[3],r=>r>.89?.38:r>.7?.19:.08);
+    p.ring(32,32,28,2,c[4]);
+    for(let i=0;i<6;i++){
+      const a=i*tau/6+tick*.04;
+      p.arc(32,32,28,u=>1+u*2,a,a+.75,c[6]);
+      let x=32+Math.cos(a)*26,y=32+Math.sin(a)*26;
+      for(let j=1;j<=5;j++){
+        const r=25+3*Math.sin(j*11+i*7+tick*3);
+        const dx=32+Math.cos(a+j*.21)*r,dy=32+Math.sin(a+j*.21)*r;
+        p.line(x,y,dx,dy,c[7]);
+        x=dx;y=dy;
+      }
+      if(!(i%2))star(p,x,y,3,c[7]);
+    }
+    composite(frame,rgba);
+    map.needsUpdate=true;
   };
 }

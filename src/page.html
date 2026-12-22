@@ -55,6 +55,7 @@ kbd{font:700 13px/1.2 system-ui,sans-serif;color:#ffcf70;letter-spacing:.04em}
 #speedbar input{grid-column:span 4;accent-color:var(--paper);width:100%;cursor:pointer;margin:0}
 #speedbar span{font-variant-numeric:tabular-nums}
 output{position:fixed;left:50%;top:18%;transform:translateX(-50%);pointer-events:none;font-size:13px;padding:6px 15px;text-align:center;max-width:90vw;width:max-content}
+canvas[data-boss="true"][data-locked="true"]~#status{top:auto;bottom:var(--edge);max-width:48vw}
 p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 #power,#enemy{position:fixed;font-size:13px;padding:11px 14px 13px;width:220px;pointer-events:none;max-width:43vw}
 #power{top:calc(var(--edge) + var(--vitals)*.231 + 10px);left:var(--edge);color:#ffed9d}
@@ -185,10 +186,11 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 <div class="combat"><span>기본 공격 (5타)</span><kbd>좌클릭 / J</kbd></div>
 <div class="combat"><span>3연타 / 5연타 시연</span><kbd>I / O</kbd></div>
 <div class="combat"><span>공격 궤적 · 진동</span><kbd>G</kbd></div>
-<div class="combat"><span>1~5타 뒤 강공격</span><kbd id="heavyKey">우클릭 / U</kbd></div>
+<div class="combat"><span>강공격 3연타 · 연계</span><kbd id="heavyKey">우클릭 / U</kbd></div>
 <div class="combat"><span>1~5타 강공격 시연</span><kbd>B</kbd></div>
 <div class="combat"><span>기 모으기</span><kbd>Y 길게</kbd></div>
-<div class="combat"><span>허수아비 소환 · 해제</span><kbd>N</kbd></div>
+<div class="combat"><span>락온</span><kbd>Q / 휠 클릭</kbd></div>
+<div class="combat"><span>허수아비 전환</span><kbd>N</kbd></div>
 <div><span>시간 정지 · 재개</span><kbd>9</kbd></div>
 <div><span>시점</span><kbd>드래그</kbd></div>
 <div><span>고도 프리셋</span><kbd>5 6 7 8</kbd></div>
@@ -206,7 +208,7 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
   <div class="rail"><b id="watts"></b></div>
 </div>
 <div id="enemy" hidden>
-  <div class="meterTitle"><span>허수아비</span><small id="health"></small></div>
+  <div class="meterTitle"><span id="enemyName">허수아비</span><small id="health"></small></div>
   <div class="rail"><b id="hp"></b></div>
   <div class="meterTitle"><span id="condition"></span><span id="damage"></span></div>
   <div class="rail"><b id="shock"></b></div>

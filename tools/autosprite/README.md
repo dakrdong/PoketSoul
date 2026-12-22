@@ -74,7 +74,9 @@
 | G | 공격 효과와 카메라 진동을 켜거나 끕니다. |
 | 9 | 게임 시간을 멈추거나 재개합니다. 멈춘 동안에도 드래그와 5~8로 시점을 바꿀 수 있습니다. |
 
-공격 궤적과 지면 충격파는 `src/fx.js`, 전격과 충전 번개는 `src/electric.js`에서 3D로 그립니다. 궤적은 캐릭터 방향에 맞춰 돌아가며 카메라의 깊이 검사와 저해상도 렌더링을 거칩니다. 궤적 끝과 타격점의 빛은 `src/meadow.js`에서 지면에 반영합니다. 접촉 불꽃과 충전 중심부 등 작은 도트 장식은 `src/pixel-effects.js`에서 따로 그립니다.
+전투 이펙트는 저장소에 포함된 [PixelFX](../../vendor/pixelfx/LICENSE)를 사용합니다. [공통 화면](../../src/pixel-stage.js)은 저해상도 픽셀 버퍼를 최근접 방식으로 표시합니다. [공격 궤적과 발먼지](../../src/fx.js), [전격](../../src/electric.js), [구체](../../src/orb-fx.js), [물대포·낙탄·내려찍기](../../src/water-fx.js)는 월드 좌표를 이 버퍼에 투영합니다. 물 포의 짙은 외곽과 밝은 물살, 착탄 거품과 파문도 같은 팔레트를 씁니다.
+
+[충전과 피격](../../src/pixel-effects.js)은 캐릭터별 버퍼를 사용합니다. 배리어와 가로등·반딧불의 빛 번짐은 PixelFX로 그린 텍스처를 기존 공간에 배치합니다. 손·꼬리·몸의 잔상은 원래 도트 실루엣에 PixelFX 색상표와 단계별 투명 마스크를 적용합니다. 카메라, 지면 반사광, 그림자, 노멀맵은 기존 렌더러가 처리합니다. [검사](../pixel-stage.test.mjs)에서 화면 크기 변경과 빈 프레임, 공격·방어 효과를 확인합니다.
 
 1타 뒤에는 전격 찌르기, 2타 뒤에는 부채꼴 방전, 3타 뒤에는 회전 전격, 4타 뒤에는 낙뢰 강하, 5타 뒤에는 [대지 방전](../../index.html?hero=auto&demo=heavy5)이 나갑니다. 사거리는 각각 1.8, 2.25, 2.65, 3.2, 3.5입니다. 대지 방전은 착지 지점을 중심으로 퍼집니다.
 
@@ -108,17 +110,45 @@
 | --- | --- | --- |
 | 0 | 두 발로 선 기본 자세 | 게임 |
 | 1~16 | 두 걸음 | 게임과 [8방향 검수](../../index.html?hero=blastoise&review=1&pitch=60) |
-| 17~28 | 한 걸음 어깨치기 | 시트와 미리보기 영상 |
+| 17~28 | 한 걸음 어깨치기 | 원거리 돌진과 미리보기 영상 |
 | 29~30 | 좌우 45° 시선 | 게임 |
 
-[시선 시연](../../index.html?hero=blastoise&look=1&pitch=60)에서 N으로 움직이는 허수아비를 켜고 끕니다. [시선 계산](../../src/companion-look.js)은 몸 정면에서 목표가 26° 이상 벗어나면 고개를 돌리고 17° 안으로 돌아오면 정면을 봅니다. 걷거나 대상이 사라지거나 등 뒤로 넘어가면 추적을 풉니다. [AGY의 어깨치기 동작](companion-action.mjs)은 760ms 동안 이어지며 290ms에 착지와 충돌이 한 번 발생합니다. 게임 공격에 연결하지 않았습니다.
+[피카츄 필드의 보스](../../index.html?sprite=1)에는 같은 모델에서 [목만 돌려 만든 시트](pack-boss-look.mjs) 네 장을 씁니다. 각 고도에서 가로 8방향, 세로 −54°부터 +54°까지 9° 간격입니다. 가운데 행은 기존 기본 자세와 같습니다. [보스 카메라](../../src/boss.js)는 발 위치를 기준으로 거리를 조정합니다. [검사](../boss.test.mjs)에서 시선 전환, 접지, 락온 구도, 옆걸음 반경과 명중을 확인합니다.
 
-프로젝트 루트에서 Node.js, three, pngjs와 FFmpeg로 아래 순서대로 재현합니다. 모델이 있으면 외부 생성 서비스를 다시 호출할 필요가 없습니다. [빌드 도구](../build.mjs)는 게임에서 쓰는 19행만 고도별로 나눠 HTML에 넣습니다. 영상은 기존 파일을 덮어쓰지 않으므로 다시 만들 때 마지막 명령에 새 출력 경로를 전달합니다.
+[물대포 자세](pack-water.mjs)는 기존 모델의 두 발을 고정하고 양팔과 포신, 몸통을 움직입니다. 여섯 자세와 다섯 시선을 고도별 8방향으로 촬영합니다. [포구 위치와 시트 정보](../../sprites/companion/tripo/water.json)는 같은 변환에서 계산합니다. [공격 설계와 검증](../../docs/BOSS_PATTERNS.md)에 박자, 조준과 반사 규칙이 있습니다.
+
+[시선 시연](../../index.html?hero=blastoise&look=1&pitch=60)에서 N으로 움직이는 허수아비를 켜고 끕니다. [시선 계산](../../src/companion-look.js)은 몸 정면에서 목표가 26° 이상 벗어나면 고개를 돌리고 17° 안으로 돌아오면 정면을 봅니다. 걷거나 대상이 사라지거나 등 뒤로 넘어가면 추적을 풉니다. [AGY 자세 데이터](companion-action.mjs)와 [관절 변환](companion-strike.mjs)을 이용해 같은 거북왕 모델로 매 프레임을 그립니다. 기본 어깨치기는 760ms, 접촉은 290ms입니다. 게임에서는 [곡사와 돌진 조립](pack-barrage.mjs)에서 양 포신 들어 올리기와 양쪽 반동 네 자세, 어깨치기 열두 자세, 밀고 나가는 중간 자세 여섯 개를 고도마다 16열 11행으로 만듭니다. 오른쪽 어깨가 먼저 닿도록 몸을 틀고 턱을 당긴 뒤 팔꿈치를 접습니다.
+
+[전진 사격 조립](pack-march.mjs)은 기존 보행과 [포신의 각도 및 반동](companion-cannon.mjs)을 결합해 26개 자세를 8방향과 네 고도로 촬영합니다. 지면을 딛는 발의 위치는 게임의 [전진 거리 계산](../../src/boss-patterns.js)을 따릅니다. 발사와 반동이 끝나는 순간마다 프레임을 나누고 [양쪽 포구 위치](../../sprites/companion/tripo/march.json)를 함께 기록합니다.
+
+[내려찍기 조립](pack-hammer.mjs)은 어깨치기 직후부터 시작하는 23개 자세를 8방향과 네 고도로 촬영합니다. 주먹이 닿는 프레임이 0ms입니다. [손 위치와 여백](../../sprites/companion/tripo/hammer.json)을 저장하고, 게임에서 위쪽 여백만큼 셀 위치를 보정해 발을 고정합니다. 손에 모인 물살은 충돌 시 손끝에서 터져 판정 지점으로 퍼집니다.
+
+[등껍질 회전 조립](pack-shell.mjs)은 AGY에서 받은 휘두르기·착지 관절값을 조정한 [자세 데이터](shell-action.mjs)와 [등껍질 회전 및 팔다리 수납](companion-shell.mjs)을 사용합니다. 60개 자세를 8방향과 네 고도로 출력해 고도별 두 장에 나눕니다. [시트 정보](../../sprites/companion/tripo/shell.json)의 포구와 주먹 좌표를 이펙트에도 사용합니다. 회전은 15° 간격의 세 자세와 8방향을 조합해 한 바퀴에 24방향을 표시합니다.
+
+[쌍포 봉쇄 자세](hydro-action.mjs)는 같은 거북왕의 팔 관절을 좌우로 대칭 적용합니다. 26개 공격·회복 자세와 패링 반동 4개를 8방향과 네 고도로 출력합니다. [시트 정보](../../sprites/companion/tripo/hydro.json)는 양쪽 포구와 입 좌표, 반사 동작의 시작 칸을 담습니다.
+
+[철벽 반격 자세](iron-action.mjs)는 기존 등껍질과 팔 관절을 유지하며 양발을 번갈아 디딥니다. 30개 자세를 8방향과 네 고도로 출력합니다. [시트 정보](../../sprites/companion/tripo/iron.json)의 오른손과 등껍질 위치에 맞춰 패링 신호를 표시합니다. [판정 및 시트 검사](../iron.test.mjs)에서 960칸의 잘림과 빈 칸을 확인합니다.
+
+[파도타기 자세](surf-action.mjs)는 양손을 들고 지면을 친 뒤 역류하는 물을 끌어모아 위로 뿜는 동작입니다. 포신은 바닥 쪽으로 기울입니다. 30개 자세를 8방향과 네 고도로 출력합니다. [시트 정보](../../sprites/companion/tripo/surf.json)에 양쪽 포구와 포신 축, 오른손, 입의 기준 좌표를 저장하고 [시트 검사](../surf.test.mjs)에서 손의 높이와 960칸의 잘림을 확인합니다.
+
+[권투 자세](boxing-action.mjs)는 두 잽의 공통 자세 20개와 오른손·앞구르기·하단 회전 45개, 어깨·훅·꼬리·무릎 동작 25개로 구성합니다. [시트 정보](../../sprites/companion/tripo/boxing.json)의 `split`과 `shoulderStart`가 각 갈래의 시작 칸입니다. 잽을 뻗을 때는 무릎을 굽힌 자세에서 지면 기준으로 양손의 목표를 정하고 팔꿈치를 풉니다. 타격 위치와 이펙트에는 손목 대신 왼주먹 표면의 중심을 사용합니다. [시트 검사](../boxing.test.mjs)는 주먹 표면의 높이와 전진 거리, 하단 꼬리의 한 바퀴 회전 및 세 페이지의 2,880칸을 확인합니다.
+
+프로젝트 루트에서 Node.js, three, pngjs와 FFmpeg로 아래 순서대로 재현합니다. 모델이 있으면 외부 생성 서비스를 다시 호출할 필요가 없습니다. [빌드 도구](../build.mjs)는 기본 시트의 19행과 시선·물대포·곡사 시트를 고도별로 나눠 HTML에 넣습니다. 영상은 기존 파일을 덮어쓰지 않으므로 다시 만들 때 마지막 명령에 새 출력 경로를 전달합니다.
 
 ```sh
 node tools/autosprite/pack-companion.mjs
+node tools/autosprite/pack-boss-look.mjs
+node tools/autosprite/pack-water.mjs
+node tools/autosprite/pack-barrage.mjs
+node tools/autosprite/pack-march.mjs
+node tools/autosprite/pack-hammer.mjs
+node tools/autosprite/pack-shell.mjs
+node tools/autosprite/pack-shell.mjs --hydro
+node tools/autosprite/pack-shell.mjs --iron
+node tools/autosprite/pack-shell.mjs --surf
+node tools/autosprite/pack-shell.mjs --boxing
 node tools/build.mjs
-node --test tools/companion.test.mjs
+node --test tools/companion.test.mjs tools/boss.test.mjs tools/water.test.mjs tools/barrage.test.mjs tools/shell.test.mjs tools/boxing.test.mjs
 node tools/autosprite/preview-companion.mjs
 ```
 

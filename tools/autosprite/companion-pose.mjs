@@ -1,3 +1,4 @@
+import {strikePose} from './companion-strike.mjs';
 // Skinning weights for the unrigged Tripo mesh, in normalized model dots.
 // Keep both cannons and the whole carapace rigidly attached to the torso.
 const soft=(v,a,b)=>{
@@ -24,15 +25,16 @@ export function rig(parts){
 }
 // Pitch compensation keeps eyes above the muzzle in a tiny overhead cel.
 // Raw captures always use the untouched standing pose.
-export function pose(parts,{look=0,pitch=0,gait=0,bash=null}={}){
-  const nod=([-15,0,7,28][pitch]-(bash?.head[3]||0))*rad;
+export function pose(parts,{look=0,pitch=0,gait=0,bash=null,march=null}={}){
+  if(bash)return strikePose(parts,bash,pitch);
+  const nod=[-15,0,7,28][pitch]*rad;
   const sn=Math.sin(nod),cn=Math.cos(nod),sy=Math.sin(look*rad),cy=Math.cos(look*rad);
-  const phase=gait?Math.PI*(gait-1)/8:0;
-  const stride=gait?Math.cos(phase):0;
-  const bob=gait?2.2*Math.sin(phase)**2:0;
-  const sway=gait?3.5*Math.sin(phase):0;
-  const roll=rad*(bash?-bash.roll:-sway*.52),lean=rad*(bash?bash.pitch:stride*1.4);
-  const turn=rad*(bash?bash.yaw:stride*4);
+  const phase=march?Math.PI*march.phase:gait?Math.PI*(gait-1)/8:0;
+  const stride=march?(march.right-march.left)/47:gait?Math.cos(phase):0;
+  const bob=(march?3.2:2.2)*Math.sin(phase)**2;
+  const sway=(march?5:3.5)*Math.sin(phase);
+  const roll=rad*(-sway*.52),lean=rad*(stride*1.4);
+  const turn=rad*(stride*4);
   const cr=Math.cos(roll),sr=Math.sin(roll),cp=Math.cos(lean),sp=Math.sin(lean),ct=Math.cos(turn),st=Math.sin(turn);
   return parts.map(part=>{
     const {xyz:p,weights:w}=part,xyz=new Float32Array(p.length);
@@ -42,9 +44,9 @@ export function pose(parts,{look=0,pitch=0,gait=0,bash=null}={}){
       if(head){
         const h=y-143,f=z-49;
         const front=f*cn-h*sn+5;
-        x+=head*((cy-1)*x+sy*front+(bash?bash.head[1]:0));
-        y+=head*((cn-1)*h+sn*f+(bash?bash.head[2]*.48:0));
-        z+=head*(cy*front-sy*p[3*i]-5-f+(bash?bash.head[0]:0));
+        x+=head*((cy-1)*x+sy*front);
+        y+=head*((cn-1)*h+sn*f);
+        z+=head*(cy*front-sy*p[3*i]-5-f);
       }
       if(arm){
         const reach=soft(y,120,69)*arm;
@@ -55,18 +57,11 @@ export function pose(parts,{look=0,pitch=0,gait=0,bash=null}={}){
         z-=tuck*11;
         x+=side*tuck*7;
         y+=tuck*9;
-        if(bash){
-          const near=side===-1,a=near?bash.lead:bash.rear;
-          x-=side*reach*(a[1]+a[4]*.32);
-          y+=reach*(a[2]+a[3]*.6);
-          z+=arm*(a[0]-a[4]*.38*reach);
-        }else{
-          z-=reach*(side*stride*12+7);
-          y+=reach*(4-side*stride*6);
-          x+=reach*side*(Math.abs(stride)*2);
-        }
+        z-=reach*(side*stride*12+7);
+        y+=reach*(4-side*stride*6);
+        x+=reach*side*(Math.abs(stride)*2);
       }
-      if(tail)x+=tail*(bash?bash.tail:stride*5);
+      if(tail)x+=tail*stride*5;
       // One rigid shoulder line drives the rim and both cannons. Fade
       // into the pelvis above the hip crease, preserving the planted sole.
       const upper=soft(y,37,100);
@@ -78,16 +73,13 @@ export function pose(parts,{look=0,pitch=0,gait=0,bash=null}={}){
       z+=upper*(v*cp+rollY*sp-z);
       const grounded=Math.max(leg*soft(y,56,18),soft(y,19,7));
       x+=sway*(1-grounded);
-      y+=(bob-(bash?bash.crouch:0))*(1-grounded);
-      if(bash)z+=bash.pelvis*(1-grounded);
+      y+=bob*(1-grounded);
       if(leg){
-        const foot=side===-1?bash?.front:bash?.back;
-        const forward=foot?foot[0]:side*23.5*Math.asin(.96*stride)/Math.asin(.96);
-        const lift=foot?foot[1]:gait?Math.max(0,-side*Math.sin(phase))**1.5*8:0;
+        const forward=march?(side>0?march.right:march.left):side*23.5*Math.asin(.96*stride)/Math.asin(.96);
+        const lift=Math.max(0,-side*Math.sin(phase))**1.5*(march?11:8);
         z+=forward*grounded;
-        if(foot)y+=Math.max(0,foot[2]>0?33-p[i*3+2]:p[i*3+2]+15)*Math.abs(foot[2])*rad*.53*grounded;
         y+=lift*leg*soft(y,55,29);
-        z+=leg*soft(y,15,34)*(bash?bash.crouch:lift)*.47;
+        z+=leg*soft(y,15,34)*lift*.47;
       }
       xyz[3*i]=x;xyz[3*i+1]=y;xyz[3*i+2]=z;
     }

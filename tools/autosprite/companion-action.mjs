@@ -1,18 +1,50 @@
-// Shoulder poses and one-step root track from the AGY companion study.
-export const SHOULDER = [
-  { name: 'set', ms: 60, crouch: 4, pelvis: -1, pitch: 2, roll: 2, yaw: 4, head: [1, 1, -2, 2], lead: [1, 1, 0, 6, 10], rear: [0, 1, 0, 5, 6], front: [0, 0, 0], back: [0, 0, 0], tail: 1 },
-  { name: 'coil', ms: 70, crouch: 8, pelvis: -3, pitch: 5, roll: 5, yaw: 10, head: [2, 3, -6, 5], lead: [3, 3, 1, 14, 26], rear: [-3, 2, 0, 12, 14], front: [0, 0, 0], back: [0, 0, 0], tail: 2 },
-  { name: 'load', ms: 80, crouch: 10, pelvis: -4, pitch: 6, roll: 7, yaw: 14, head: [3, 4, -8, 7], lead: [4, 4, 1, 18, 34], rear: [-4, 3, 0, 15, 18], front: [0, 0, 0], back: [0, 0, 0], tail: 3 },
-  { name: 'push', ms: 40, crouch: 7, pelvis: 3, pitch: 10, roll: 7, yaw: 16, head: [4, 4, -8, 7], lead: [6, 4, 1, 18, 34], rear: [-5, 3, 0, 17, 20], front: [8, 10, -8], back: [-12, 0, 12], tail: 2 },
-  { name: 'drive', ms: 40, crouch: 5, pelvis: 6, pitch: 13, roll: 6, yaw: 18, head: [5, 4, -8, 8], lead: [8, 4, 0, 16, 32], rear: [-6, 3, 0, 18, 22], front: [18, 8, -6], back: [-18, 0, 18], tail: 0 },
-  { name: 'impact', ms: 50, crouch: 9, pelvis: 6.5, pitch: 14, roll: 8, yaw: 18, head: [6, 5, -9, 9], lead: [11, 3, 1, 12, 28], rear: [-6, 3, 0, 18, 22], front: [6.5, 0, 0], back: [-14, 0, 10], tail: -4 },
-  { name: 'crunch', ms: 80, crouch: 10, pelvis: 4.5, pitch: 13, roll: 8, yaw: 17, head: [6, 5, -10, 9], lead: [10, 3, 2, 12, 28], rear: [-6, 3, 1, 18, 22], front: [4.5, 0, 0], back: [-11, 0, 6], tail: -6 },
-  { name: 'hold', ms: 80, crouch: 9, pelvis: 3, pitch: 11, roll: 7, yaw: 15, head: [5, 5, -9, 8], lead: [8, 3, 2, 13, 28], rear: [-5, 3, 1, 16, 20], front: [3, 0, 0], back: [-8, 0, 3], tail: -4 },
-  { name: 'rise', ms: 70, crouch: 6, pelvis: 1.5, pitch: 6, roll: 4, yaw: 9, head: [3, 3, -5, 5], lead: [5, 2, 1, 9, 18], rear: [-3, 2, 0, 10, 12], front: [1.5, 0, 0], back: [-5, 0, 0], tail: -2 },
-  { name: 'recover', ms: 70, crouch: 3, pelvis: 0.5, pitch: 3, roll: 2, yaw: 4, head: [1, 1, -2, 2], lead: [2, 1, 0, 4, 8], rear: [-1, 1, 0, 4, 5], front: [0.5, 0, 0], back: [-2, 0, 0], tail: -1 },
-  { name: 'settle', ms: 60, crouch: 1.5, pelvis: 0, pitch: 1, roll: 1, yaw: 1, head: [0, 0, -1, 1], lead: [1, 0, 0, 2, 3], rear: [0, 0, 0, 2, 2], front: [0, 0, 0], back: [-1, 0, 0], tail: 0 },
-  { name: 'stand', ms: 60, crouch: 0.5, pelvis: 0, pitch: 0, roll: 0, yaw: 0, head: [0, 0, 0, 0], lead: [0, 0, 0, 1, 1], rear: [0, 0, 0, 0, 0], front: [0, 0, 0], back: [0, 0, 0], tail: 0 },
-];
+// AGY poses in model dots and degrees. The leading right arm is at negative X.
+// name, ms, crouch, pelvis, lean, shoulder drop, twist, chin tuck, drive, elbow, feet, tail
+export const SHOULDER=[
+  ['set',60,5,-2,6,3,8,4,2,20, [0, 0, 0],[0, 0, 0],1],
+  ['coil',70,13,-6,15,7,14,9,3,48, [0, 0, 0],[0, 0, 0],2],
+  ['load',80,19,-8,21,10,18,13,2,68, [0, 0, 0],[0, 0, 0],3],
+  ['push',40,14,-2,26,12,34,16,8,74, [8, 10, -8],[-12, 0, 12],2],
+  ['drive',40,11,5,31,14,47,19,14,78, [18, 8, -6],[-18, 0, 18],0],
+  ['impact',50,17,9,35,16,55,21,17,80, [6.5, 0, 0],[-14, 0, 10],-4],
+  ['crunch',80,21,8,36,17,57,22,18,80, [4.5, 0, 0],[-11, 0, 6],-6],
+  ['hold',80,19,7,34,16,53,20,16,74, [3, 0, 0],[-8, 0, 3],-4],
+  ['rise',70,13,4,24,11,38,14,11,54, [1.5, 0, 0],[-5, 0, 0],-2],
+  ['recover',70,7,1,13,6,20,8,5,30, [0.5, 0, 0],[-2, 0, 0],-1],
+  ['settle',60,2,0,4,2,6,2,1,10, [0, 0, 0],[-1, 0, 0],0],
+  ['stand',60,0,0,0,0,0,0,0,0, [0, 0, 0],[0, 0, 0],0]
+].map(([name,ms,crouch,pelvis,pitch,roll,twist,tuck,drive,elbow,front,back,tail])=>
+  ({name,ms,crouch,pelvis,pitch,roll,twist,tuck,drive,elbow,front,back,tail}));
+
+// Offset from ground contact in ms. Raise the right fist during the rain.
+// time, crouch, lean, shoulder drop, twist, arm elevation, elbow, free arm
+export const HAMMER=[
+  [-1650, 18,24,11,32,22,54,10],
+  [-1540, 14,14,5,18,52,46,18],
+  [-1430, 9,5,-1,4,86,38,26],
+  [-1300, 5,-2,-6,-8,118,32,34],
+  [-1140, 2,-7,-10,-15,142,28,40],
+  [-960, 1,-10,-12,-19,155,30,44],
+  [-780, 0,-12,-14,-21,163,36,47],
+  [-620, 2,-13,-15,-23,167,44,49],
+  [-500, 5,-13,-15,-24,170,50,50],
+  [-360, 9,-13,-15,-24,170,56,50],
+  [-250, 12,-12,-14,-23,169,60,48],
+  [-170, 15,-3,-6,-10,158,54,42],
+  [-110, 18,12,3,8,122,38,34],
+  [-60, 22,28,11,24,72,22,38],
+  [-20, 26,40,17,35,26,12,42],
+  [0, 29,44,19,38,0,6,44],
+  [80, 32,47,20,40,0,12,46],
+  [230, 30,44,18,37,2,16,40],
+  [370, 24,35,14,29,8,22,30],
+  [520, 16,23,9,19,10,20,20],
+  [700, 8,12,4,10,6,12,11],
+  [870, 3,4,1,3,2,4,4],
+  [1050, 0,0,0,0,0,0,0]
+].map(([at,crouch,pitch,roll,twist,lift,elbow,spread])=>
+  ({at,crouch,pitch,roll,twist,lift,elbow,spread,pelvis:0,drive:0,tuck:0,tail:0}));
+
 // Cumulative root advance (dots) at the END of each frame. The game moves
 // the root; the sprite stays in place. Planted feet above are consistent
 // with this track (front foot local x = final - root after impact).

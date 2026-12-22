@@ -337,8 +337,8 @@ export function meadow(scene,hero,plants=[],night,caster) {
   const ground=terrain(scene,hero,night,caster);
   scenery(scene,night);
   grass(scene,plants,night);
-  return (t,camera,jump,charge,centers,running,impact,tip,boost)=>{
-    night?.update(t,centers,hero.position,camera);
+  return (t,camera,jump,charge,centers,running,impact,tip,boost,lockedTarget)=>{
+    night?.update(t,centers,hero.position,camera,lockedTarget);
     ground.flash.value.copy(impact);
     const yaw=hero.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw);
     const reflected=ground.reflection.value;

@@ -140,7 +140,8 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 #ruler div:nth-child(4),#ruler div:last-child{border-top-style:solid}
 .turtle .combat,.turtle #training,.turtle #speedbar button{display:none}
 .tripo #reviewLink{display:none}
-#filters{position:fixed;bottom:var(--edge);left:50%;transform:translateX(-50%);display:flex;gap:8px}
+#filters{position:fixed;bottom:var(--edge);left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:4}
+body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);left:auto;transform:none}
 #filters button{display:grid;place-items:center;padding:0;width:68px;height:36px;color:#f3ddb1}
 #filters button[aria-pressed=true]{background:#ffd565;color:#382118;box-shadow:0 0 0 2px #281b20,0 4px 0 #17142555,inset 0 0 0 2px #ba7026}
 @media(max-width:500px){
@@ -150,6 +151,9 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 #hold{touch-action:none}
 #routes{margin:0 0 12px;gap:6px}
 #routes button{flex:1;padding:6px 1px;font-size:12px;color:#ffe68d}
+#motionShowcase{display:flex;gap:6px;margin:0 0 11px}
+#motionSelect{flex:1;min-width:0;font:inherit;font-size:12px;color:#ffe9b0;background:#232433;border:1px solid #946542;padding:6px;cursor:pointer}
+#motionPlay{padding:6px 10px;font-size:12px;white-space:nowrap}
 #training button.held,#training button[aria-pressed=true]{color:#fff1a4;border-color:#fff1a4;background:#513b23}
 #switcher a[aria-current]{color:white;border-bottom:2px solid #ffcf70}
 .inspecting{overflow:auto;background:#161620;color:#ffedc1}
@@ -276,6 +280,10 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
   <button data-level="1">1타 → 강</button><button data-level="2">2타 → 강</button>
   <button data-level="3">3타 → 강</button><button data-level="4">4타 → 강</button>
   <button data-level="5">5타 → 강</button>
+</div>
+<div class="combat" id="motionShowcase" hidden>
+  <select id="motionSelect" aria-label="ActionMesh 33종 모션 시연"></select>
+  <button type="button" id="motionPlay">시연</button>
 </div>
 <div id="speedbar" title="재생 속도 조절 (라벨 클릭 시 1.0x 초기화)">
 <button id="combo" type="button" title="I 키로 현재 시점에서 1~3타 시연">I · 3연타</button>

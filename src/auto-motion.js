@@ -47,6 +47,8 @@ import walk_p60 from '../sprites/companion/tripo/atlas.png?view=3';
 export const query=new URLSearchParams(location.search);
 export const turtle=query.get('hero')==='blastoise';
 export const tripo=!turtle&&!query.has('review')&&query.get('tripo')==='1';
+export const legacyModel=!turtle&&!query.has('review')&&!tripo&&query.get('model')==='legacy';
+export const actionmesh=!turtle&&!query.has('review')&&!tripo&&!legacyModel&&query.get('sprite')!=='1';
 export const heroName=turtle?'거북왕':'피카츄';
 export const idleTakes=[directLow,idle,directMid,directHigh];
 const classicViews=[poses_m30,poses_00,poses_p30,poses_p60];

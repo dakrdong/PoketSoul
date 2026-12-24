@@ -24,7 +24,8 @@ import {timeHold} from './time-hold.js';
 import {impactEffects} from './impact-fx.js';
 import {battleSound} from './sound.js';
 import {Duel} from './duel.js';
-import {motionClock,turtle,tripo,heroName,query,contactInset} from './auto-motion.js';
+import {motionClock,turtle,tripo,actionmesh,heroName,query,contactInset} from './auto-motion.js';
+import {ACTIONMESH_MOTIONS} from './actionmesh-field.js';
 import {reviewMotions} from './auto-review.js';
 import vitalsArt from '../sprites/hud/vitals.png';
 import gearArt from '../sprites/hud/gear.png';
@@ -64,10 +65,12 @@ function syncFilters(){
   document.getElementById('toon').setAttribute('aria-pressed',String(style.toon));
   document.getElementById('dots').setAttribute('aria-pressed',String(style.dots));
 }
-if(tripo){
-  document.body.classList.add('tripo');
-  document.title='피카츄 · 트리포 초원';
-  canvas.setAttribute('aria-label',document.title);
+if(tripo||actionmesh){
+  if(tripo){
+    document.body.classList.add('tripo');
+    document.title='피카츄 · 트리포 초원';
+    canvas.setAttribute('aria-label',document.title);
+  }
   const filters=document.getElementById('filters');
   filters.hidden=false;
   syncFilters();
@@ -147,7 +150,7 @@ if(speedInput){
 if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
-const player=new Player(undefined,{strafe:spriteField||wantsModel,faceSprint:spriteField&&!studyMode});
+const player=new Player(undefined,{strafe:spriteField||wantsModel,faceSprint:(spriteField||actionmesh)&&!studyMode,lockStrafe:actionmesh&&!studyMode});
 const stage=pixelStage(scene,canvas,camera);
 const drawBarrier=player.strafe?barrierEffect(scene,spriteField):null;
 const drawOrbs=player.orbs?orbEffects(stage):null;
@@ -204,7 +207,7 @@ function placeBoss(){
   player.followCamera=true;
 }
 placeBoss();
-const {root,display,displayModel,silhouette,displayTarget,ready,caster}=sprites(scene,canvas,night,spriteField||tripo,idleStudy);
+const {root,display,displayModel,silhouette,displayTarget,ready,caster}=sprites(scene,canvas,night,spriteField||tripo||actionmesh,idleStudy);
 const updateHud=battleHud();
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impactEffects(stage),duel=new Duel();
@@ -223,8 +226,9 @@ try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
 let drawModel;
-const modelReady=!wantsModel?Promise.resolve():tripo?
-  import('./tripo-field.js').then(({tripoField})=>tripoField(output.renderer,{...caster,...night?.uniforms},style)):
+const modelReady=!wantsModel?Promise.resolve():
+  tripo?import('./tripo-field.js').then(({tripoField})=>tripoField(output.renderer,{...caster,...night?.uniforms},style)):
+  actionmesh?import('./actionmesh-field.js').then(({actionmeshField})=>actionmeshField(output.renderer,{...caster,...night?.uniforms},style)):
   ready.then(()=>modelMotion(output.renderer))
   .catch(error=>console.warn('피카츄 모델을 불러오지 못해 기존 시트를 사용합니다.',error));
 
@@ -287,7 +291,7 @@ function resize(){
   // every dot of the live face must have at least one screen sample.
   const samples=turtle&&mode===3?Math.min(864,Math.ceil(392*Math.max(1,(tracking?1.16:framingWidth)*innerHeight/innerWidth))):0;
   output.resize(mode,wantsModel && mode===0 ? Math.ceil(180*framingWidth) : 0,
-    idleStudy?Math.min(1080,innerHeight*devicePixelRatio):tripo?Math.min(900,Math.max(360,innerHeight)):samples);
+    idleStudy?Math.min(1080,innerHeight*devicePixelRatio):(tripo||actionmesh)?Math.min(900,Math.max(360,innerHeight)):samples);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -325,6 +329,8 @@ function toggleLock(){
 function practice(){
   clearLock();
   previewMotion=false;
+  previewClip=null;
+  if(motionSelect)motionSelect.value='';
   if(turtle){
     tracking=!tracking;
     resize();
@@ -382,6 +388,8 @@ for(const b of document.querySelectorAll('#routes button')){
 function playCombo(count=3,strong=false){
   if(player.blockDelay||player.guarding||player.exhausted)return;
   previewMotion=false;
+  previewClip=null;
+  if(motionSelect)motionSelect.value='';
   freeze(false);
   previewStrong=strong;
   // Replay the pilot without changing the current camera, direction or speed.
@@ -407,6 +415,36 @@ const comboButton=document.querySelector('#combo');
 comboButton.onclick=()=>{playCombo();toggle(false);comboButton.blur();};
 const demo=query.get('demo');
 let previewMotion=tripo&&/^(gaits|walk|run|roll)$/.test(demo);
+const actionIds=new Set(ACTIONMESH_MOTIONS.map(([id])=>id));
+let previewClip=actionmesh&&actionIds.has(demo)?demo:null;
+const motionRow=document.querySelector('#motionShowcase');
+const motionSelect=document.querySelector('#motionSelect');
+const motionPlay=document.querySelector('#motionPlay');
+if(actionmesh&&motionRow&&motionSelect&&motionPlay){
+  motionRow.hidden=false;
+  motionSelect.replaceChildren(
+    new Option('33종 모션 선택 (실시간 플레이)', ''),
+    ...ACTIONMESH_MOTIONS.map(([id,label])=>new Option(`${id} — ${label}`, id))
+  );
+  if(previewClip)motionSelect.value=previewClip;
+  const syncShowcase=()=>{
+    motionPlay.textContent=previewClip?'중지':'시연';
+    motionPlay.setAttribute('aria-pressed',String(!!previewClip));
+  };
+  syncShowcase();
+  motionSelect.onchange=()=>{
+    previewClip=motionSelect.value||null;
+    if(previewClip){previewMotion=false;freeze(false);tell('3D 모션 시연 · '+previewClip);}
+    syncShowcase();
+    motionSelect.blur();
+  };
+  motionPlay.onclick=()=>{
+    if(previewClip){previewClip=null;motionSelect.value='';tell('직접 조작 복귀');}
+    else{previewClip=motionSelect.value||'run';motionSelect.value=previewClip;freeze(false);tell('3D 모션 시연 · '+previewClip);}
+    syncShowcase();
+    motionPlay.blur();
+  };
+}
 if(!turtle&&/^(combo|heavy[1-5])$/.test(demo)){
   modelReady.then(()=>{
     const dir=az;
@@ -419,6 +457,8 @@ if(!turtle&&/^(combo|heavy[1-5])$/.test(demo)){
 }
 function strike(){
   previewMotion=false;
+  previewClip=null;
+  if(motionSelect)motionSelect.value='';
   player.lightAttack(keys,az);
 }
 // The browser hides and holds the pointer, so the mouse only looks around.
@@ -476,6 +516,11 @@ addEventListener('keydown',e=>{
   if(/^Key[EFKLQTXZ]$/.test(e.code)||dueling&&e.code==='KeyR'&&frozen)return;
   if(turtle&&/^Key[BGIJMOUY]$/.test(e.code))return;
   if(previewMotion&&/^(Key[WASDJUYN]|Space|Arrow)/.test(e.code))previewMotion=false;
+  if(previewClip&&/^(Key[WASDJUYNEFR]|Space|Arrow)/.test(e.code)){
+    previewClip=null;
+    if(motionSelect)motionSelect.value='';
+    if(motionPlay){motionPlay.textContent='시연';motionPlay.setAttribute('aria-pressed','false');}
+  }
   if(turtle&&e.code==='Space'){e.preventDefault();return;}
   if(sheet && /^(Key[WASDCVJUNY]|Space|Arrow)/.test(e.code))reset();
   if(!ruler.hidden&&/^Key[BIJNOUY]$/.test(e.code))setMeasure(false);
@@ -502,10 +547,11 @@ addEventListener('keydown',e=>{
       }else if(idleStudy){
         idleStudy.dots=!idleStudy.dots;
         tell(idleStudy.dots?'도트':'원본');
-      }else if(tripo){
+      }else if(tripo||actionmesh){
         if(style.dots)style.density=(style.density+1)%3;
         style.dots=true;
         syncFilters();
+        tell(['기본 도트 (144×104)','고밀도 도트 (216×156)','초고밀도 도트 (288×208)'][style.density]);
       }else{mode=(mode+1)%output.levels;resize();tell(canvas.width+' × '+canvas.height);}
       break;
     case 'Space':player.dodge(keys,az);if(player.parrying)previewCombo=0;break;
@@ -629,7 +675,7 @@ function tick(now){
   const continuing=wasRolling&&['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k));
   if(continuing&&!player.roll)player.speed=player.stance=1;
   t+=dt;
-  const preview=previewMotion?motionDemo(demo,t,player.strides):null;
+  const preview=previewClip?{motion:previewClip,clip:previewClip}:previewMotion?motionDemo(demo,t,player.strides):null;
   if(player.atkEvent){
     if(!dueling)tell(player.atkEvent);
     player.atkEvent=null;
@@ -744,7 +790,7 @@ function tick(now){
     root.position.z+=state.motion.z;
   }
   root.rotation.y=player.yaw;
-  const useModel=drawModel&&!action.startsWith('power')&&(tripo||!player.dead&&!player.drink&&!player.hit&&(action==='idle'||action==='run'||action==='roll'||action==='charge'||!!player.atk||action==='atk4'));
+  const useModel=drawModel&&(actionmesh||!action.startsWith('power')&&(tripo||!player.dead&&!player.drink&&!player.hit&&(action==='idle'||action==='run'||action==='roll'||action==='charge'||!!player.atk||action==='atk4')));
   const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?(designs&&!idleStudy.side?0:2):viewDir;
   if(turtle){
     headTurn=state.motion.index===0?lookStep(player,subject,headTurn):0;
@@ -755,7 +801,7 @@ function tick(now){
   root.position.y=player.height+(preview?.height??0)+screwHeight+(state.motion.lift??0);
   if(canvas.dataset.pitch!==String(shownPitch))canvas.dataset.pitch=shownPitch;
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
-  const source=tripo?'tripo':useModel?'model':'sprite';
+  const source=tripo?'tripo':actionmesh?'actionmesh':useModel?'model':'sprite';
   if(canvas.dataset.source!==source)canvas.dataset.source=source;
   const dir=subject?facing(subject.yaw,az,subject.isBoss?bossDir:undefined):0;
   const gaze=subject?.isBoss?subject.gaze(subject,player,dt,az,dir):null;

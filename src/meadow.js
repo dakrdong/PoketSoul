@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {nightLightGLSL,nightSkyGLSL} from './night.js';
+import {maxRadius} from './movement.js';
 
 export function seedRandom(seed) {
   return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -299,7 +300,10 @@ function grass(scene,plants,night) {
     tuft(g.rotateY(a).translate(x,-.006,z),col);
   }
   for(let i=0;i<940;i++){
-    const a=rng()*Math.PI*2,r=1.1+Math.pow(rng(),.6)*13.4;
+    const a=rng()*Math.PI*2;
+    let r=1.1+Math.pow(rng(),.6)*13.4;
+    // Keep grass tufts clear of the low brick boundary wall ring
+    if(r>maxRadius+.16 && r<maxRadius+1.04)r=r<maxRadius+.60?maxRadius+.12:maxRadius+1.08;
     const x=Math.sin(a)*r,z=Math.cos(a)*r;
     const h=(.042+.12*rng())*Math.min(1,r*.36);
     plants.push(new T.Vector3(x,h,z));
@@ -322,7 +326,9 @@ function grass(scene,plants,night) {
   }
   const bouquets=[[-1.42,1.46],[2.3,1.25],[-2.43,-1.65],[2.25,-2.4],[-3.8,-4.7],[.86,-6.3]];
   for(let i=0;i<56;i++){
-    const a=rng()*Math.PI*2,r=4+rng()*8.5;
+    const a=rng()*Math.PI*2;
+    let r=4+rng()*8.5;
+    if(r>maxRadius-.05 && r<maxRadius+1.15)r=r<maxRadius+.55?maxRadius-.15:maxRadius+1.25;
     bouquets.push([Math.sin(a)*r,Math.cos(a)*r]);
   }
   bouquets.forEach(([x,z],i)=>{
@@ -332,13 +338,166 @@ function grass(scene,plants,night) {
   scene.add(new T.Mesh(mergeGeometries(parts),flatMaterial(night,true)));
 }
 
+// Low circular brick border wall around the playable arena (`maxRadius`),
+// kept low (~0.30 m) so it clearly marks walkable bounds without blocking the camera.
+function boundaryWall(scene,hero,night) {
+  const rIn=maxRadius+.36,rOut=rIn+.44,rMid=(rIn+rOut)*.5;
+  const wallH=.27,capH=.042,seg=72;
+  const parts=[];
+  function tagPart(geo,kind){
+    const arr=new Float32Array(geo.attributes.position.count);
+    arr.fill(kind);
+    geo.setAttribute('part',new T.BufferAttribute(arr,1));
+    const g=geo.index?geo.toNonIndexed():geo;
+    g.deleteAttribute('uv');
+    parts.push(g);
+  }
+  // Helper: extruded annular ring from y0..y1 between r0 and r1
+  function ring(r0,r1,y0,y1,kind){
+    const pos=[],norm=[],part=[];
+    function quad(a,b,c,d,nx,ny,nz){
+      pos.push(...a,...b,...c,...a,...c,...d);
+      for(let i=0;i<6;i++){norm.push(nx,ny,nz);part.push(kind);}
+    }
+    for(let i=0;i<seg;i++){
+      const a0=2*Math.PI*i/seg,a1=2*Math.PI*(i+1)/seg,am=(a0+a1)*.5;
+      const s0=Math.sin(a0),c0=Math.cos(a0),s1=Math.sin(a1),c1=Math.cos(a1);
+      const sm=Math.sin(am),cm=Math.cos(am);
+      const i00=[r0*s0,y0,r0*c0],i10=[r0*s1,y0,r0*c1],i01=[r0*s0,y1,r0*c0],i11=[r0*s1,y1,r0*c1];
+      const o00=[r1*s0,y0,r1*c0],o10=[r1*s1,y0,r1*c1],o01=[r1*s0,y1,r1*c0],o11=[r1*s1,y1,r1*c1];
+      // Inner face (facing arena center)
+      quad(i00,i01,i11,i10,-sm,0,-cm);
+      // Outer face
+      quad(o00,o10,o11,o01,sm,0,cm);
+      // Top face
+      quad(i01,o01,o11,i11,0,1,0);
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));
+    g.setAttribute('part',new T.Float32BufferAttribute(part,1));
+    parts.push(g);
+  }
+  // Main 3-course brick wall body + overhanging stone coping cap
+  ring(rIn,rOut,0,wallH,0);
+  ring(rIn-.035,rOut+.035,wallH,wallH+capH,1);
+
+  // 16 short stone/brick posts evenly spaced every 22.5 deg for clear radial landmarks
+  const posts=16;
+  for(let i=0;i<posts;i++){
+    const a=2*Math.PI*i/posts;
+    const x=rMid*Math.sin(a),z=rMid*Math.cos(a);
+    const body=new T.BoxGeometry(.54,.33,.54).rotateY(a).translate(x,.165,z);
+    tagPart(body,2);
+    const cap=new T.BoxGeometry(.62,.052,.62).rotateY(a).translate(x,.33+.026,z);
+    tagPart(cap,3);
+  }
+
+  const mat=new T.ShaderMaterial({
+    uniforms:{hero:{value:hero.position},rMid:{value:rMid},...(night?.uniforms??{})},
+    vertexShader:`
+      attribute float part;
+      varying vec3 wp,wn;
+      varying float vPart;
+      void main(){
+        vec4 world=modelMatrix*vec4(position,1.);
+        wp=world.xyz;
+        wn=normalize(mat3(modelMatrix)*normal);
+        vPart=part;
+        gl_Position=projectionMatrix*viewMatrix*world;
+      }`,
+    fragmentShader:`
+      varying vec3 wp,wn;
+      varying float vPart;
+      uniform vec3 hero;
+      uniform float rMid;
+      ${noise}
+      ${night?nightLightGLSL:''}
+      void main(){
+        // Keep the hero 100% unobstructed if a wall segment sits directly in front of
+        // the hero between camera and hero, without dithering walls beside the hero.
+        vec3 target=hero+vec3(0.,.45,0.);
+        vec3 ray=target-cameraPosition;
+        float rayLen=max(.001,length(ray));
+        vec3 toFrag=wp-cameraPosition;
+        float proj=dot(toFrag,ray)/(rayLen*rayLen);
+        float ahead=(1.-proj)*rayLen;
+        if(proj>.04 && ahead>.62){
+          float perp=length(toFrag-ray*proj);
+          if(perp<.46){
+            vec2 px=mod(floor(gl_FragCoord.xy),2.);
+            float dither=px.x+px.y*2.;
+            float cut=(1.-smoothstep(.16,.46,perp))*3.8;
+            if(dither<cut)discard;
+          }
+        }
+
+        // Pixel-crisp world-space running-bond bricks & stone coping
+        float arc=atan(wp.z,wp.x)*rMid;
+        vec2 qp=floor(vec2(arc,wp.y)*28.)/28.;
+        vec3 n=normalize(wn);
+        float sun=clamp(dot(n,normalize(vec3(.42,.82,.38)))*.55+.45,0.,1.);
+        // Crisp 3-step cel light matching meadow HD-2D look
+        float shade=sun<.46?.72:sun<.76?.90:1.06;
+        vec3 c;
+        if(vPart>.5 && vPart<1.5 || vPart>2.5){
+          // Cut sandstone coping stone cap
+          float tile=floor(qp.x/.58);
+          float edge=fract(qp.x/.58);
+          float seam=step(edge,.045)+step(.955,edge);
+          float v=hash21(vec2(tile,floor(vPart+.5)));
+          c=mix(vec3(.78,.74,.65),vec3(.88,.84,.74),v);
+          if(n.y<.65)c*=.84;
+          if(seam>.5)c*=.68;
+          c*=shade;
+        }else{
+          // 3-course running-bond warm terracotta brick
+          float courseH=.09;
+          float brickW=.34;
+          float row=floor(qp.y/courseH);
+          float stagger=mod(row,2.)*.5;
+          float u=qp.x/brickW+stagger;
+          float col=floor(u);
+          vec2 cell=fract(vec2(u,qp.y/courseH));
+          float mortar=step(cell.x,.075)+step(.925,cell.x)+step(cell.y,.12)+step(.88,cell.y);
+          float tone=hash21(vec2(col,row+vPart*7.));
+          vec3 brick=tone<.25?vec3(.63,.35,.27):tone<.55?vec3(.72,.41,.31):
+            tone<.82?vec3(.77,.47,.35):vec3(.56,.32,.25);
+          // Subtle warm-stone trim on posts (vPart > 1.5)
+          if(vPart>1.5)brick=mix(brick,vec3(.68,.59,.50),.32);
+          c=mortar>.5?vec3(.42,.36,.31):brick;
+          // Ground grass-contact darkening & moss hint at very base
+          float base=smoothstep(0.,.065,wp.y);
+          c=mix(c*vec3(.58,.68,.52),c,base);
+          c*=shade;
+        }
+        #ifdef NIGHT
+          c=meadowLight(c,wp,1.);
+        #else
+          float dist=length(cameraPosition-wp);
+          float mist=smoothstep(7.,34.,dist);
+          c=mix(c,vec3(.36,.744,.531),smoothstep(10.,26.,dist)*.32);
+          c=mix(c,vec3(.683,.879,.798),mist*.78);
+        #endif
+        gl_FragColor=vec4(c,1.);
+      }`
+  });
+  if(night)mat.defines={NIGHT:1};
+  const mesh=new T.Mesh(mergeGeometries(parts),mat);
+  mesh.name='경기장 담장';
+  scene.add(mesh);
+  return mesh;
+}
+
 export function meadow(scene,hero,plants=[],night,caster) {
   const dome=sky(scene,night);
   const ground=terrain(scene,hero,night,caster);
   scenery(scene,night);
   grass(scene,plants,night);
+  const wall=boundaryWall(scene,hero,night);
   return (t,camera,jump,charge,centers,running,impact,tip,boost,lockedTarget)=>{
     night?.update(t,centers,hero.position,camera,lockedTarget);
+    wall.visible=!centers;
     ground.flash.value.copy(impact);
     const yaw=hero.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw);
     const reflected=ground.reflection.value;

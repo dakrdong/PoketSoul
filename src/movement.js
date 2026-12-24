@@ -37,13 +37,20 @@ export const ATK_SPEC={
 };
 
 export class Player {
-  constructor(strides=sheetStrides,{strafe=false,faceSprint=false}={}){
+  constructor(strides=sheetStrides,{strafe=false,faceSprint=false,lockStrafe=false}={}){
     this.faceSprint=faceSprint;
     this.strafe=strafe;
+    this.lockStrafe=lockStrafe;
     this.strides=strides;
     this.position=new Vector3();
     this.velocity=new Vector3();
     this.reset();
+  }
+  // When lockStrafe is enabled, strafe-facing (looking at the boss/camera front)
+  // applies only while locked on (Q) or holding guard (F); unlocked walking faces
+  // the walking direction freely.
+  get strafing(){
+    return this.strafe && (!this.lockStrafe || !!this.lockTarget || this.guarding);
   }
   reset(keepCombat=false){
     if(!keepCombat){
@@ -250,7 +257,7 @@ export class Player {
     if(powers[this.atk]?.next)this.queuedAtk='power';
     if(!electric[from]){
       if(!this.atk&&!this.jump){
-        if(this.strafe&&!this.followCamera&&Number.isFinite(azimuth)){
+        if(this.strafing&&!this.followCamera&&Number.isFinite(azimuth)){
           this.followCamera=true;
           this.yaw=azimuth+Math.PI;
         }
@@ -293,14 +300,23 @@ export class Player {
         const h=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
         const v=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
         this.followCamera=true;
-        // In the duel a dodge without a direction hops straight back.
-        this.backstep=!h&&(v>0||!!this.mortal&&!v);
-        // Commit the dodge type on key-down. A later Shift release or
-        // stamina cost must not turn a forward tumble into a side roll.
         const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
-        this.rollSide=sprint?0:h;
-        this.rollYaw=azimuth+(h?Math.atan2(h,v):Math.PI);
-        this.yaw=sprint&&h?this.rollYaw:azimuth+Math.PI;
+        if(this.strafing){
+          // In the duel a dodge without a direction hops straight back.
+          this.backstep=!h&&(v>0||!!this.mortal&&!v);
+          // Commit the dodge type on key-down. A later Shift release or
+          // stamina cost must not turn a forward tumble into a side roll.
+          this.rollSide=sprint?0:h;
+          this.rollYaw=azimuth+(h?Math.atan2(h,v):Math.PI);
+          this.yaw=sprint&&h?this.rollYaw:azimuth+Math.PI;
+        }else{
+          // Unlocked free-roam: directional dodge rolls forward along travel; neutral hops back.
+          this.backstep=!h&&!v&&!!this.mortal;
+          this.rollSide=0;
+          const dirYaw=(h||v)?azimuth+Math.round(Math.atan2(h,v)/OCTANT)*OCTANT:this.yaw;
+          this.rollYaw=dirYaw;
+          if(!this.backstep)this.yaw=dirYaw;
+        }
       }
       if(this.strafe)this.spendStamina(dodgeCost);
       this.roll=.001;
@@ -501,11 +517,11 @@ export class Player {
       if(input||this.busy()||this.jump||this.combat.charging)this.afterFifth=null;
       else this.afterFifth+=dt;
     }
-    const canSteer=!this.landing?.pose&&!this.spark&&!this.dashFwd&&!this.dashSide&&!this.hit&&!this.knockdown&&!this.atk&&(!this.roll||(!this.strafe&&this.roll<=.001));
+    const canSteer=!this.landing?.pose&&!this.spark&&!this.dashFwd&&!this.dashSide&&!this.hit&&!this.knockdown&&!this.atk&&(!this.roll||(!this.strafing&&this.roll<=.001));
     const travelYaw=azimuth+Math.round(Math.atan2(horizontal,vertical)/OCTANT)*OCTANT;
     if(canSteer){
       // Keep the initial inspection angle until the first movement input.
-      if(this.strafe&&!this.roll){
+      if(this.strafing&&!this.roll){
         if(input)this.followCamera=true;
         if(this.followCamera)this.yaw=azimuth+Math.PI;
       }else if(input)this.yaw=travelYaw;
@@ -529,7 +545,7 @@ export class Player {
       sprint?sheetPace.run:sheetPace.walk;
     const walkSpeed=pace&&!this.strides.sheetClock?pace.walk:sheetPace.walk;
     const allowedSpeed=this.guarding?walkSpeed*.5:this.exhausted?walkSpeed:baseSpeed;
-    const sideWalk=this.faceSprint&&this.strafe&&horizontal&&!this.guarding&&!sprint&&!this.jump;
+    const sideWalk=this.faceSprint&&this.strafing&&horizontal&&!this.guarding&&!sprint&&!this.jump;
     const speed=input&&!this.busy()?allowedSpeed*(this.jump?.82:sideWalk?.70:1):0;
     this.runningForward=this.faceSprint&&sprint&&speed>0&&canSteer&&!this.roll;
     if(this.runningForward)this.yaw=travelYaw;
@@ -655,7 +671,7 @@ export class Player {
       this.roll=Math.min(1,this.roll+dt/(this.backstep?.245:.465));
       const dist=this.backstep?1.6*(retreat(start)-retreat(this.roll)):
         1.3*(Math.cos(Math.PI*start)-Math.cos(Math.PI*this.roll));
-      if(this.rollSide||this.backstep)this.yaw=azimuth+Math.PI;
+      if(this.strafing&&(this.rollSide||this.backstep))this.yaw=azimuth+Math.PI;
       const travel=this.rollSide||this.backstep?this.rollYaw:this.yaw;
       this._clampStep(dist*Math.sin(travel),dist*Math.cos(travel));
       this.height=this.backstep?airArc(this.roll,[.09,.82],.135):
@@ -663,7 +679,7 @@ export class Player {
       if(this.roll>=1){
         this.roll=this.height=this.rollSide=0;
         this.backstep=false;
-        if(this.strafe&&this.followCamera)this.yaw=azimuth+Math.PI;
+        if(this.strafing&&this.followCamera)this.yaw=azimuth+Math.PI;
       }
     } else {
       if(speed>0){
@@ -687,8 +703,8 @@ export class Player {
           this.runBlend=nextBlend;
           const {walk,run}=this.strides;
           const stride=MathUtils.lerp(walk,run,MathUtils.smoothstep(this.runBlend,0,1));
-          // A directional sprint always plays the forward stride, including S.
-          const stridingSideways=this.strafe&&!this.runningForward;
+          // A directional sprint or unlocked walk always plays the forward stride, including S.
+          const stridingSideways=this.strafing&&!this.runningForward;
           const direction=stridingSideways&&vertical>0?-1:1;
           const length=Math.hypot(horizontal,vertical);
           if(this.guardBlend)this.guardSteps.walk(travel,-horizontal/length,-vertical/length);

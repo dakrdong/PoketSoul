@@ -296,6 +296,12 @@ AGY에 같은 트리포 원본과 [이동 시트](../raw/autosprite/field/run/00
 
 프로젝트 루트에서 `node tools/tripo/compare.mjs`를 실행하면 로컬 `artifacts/pikachu-smooth/comparison/index.html`을 다시 만듭니다. 브라우저에서 `tools/tripo/compare.html`을 직접 열면 이 단일 HTML로 연결됩니다. 게임 서버를 실행하면 `/compare.html`에서도 같은 화면을 볼 수 있습니다. AGY의 제작·검수 스크립트는 로컬 `artifacts/pikachu-smooth/agy-motion/`에, 보정 전 파일은 `artifacts/pikachu-smooth/proportions/before/`에 보관합니다.
 
+### 2D 원화와 포즈를 끊은 3D 비교
+
+[끊어 보기 비교](http://127.0.0.1:4317/held.html)는 2D 원화, 게임용 3D, 같은 모델의 포즈를 끊고 안쪽 경계선을 살린 3D를 같은 입력과 시각으로 재생합니다. 새 동작은 만들지 않고 GLB에 있는 자세를 골라 붙잡습니다. 고른 자세는 [`hold.mjs`](../tools/tripo/hold.mjs), 경계선 처리는 [`ink.mjs`](../tools/tripo/ink.mjs)에 있으며 게임에는 들어가지 않습니다. `node tools/tripo/held.mjs`로 로컬 `artifacts/pikachu-smooth/held/index.html`을 다시 만듭니다.
+
+2026년 12월 22일에 다섯 방향과 0°·30° 높이에서 2D와 겹치는 실루엣 비율을 쟀습니다. 5연타 평균은 기존 3D 72.2%, 끊은 3D 69.8%이고 타격 순간은 71.7%와 72.0%입니다. 포즈를 끊어도 2D 형태에 가까워지지 않았습니다.
+
 ## 게임용 피카츄 동작
 
 [게임용 모델](../models/pikachu-field.glb)은 [SoftTail 원본](../models/pikachu-soft-tail.glb)의 외형과 관절 19개를 유지하며 동작 16개를 포함합니다. [재생 코드](../src/field-motion.js)와 [클립 타이밍](../src/field-clips.js)에서 걷기와 달리기, 공격과 충전을 관리합니다. 걷기와 달리기는 각각 여덟 자세이며 한 주기에 0.74와 1.44만큼 이동합니다.

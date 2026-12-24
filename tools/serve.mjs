@@ -6,6 +6,7 @@ const pages={
   '/':'index.html','/index.html':'index.html',
   '/turnaround.html':'artifacts/pikachu-smooth/agy-redraw/index.html',
   '/model.html':'artifacts/pikachu-smooth/fit/index.html',
+  '/held.html':'artifacts/pikachu-smooth/held/index.html',
   '/compare.html':comparison,'/tools/tripo/compare.html':'tools/tripo/compare.html',
   ['/'+comparison]:comparison
 };

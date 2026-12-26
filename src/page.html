@@ -11,6 +11,10 @@
 body{margin:0;overflow:hidden;background:#a9decf;font:600 14px/1.4 system-ui,sans-serif;color:#fff2cc;user-select:none}
 canvas{width:100vw;height:100dvh;display:block;image-rendering:pixelated;cursor:grab;touch-action:none}
 canvas.moving{cursor:grabbing}
+canvas.mousePlay{cursor:crosshair}
+canvas:not(.mousePlay)~#relics .mouseHint,
+canvas[data-mouse-look="free"]~#relics .mouseExit,
+canvas:not([data-mouse-look="free"])~#relics .mouseEnter{display:none}
 [hidden]{display:none!important}
 #relics{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 84% 85% at 50% 46%,transparent 62%,#17132938 100%)}
 #relics img{position:absolute;display:block;image-rendering:pixelated;filter:drop-shadow(0 3px 0 #2115266b)}
@@ -244,6 +248,7 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
     <div><span>기 모으기</span><small>길게</small><kbd>E</kbd></div>
     <div><span>물약</span><kbd>R</kbd></div>
     <div><span>락온</span><kbd>Q</kbd></div>
+    <div class="mouseHint"><span class="mouseEnter">시점 조작</span><kbd class="mouseEnter">클릭</kbd><span class="mouseExit">시점 해제</span><kbd class="mouseExit">Esc</kbd></div>
   </div>
   <div id="turtleHints" aria-label="거북왕 조작키">
     <div><span>이동</span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>Shift</kbd></div>
@@ -256,6 +261,7 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
     <div><span>파도타기</span><kbd>T</kbd></div>
     <div><span>껍질 필살기</span><kbd>G</kbd></div>
     <div><span>허수아비 · 락온</span><kbd>N</kbd><kbd>Q</kbd></div>
+    <div class="mouseHint"><span class="mouseEnter">시점 조작</span><kbd class="mouseEnter">클릭</kbd><span class="mouseExit">시점 해제</span><kbd class="mouseExit">Esc</kbd></div>
   </div>
 </div>
 <div id="filters" role="group" aria-label="3D 렌더링" hidden>
@@ -301,10 +307,10 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
   <div class="combat"><span>기 모으기</span><span class="caps"><kbd>E</kbd>길게</span></div>
   <div class="combat duelOnly"><span>물약</span><span class="caps"><kbd>R</kbd></span></div>
   <div class="combat"><span>락온</span><span class="caps"><kbd>Q</kbd>/<kbd aria-label="휠"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseWheel"/></svg></kbd></span></div>
-  <div><span>시점</span><span class="caps"><kbd aria-label="마우스"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseMove"/></svg></kbd><span class="drillOnly">드래그</span></span></div>
+  <div><span>시점</span><span class="caps"><kbd aria-label="마우스"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseMove"/></svg></kbd><span id="lookHint">드래그</span></span></div>
   <div><span>확대</span><span class="caps"><kbd aria-label="휠"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseWheel"/></svg></kbd></span></div>
   <div><span>처음부터</span><span class="caps"><kbd>Backspace</kbd>/<kbd>1</kbd></span></div>
-  <div><span>옵션</span><span class="caps"><kbd class="duelOnly">Esc</kbd><span class="duelOnly">/</span><kbd>H</kbd></span></div>
+  <div><span>옵션</span><span class="caps"><kbd>Esc</kbd>/<kbd>H</kbd></span></div>
 </section>
 <details id="drill">
 <summary>연습</summary>

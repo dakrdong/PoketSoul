@@ -1,3 +1,4 @@
+import {createMouseLook} from './mouse-look.js';
 import {landingAge} from './power.js';
 import {classicMotion,screwLift,sideHopClock} from './classic-motion.js';
 import * as T from 'three';
@@ -345,7 +346,9 @@ let mode=turtle?3:0, t=0,az=homeAz,range=homeRange,drag=null, orbit=false;
 if(/^[0-7]$/.test(query.get('dir')))az=-Number(query.get('dir'))*Math.PI/4;
 let cheer=0, targetCheer=0, sheet=false;
 const centers=turtle?new T.Vector3(-5.6,.14,5.6):new T.Vector3(-2.13,.14,2.1);
+let mouseLook;
 function compareViews(show){
+  if(show)mouseLook?.release();
   sheet=show;
   if(tripo)document.querySelector('#relics').hidden=show;
   if(show)focus.copy(player.position.set(0,0,0));
@@ -366,7 +369,7 @@ const projectedFoot=new T.Vector3(), depthPoint=new T.Vector3();
 // Eye-level crown heights in the eight idle views. Keep the same reference at other pitches.
 const standingHeights=[45,43,46,44,44,44,46,43];
 function setMeasure(on){
-  if(on)clearLock();
+  if(on){clearLock();mouseLook?.release();}
   ruler.hidden=!on;
   measure.setAttribute('aria-pressed',String(on));
   if(on){
@@ -407,6 +410,7 @@ function tell(s) {
   noticeTimer=setTimeout(()=>{message.hidden=true;},1250);
 }
 function toggle(show) {
+  if(show)leavePlay();
   help.hidden=!show;
   // A focused control must not keep Space once the panel is gone.
   if(!show&&help.contains(document.activeElement))document.activeElement.blur();
@@ -414,7 +418,11 @@ function toggle(show) {
   button.setAttribute('aria-expanded',String(show));
   button.setAttribute('aria-label',show?'옵션 닫기':'옵션');
 }
-button.onclick=()=>{toggle(help.hidden);button.blur();};
+button.onclick=e=>{
+  toggle(help.hidden);
+  button.blur();
+  if(e.pointerType==='mouse'&&canLook())mouseLook.request();
+};
 const lockOn=spriteLook();
 function clearLock(){
   lockOn.clear();
@@ -617,30 +625,41 @@ function strike(){
   if(heroTurtle){heroTurtle.lightAttack(keys,az);return;}
   player.lightAttack(keys,az);
 }
-// The browser hides and holds the pointer, so the mouse only looks around.
-// Where it refuses, dragging keeps working and a plain click still attacks.
-const looking=()=>document.pointerLockElement===canvas;
-function capture(){
-  if(!dueling||looking()||!canvas.requestPointerLock||matchMedia('(pointer: coarse)').matches)return;
-  Promise.resolve(canvas.requestPointerLock()).catch(()=>{});
+const mousePlay=(useWorld3D||dueling)&&!studyMode&&!demo&&!bossDemo;
+if(mousePlay){
+  document.querySelector('#lookHint').textContent='클릭 후 이동';
+  canvas.classList.add('mousePlay');
 }
-// A locked pointer already belongs to the canvas and cannot be captured.
-function grab(id){
-  if(!looking())try{canvas.setPointerCapture(id);}catch{}
+function canLook(){
+  return mousePlay&&help.hidden&&ruler.hidden&&!sheet&&!frozen&&duel.state==='fight';
 }
 function turnView(dx,dy){
-  if(player.lockTarget||frozen)return;
+  if(!canLook()||player.lockTarget||(!dx&&!dy))return;
+  orbit=false;
   az-=dx*.0030;
   elevation=T.MathUtils.clamp(elevation+dy*.0021,T.MathUtils.degToRad(Math.max(-22,heights[0])),Math.PI/3);
 }
-document.addEventListener('pointerlockchange',()=>{
-  // The lock can arrive between press and release. Do not lose that click.
-  if(looking()&&drag&&drag.btn===0&&!drag.moved&&!frozen)strike();
+function leavePlay(){
+  mouseLook.release();
+  heroTurtle?.endGuard();
+  player.endGuard();
+  keys.clear();
   drag=null;
-  if(!looking()&&!document.hidden&&help.hidden&&duel.state==='fight')toggle(true);
+  canvas.classList.remove('moving');
+}
+mouseLook=createMouseLook(canvas,{
+  turn:turnView,
+  onUnlock(){
+    // The browser normally consumes Escape instead of sending a keydown.
+    if(!document.hidden&&help.hidden&&duel.state==='fight')toggle(true);
+  },
+  onFallback(){tell('마우스 고정 제한 · 화면 안에서 마우스로 시점 이동');}
 });
-document.addEventListener('visibilitychange',()=>hushSound());
-again.onclick=()=>{reset();again.blur();};
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)leavePlay();
+  hushSound();
+});
+again.onclick=()=>{reset();again.blur();if(canLook())mouseLook.request();};
 addEventListener('keydown',e=>{
   sound.open();
   if(e.ctrlKey||e.metaKey||e.altKey) return;
@@ -649,13 +668,25 @@ addEventListener('keydown',e=>{
     if(!e.repeat)selectRender(style.toon&&style.cel?'classic':'cel');
     return;
   }
-  if(e.code==='Escape'){if(help.hidden)setMeasure(false);toggle(dueling&&help.hidden);button.blur();return;}
+  if(e.code==='Escape'){
+    if(e.repeat)return;
+    if(!ruler.hidden){setMeasure(false);return;}
+    toggle(help.hidden);
+    button.blur();
+    return;
+  }
   if(e.target.closest?.('button,summary') && (e.code==='Space'||e.code==='Enter'))return;
   if(e.code==='Digit9'||e.code==='Pause'){
-    if(!e.repeat)freeze(!frozen);
+    if(!e.repeat){
+      freeze(!frozen);
+      if(frozen)leavePlay();
+    }
     return;
   }
   if(frozen&&/^(Key[JUYN]|Space)$/.test(e.code))return;
+  // A keyboard start is also a user gesture. Never capture while adjusting options.
+  if(!e.repeat&&canLook()&&/^(Key[WASDJUEF]|Arrow(Up|Down|Left|Right)|Space)$/.test(e.code)
+     &&!e.target.closest?.('button,input,select,summary,a'))mouseLook.request();
   // Playable 3D Blastoise (?hero=blastoise) direct combat & skill controls!
   if(heroTurtle){
     if(previewClip&&/^(Key[WASDJUERTGFKN]|Space|Arrow)/.test(e.code)){
@@ -707,7 +738,10 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();
   if(e.repeat)return;
   switch(e.code){
-    case 'KeyH':case 'Slash':toggle(help.hidden);break;
+    case 'KeyH':case 'Slash':
+      toggle(help.hidden);
+      if(canLook())mouseLook.request();
+      break;
     case 'KeyR':if(dueling)player.drinkFlask();else reset();break;
     case 'Backspace':case 'Digit1':reset();break;
     case 'Digit2':reset();az=-Math.PI/2;break;
@@ -759,41 +793,47 @@ addEventListener('keyup',e=>{
   if(e.code==='KeyF')player.endGuard();
   keys.delete(e.code==='KeyE'?'KeyY':e.code);
 });
-addEventListener('blur',()=>{heroTurtle?.endGuard();player.endGuard();keys.clear();drag=null;canvas.classList.remove('moving');});
+addEventListener('blur',leavePlay);
 canvas.addEventListener('pointerdown',e=>{
   sound.open();
-  // Closing the panel is not an attack. Hold back the mousedown as well.
-  if(!help.hidden){e.preventDefault();toggle(false);capture();return;}
+  const mouse=e.pointerType==='mouse';
+  if(!help.hidden){
+    e.preventDefault();
+    toggle(false);
+    if(mouse&&canLook())mouseLook.request();
+    return;
+  }
   if(sheet) reset();
   if((!turtle||heroTurtle)&&e.button===1){
     e.preventDefault();
     toggleLock();
     return;
   }
-  if(e.button!==1&&!frozen)capture();
-  if(e.button===2)return;
-  if(looking()){
-    if(e.button===0&&!frozen)strike();
+  if(mouse&&canLook()){
+    const entering=!mouseLook.active;
+    mouseLook.request();
+    // The click that enters play should never throw a punch.
+    if(e.button===0&&!entering)strike();
     return;
   }
+  if(e.button===2||mouseLook.active||frozen)return;
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,btn:e.button,moved:false};
   orbit=false;
-  grab(e.pointerId);
+  canvas.setPointerCapture(e.pointerId);
   if(e.button===0) canvas.classList.add('moving');
 });
 // A second button pressed during the first sends no pointerdown of its own.
 // Both attacks sit on the mouse, so read such presses here.
 canvas.addEventListener('mousedown',e=>{
-  if((turtle&&!heroTurtle)||frozen||!ruler.hidden)return;
+  if((turtle&&!heroTurtle)||frozen||!ruler.hidden||!help.hidden)return;
   if(e.button===2){
     previewMotion=false;previewClip=null;if(motionSelect)motionSelect.value='';
     if(heroTurtle)heroTurtle.heavyAttack(keys,az);
     else player.heavyAttack(keys,az);
   }
-  else if(e.button===0&&e.buttons&2&&looking())strike();
+  else if(e.button===0&&e.buttons&2&&mouseLook.active)strike();
 });
 canvas.addEventListener('pointermove',e=>{
-  if(looking()){turnView(e.movementX,e.movementY);return;}
   if(!drag||drag.id!==e.pointerId)return;
   if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6) drag.moved=true;
   if(drag.btn===0 && drag.moved&&!player.lockTarget){
@@ -834,6 +874,7 @@ function overlays(dt){
   if(words)banner.textContent=words;
   banner.dataset.show=String(!!words);
   banner.dataset.end=duel.state;
+  if(duel.encore&&again.hidden)leavePlay();
   again.hidden=!duel.encore;
   const mind=boss.water.mind;
   sound.play(duel.state==='lost'?'defeat':duel.state==='won'?(duel.encore?'field':duel.age>1?'victory':null):

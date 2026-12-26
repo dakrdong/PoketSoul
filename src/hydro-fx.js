@@ -34,6 +34,11 @@ function stream(stage,axis,w,port,side){
   stage.emit?.(port.world,'water',power?1.18:.93,3.2);
   const floor=stage.ground;
   const forward=stage.local(axis,0,0,3).depth<stage.local(axis,0,0,0).depth;
+  const sculpted=stage.sanctuary&&port.world;
+  if(sculpted){
+    const end=stage.local(axis,side?side*curtainX(w,jetEnd):0,.54,jetEnd);
+    stage.sanctuary.jet(port.world,end.world,r*.84,t,side>0?1:0,1);
+  }
   const painter=stage.world?stage.stream.tube():forward?stage.stream:floor;
   for(let j=0;j<=32;j++){
     const u=j/32,z=start+(jetEnd-start)*u;
@@ -69,6 +74,7 @@ function stream(stage,axis,w,port,side){
       ripple(floor,q.x,q.y,a.r*1.48,.22,water[5],1,t+j,.53);
     }
   }
+  if(sculpted)return;
   for(const [size,ink,shift] of [[2.04,1,0],[1.94,2,0],[1.67,3,0],[1.09,4,.1],[.61,5,.14],[.21,7,.18]]){
     for(let j=1;j<points.length;j++){
       const a=points[j-1],b=points[j];

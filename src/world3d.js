@@ -232,11 +232,11 @@ const compositeFragment=`
   // reject taps behind the surface under this pixel, even around thin ears.
   vec3 scatter(vec2 st,float here){
     vec4 e=texture2D(uColorTex,st);
-    if(abs(e.a-.5)>.003)return vec3(0.);
+    if(abs(e.a-.5)>.003&&abs(e.a-.36)>.003)return vec3(0.);
     float z=distanceAt(st);
     if(z<.28||z>here+.24)return vec3(0.);
-    float power=smoothstep(.38,.91,max(e.g,e.r));
-    return power*e.rgb*e.rgb;
+    float power=smoothstep(.54,.99,max(max(e.g,e.r),.89*e.b));
+    return power*e.rgb*e.rgb*(uDots?.53:1.);
   }
   vec3 aura(vec2 st){
     if(uGlow==0.)return vec3(0.);
@@ -257,12 +257,16 @@ const compositeFragment=`
   void main(){
     vec4 base=texture2D(uColorTex,vUv);
     vec3 col=base.rgb;
-    if(abs(base.a-.5)<.003){
-      gl_FragColor=vec4(fxInk(col),1.);
+    vec3 bloom=aura(vUv);
+    if(abs(base.a-.36)<.003){
+      gl_FragColor=vec4(pocket(col+.12*bloom,false,vUv),1.);
       return;
     }
-
-    vec3 bloom=aura(vUv);
+    if(abs(base.a-.5)<.003){
+      vec3 graded=mix(fxInk(col),col,uDots?.12:.68);
+      gl_FragColor=vec4(graded+.14*bloom,1.);
+      return;
+    }
     if(uToon){
       vec4 mC=texture2D(uMaskTex,vUv);
       if(uDots&&mC.a>.1){

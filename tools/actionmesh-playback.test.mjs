@@ -741,3 +741,80 @@ test('실제 거북왕 스킨의 턱은 목표를 따라가고 포구는 고정�
   }
   assert.ok(look(0).jaw.distanceTo(base.jaw)<1e-6);
 });
+
+test('상하 추적은 실제 턱을 움직이고 발과 포신을 건드리지 않는다',async()=>{
+  const {scene,mesh,animations}=await rig('blastoise');
+  const {applyPose}=createPosePlayer(scene,mesh,animations,{});
+  const hand=trackPunch(mesh,scene);
+  let t=0;
+  for(const clip of ['idle','walk','water_twin','boxing_jab','hammer_slam','hydro_pump']){
+    const pose=y=>{
+      applyPose({clip,u:.3,blend:0,lookYaw:.15,lookAt:{x:.45,z:3,y}},++t);
+      hand.update({clip:'water_twin'},t);
+      return {jaw:hand.mouth.clone(),guns:hand.ports.map(p=>p.clone())};
+    };
+    const low=pose(.69),jump=pose(1.81),up=pose(4);
+    assert.ok(jump.jaw.y>low.jaw.y+.018&&up.jaw.y>jump.jaw.y+.018,clip);
+    assert.ok(up.guns.every((p,i)=>p.distanceTo(low.guns[i])<1e-6),clip);
+    assert.ok(pose(.69).jaw.distanceTo(low.jaw)<1e-6,clip);
+  }
+});
+
+test('오른손을 들 때 오른쪽 어깨가 뒤로 열리고 타점에서 원래 자세로 돌아온다',async()=>{
+  const {hammerPhase}=await import('../src/turtle-aim.js');
+  const {scene,mesh,animations,clips}=await rig('blastoise');
+  const {applyPose}=createPosePlayer(scene,mesh,animations,{});
+  const hand=trackPunch(mesh,scene);
+  const clip='hammer_slam';
+  let t=0;
+  const pose=s=>{
+    applyPose({clip,u:hammerPhase(s,clips[clip]),blend:0},++t);
+    hand.update({clip},t);
+    hand.update({clip:'water_twin'},t);
+    return {p:hand.palm.clone(),turn:hand.ports[1].z-hand.ports[0].z};
+  };
+  const open=pose(-.3),swing=pose(-.12),hit=pose(0);
+  assert.ok(open.turn>.34&&swing.turn<open.turn&&Math.abs(hit.turn)<.1);
+  assert.ok(open.p.y>1&&open.p.z<.07&&swing.p.z>open.p.z+.19);
+  const p=hit.p.multiplyScalar(3.986);
+  assert.ok(Math.hypot(p.x+.92,p.z-1.72)<.12&&p.y<.4);
+});
+
+test('양쪽 포신은 뿌리·중간·포구의 거리를 보존하며 발사 방향과 함께 회전한다',async()=>{
+  const {scene,mesh,animations}=await rig('blastoise');
+  const {applyPose}=createPosePlayer(scene,mesh,animations,{});
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
+  const {nozzleDirection}=await import('../src/turtle-aim.js');
+  let t=0;
+  for(const s of [-1,1]){
+    const root=new Vector3(.293*s,.759,-.054);
+    const bore=new Vector3(.63*s,.46,.62).normalize();
+    const ids=[.12,.17,.252].map(at=>{
+      let best=1,idx;
+      for(let i=0;i<position.count;i++){
+        const v=new Vector3().fromBufferAttribute(position,i).sub(root),along=v.dot(bore);
+        if(v.addScaledVector(bore,-along).length()>.076)continue;
+        if(Math.abs(along-at)<best){best=Math.abs(along-at);idx=i;}
+      }
+      assert.ok(best<.012);
+      return idx;
+    });
+    const index=skinIndex.getX(ids[0]);
+    assert.ok(ids.every(i=>skinWeight.getX(i)===1&&skinIndex.getX(i)===index));
+    for(const [kind,clip] of [['direct','water_twin'],['direct','water_drawback'],['lob','barrage_march'],
+      ['curtain','hydro_pump'],['surf','surf_slam_burst'],['spin','shell_02_belly_spin'],
+      ['lift','shell_03_inverted_ascent'],['lane','water_twin']]){
+      const cannons={kind,weight:1,target:{x:1,z:6},x:5};
+      applyPose({clip,u:.55,blend:0,cannons},++t);
+      const points=ids.map(i=>mesh.getVertexPosition(i,new Vector3()));
+      const bind=ids.map(i=>new Vector3().fromBufferAttribute(position,i));
+      for(let i=1;i<=2;i++)assert.ok(Math.abs(bind[i].distanceTo(bind[0])-points[i].distanceTo(points[0]))<1e-5,kind);
+      const axis=bore.clone().applyQuaternion(mesh.skeleton.bones[index].quaternion);
+      const hub=root.clone().addScaledVector(bore,.077).sub(bind[0]).applyQuaternion(mesh.skeleton.bones[index].quaternion).add(points[0]).multiplyScalar(3.986);
+      const goal=nozzleDirection(cannons,s,hub,new Vector3());
+      assert.ok(axis.angleTo(goal)<.001,kind);
+      if(kind==='lob')assert.ok(axis.y>.92);
+      if(kind==='direct')assert.ok(axis.x*s<0&&axis.y<0&&axis.z>.65);
+    }
+  }
+});

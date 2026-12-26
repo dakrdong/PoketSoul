@@ -1,5 +1,33 @@
 import {parryRecovery} from './movement.js';
 import {maxHealth} from './vitals.js';
+import {chargeSeconds,wallSeconds} from './deluge.js';
+
+export function sealKey(stage){
+  const badge=document.getElementById('sealKey'),key=badge.querySelector('kbd'),bar=badge.querySelector('span');
+  return (field,player)=>{
+    const s=field?.nearby(player.position)??field?.seals.find(s=>s.wall?.covered);
+    if(!s||player.dead){badge.hidden=true;return;}
+    const pos=stage.project(player.position,1.22);
+    if(pos.depth<.4){badge.hidden=true;return;}
+    const mode=s.wall?'wall':field.charging===s?'charge':'ready';
+    const amount=s.wall?s.wall.left/wallSeconds:s.charge/chargeSeconds;
+    const x=100*pos.x/stage.width;
+    badge.hidden=false;
+    badge.style.left='clamp(58px, '+x+'%, 100% - 58px)';
+    badge.style.top='clamp(42px, '+(100*pos.y/stage.height)+'% - 18px, 100% - 45px)';
+    if(badge.dataset.mode!==mode){
+      badge.dataset.mode=mode;
+      bar.setAttribute('aria-label',s.wall?'장벽 남은 시간':'장벽 충전');
+    }
+    const label=s.wall?s.wall.left.toFixed(1):'E';
+    if(key.textContent!==label)key.textContent=label;
+    const value=Math.round(amount*100);
+    if(bar.getAttribute('aria-valuenow')!==String(value)){
+      bar.setAttribute('aria-valuenow',value);
+      bar.firstElementChild.style.transform='scaleX('+amount+')';
+    }
+  };
+}
 
 export function battleHud(){
   const $=id=>document.getElementById(id);
@@ -19,15 +47,19 @@ export function battleHud(){
     track.setAttribute('aria-valuenow',Math.ceil(value));
   }
   return (c,target,player)=>{
-    const f=target?.water?.flood;
-    surge.hidden=!f||f.time>f.impact+1;
+    const w=target?.water,f=w?.flood;
+    const drill=w?.clock.openWithDeluge&&w.clock.time<0;
+    surge.hidden=!drill&&(!f||f.time>=f.stop);
     if(!surge.hidden){
-      const ready=!f.wall&&f.nearby(player.position);
-      const mode=f.covered?'cover':f.time>=f.impact?'hit':f.wall?'hide':ready?'activate':'seek';
+      const firing=f?.time>=f?.impact;
+      const mode=drill?'prep':w.outcome==='hit'?'hit':f.covered?'cover':
+        f.field.seals.some(s=>s.wall)?'hide':f.field.nearby(player.position)?'activate':'seek';
+      const left=drill?-w.clock.time:(firing?f.stop:f.impact)-f.time;
       if(surge.dataset.mode!==mode)surge.dataset.mode=mode;
-      text(hint,({cover:'엄폐',hide:'돌벽 뒤로',activate:'J · 문양 타격',seek:'번개 문양으로',hit:'직격'})[mode]);
-      text(timer,(Math.max(0,Math.ceil((f.impact-f.time)*10))/10).toFixed(1));
-      progress.style.transform='scaleX('+Math.max(0,1-f.time/f.impact)+')';
+      text(surge.firstElementChild,drill?'사전 준비':firing?'분사 중':'하이드로펌프');
+      text(hint,({prep:'E 길게',cover:'엄폐',hide:'돌벽 뒤로',activate:'E 길게',seek:'충전한 문양으로',hit:'직격'})[mode]);
+      text(timer,(Math.ceil(left*10)/10).toFixed(1));
+      progress.style.transform='scaleX('+left/(drill?8:firing?f.stop-f.impact:f.impact)+')';
     }
     if(player?.strafe){
       const key=$('parryKey');

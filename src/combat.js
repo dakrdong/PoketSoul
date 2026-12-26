@@ -39,7 +39,7 @@ export class Opponent{
     this.hits++;
     this.kick=angle;
     this.hitAge=0;
-    if(!volts||this.water?.flood&&this.water.remaining>0)return;
+    if(!volts||this.water?.flood&&this.water.clock.time<this.water.flood.stop)return;
     this.quiet=0;
     this.shock+=volts;
     if(this.shock>=100){
@@ -79,7 +79,7 @@ export class Combat{
     this.charging=false;
     this.chargeTime=0;
   }
-  advance(dt,held,allowed){
+  advance(dt,held,allowed,channel=false){
     this.time+=dt;
     for(const target of this.targets)target.advance(dt);
     if(!held)this.locked=false;
@@ -95,6 +95,11 @@ export class Combat{
       this.fraction=Math.max(0,this.fraction-points*.1);
       this.gain(points);
       dt-=spent;
+    }else if(held&&allowed&&channel){
+      // A full personal meter must not prevent channeling a floor seal.
+      this.charging=true;
+      this.release=0;
+      this.chargeTime+=dt;
     }else this.endCharge();
     this.release=allowed?Math.max(0,this.release-dt):0;
     if(this.powered){
@@ -104,7 +109,6 @@ export class Combat{
   }
   // Called only when the simulation crosses the contact frame, before hitstop.
   powerImpact(player,spec,from,step=0,targets=this.targets){
-    player.water?.flood?.ignite(player.position,player.water.clock.time+step);
     const boost=this.powered,amount=spec.damage*(boost?1.5:1);
     const hits=targets.filter(target=>{
       if(target.hp<=0||target.water?.height>1.2)return false;
@@ -132,7 +136,6 @@ export class Combat{
     }else this.gain(spec.points);
   }
   impact(player,step=0,targets=this.targets){
-    if(!player.parrying)player.water?.flood?.ignite(player.position,player.water.clock.time+step);
     const heavy=player.atk==='atk_heavy',boost=this.powered;
     const amount=Math.round(damage[player.atk]*(boost?13:10))/10;
     const volts=heavy?(boost?15:10):(boost?5:0);

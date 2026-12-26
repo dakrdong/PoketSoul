@@ -513,7 +513,10 @@ export class Player {
       }
       const step=Math.min(dt,until,edge,link,boundary,boundaryWater,this.exhausted||Infinity,this.blockDelay||Infinity,
         activeSprint?this.stamina/sprintCost:Infinity,this.guarding?this.combat.energy/3:Infinity);
-      this.combat.advance(step,held,stationary&&!recovering&&!this.busy()&&!this.jump&&!this.height&&!this.guarding&&!this.exhausted);
+      const allowed=stationary&&!recovering&&!this.busy()&&!this.jump&&!this.height&&!this.guarding&&!this.exhausted;
+      const site=held&&allowed&&water?.field?.nearby(this.position);
+      const channel=!!site&&!site.wall;
+      this.combat.advance(step,held,allowed,channel);
       const rolling=this.roll>0;
       this._advance(step,keys,azimuth);
       this.blockDelay=Math.max(0,this.blockDelay-step);
@@ -561,7 +564,7 @@ export class Player {
           }else if(center&&!this.sweepConnected)this.hitStop=track.stop/1000;
         }
       }
-      water?.advance(this,step);
+      water?.advance(this,step,channel);
       if((water?.iron||water?.boxing)&&this.atk!=='power3')this._clearBoss();
     }
     this.orbs?.advance(this,advanced,origin);

@@ -9,11 +9,10 @@ export function cueSheet(move){
   const at=(t,name,gain=1,rate=1)=>list.push([t,name,gain,rate]);
   const m=move,hits=event=>m.markers.filter(k=>k.event===event);
   if(m.deluge){
-    at(0,'growl',.9,.72);at(.82,'wave',.71,.65);
-    for(const t of [3,5,6,7,8,8.5,9,9.5])at(t,'brace',.36+t*.041,.72+t*.039);
-    at(9.72,'swipe',.9,.58);
-    at(m.impact,'torrent',1.28);at(m.impact+.86,'splash',.88,.76);
-    at(m.impact+1.12,'crush',.58,.71);
+    at(0,'growl',.44,.76);
+    at(m.impact-.26,'swipe',.45,.58);
+    at(m.impact,'torrent',1.15);
+    at(m.deluge.stop,'splash',.46,.72);
   }else if(m.surf){
     at(.05,'growl',.7,.9);at(m.release-.2,'wave',.8);at(m.surf.reverse-.2,'wave',.9,.86);
     at(m.impact,'surge',1);at(m.impact,'slam',.7);

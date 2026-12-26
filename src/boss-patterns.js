@@ -6,8 +6,8 @@ export const blastoiseScore={
   moves:{
     deluge:{
       tell:'두 팔로 물을 끌어올려 양 포신과 입에 압축',effect:'deluge',
-      poses:[[0,1],[1.8,4],[3,2],[8,3],[16,4]],
-      signal:18,release:20,impact:20,recover:27,next:28
+      poses:[[0,1],[1.5,4],[2.4,2],[4,3],[8,4]],
+      signal:9,release:10,impact:10,stop:16,recover:21,next:22
     },
     twin:{
       tell:'양 포신을 함께 내려 조준',effect:'water',
@@ -41,8 +41,8 @@ export const blastoiseScore={
     iron:{
       tell:'발을 벌리고 돌아서며 등껍질을 세움',effect:'iron',
       poses:[[0,1],[.3,2],[.54,3],[.86,4],[1,5]],
-      signal:4,release:10,impact:10.5,recover:15,next:16,
-      iron:{open:1,slap:12.5,wind:1.6,spin:1.36,unwind:1.1,radius:3.7}
+      signal:4,release:8,impact:8.5,recover:13,next:14,
+      iron:{open:1,slap:10.5,wind:1.6,spin:1.36,unwind:1.1,radius:3.7}
     },
     shell:{
       tell:'오른팔을 뒤로 크게 빼고 반대쪽으로 체중 이동',effect:'shell',
@@ -65,7 +65,8 @@ function breaker(move){
   const start=move.hydro?.close??move.surf?.gather??move.shell?.kick??(move.iron?move.signal:null);
   if(start==null)return null;
   const release=move.shell?.launch??(move.surf?move.impact:move.release);
-  if(release-start<minBreakerCharge-1e-9)throw Error(move.id+'의 가드 불능 공격은 3초 이상 충전해야 합니다.');
+  const minimum=move.iron?2:minBreakerCharge;
+  if(release-start<minimum-1e-9)throw Error(move.id+'의 가드 불능 공격은 '+minimum+'초 이상 충전해야 합니다.');
   return {start,release,hit:move.shell?.crash??move.impact};
 }
 
@@ -171,9 +172,11 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
     const action={id,tell,effect:move.effect,markers,march,shell,hydro,iron,surf,slam:markers.find(m=>m.event==='slam')?.at,draw:move.draw*beat||0,poses:poses.map(([at,pose])=>[at*beat,pose]),
       signal:signal*beat,release:release*beat,impact:impact*beat,recover:recover*beat,next:next*beat};
     if(move.effect==='deluge'){
-      if(Math.abs(action.impact-10)>1e-6||action.release!==action.impact)
-        throw Error('전역기는 정확히 10초 충전한 뒤 즉시 발사합니다.');
-      action.deluge=true;
+      const stop=move.stop*beat;
+      if(action.impact!==5||action.release!==action.impact||stop-action.impact!==3||stop>=action.recover)
+        throw Error('전역기는 5초 충전하고 3초 동안 발사합니다.');
+      action.deluge={stop};
+      markers.push({at:stop,event:'vent'});
     }
     action.breaker=breaker(action);
     // One tell and one pair of jabs. Pick a complete continuation once,
@@ -259,7 +262,7 @@ export class PatternClock{
   get phase(){
     const t=this.time,m=this.move;
     if(t<0)return 'idle';
-    if(m.deluge)return t<m.impact?'deluge':t<m.impact+1?'torrent':'recover';
+    if(m.deluge)return t<m.impact?'deluge':t<m.deluge.stop?'torrent':'recover';
     if(m.boxing){
       const {kind,split,strikes}=m.boxing;
       if(t<m.release)return 'gloves';

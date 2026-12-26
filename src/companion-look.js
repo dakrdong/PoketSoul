@@ -15,7 +15,7 @@ export function lookStep(player,target,previous=0){
 // directly behind the shell rather than flipping sides at the angle seam.
 export const headSteps=6,headDegrees=9;
 export function bossGaze(){
-  let angle,step=0;
+  let angle,level,step=0;
   return (boss,player,dt,az=0,dir=0)=>{
     const dx=player.position.x-boss.position.x,dz=player.position.z-boss.position.z;
     const a=Math.atan2(dx,dz)-boss.yaw;
@@ -33,6 +33,9 @@ export function bossGaze(){
     if(Math.abs(view-step*headDegrees)>headDegrees*.60){
       step=Math.max(-headSteps,Math.min(headSteps,Math.round(view/headDegrees)));
     }
-    return {degrees:angle,step};
+    const height=(player.height??0)+(player.roll?.37:.69)-(boss.water?.height??0);
+    level??=height;
+    level+=(height-level)*(1-Math.exp(-19*dt));
+    return {degrees:angle,step,level};
   };
 }

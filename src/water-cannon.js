@@ -3,7 +3,7 @@ import {blastoiseScore,compileScore,marchAt,PatternClock} from './boss-patterns.
 import {parryWindow} from './practice-orbs.js';
 import {landingStance} from './shell-motion.js';
 import {hydroRange,pressure,curtainContact} from './hydro.js';
-import {Deluge,delugeHit} from './deluge.js';
+import {SealField,Deluge,delugeHit} from './deluge.js';
 import {ironRange,ironHit,moveIron,startCounter} from './iron.js';
 import {surfHit,surfThreat,deflectSurf,waveArrival} from './surf.js';
 import {BossMind,bearing,duelHealth} from './boss-mind.js';
@@ -30,6 +30,7 @@ export class WaterCannon{
     this.slamAim=new Vector3();
     this.shells=[];
     this.contacts=[];
+    this.field=new SealField();
     this.reset();
   }
   reset(){
@@ -304,8 +305,9 @@ export class WaterCannon{
     this.slamAim.x+=1.72*s-.92*c;
     this.slamAim.z+=1.72*c+.92*s;
   }
-  advance(player,dt){
+  advance(player,dt,charging=false){
     const {boss,clock,mind}=this;
+    if(!this.disabled&&boss.hp>0)this.field.advance(dt,player,boss,charging);
     mind?.watch(boss,player,dt);
     if(!this.active){this.reset();return;}
     if(mind&&player.dead&&clock.time<0){mind.speed=0;return;}
@@ -314,15 +316,12 @@ export class WaterCannon{
         this.clearVolley();
         if(mind||move.deluge||this.far||this.shell||this.hydro||this.iron||this.surf||this.boxing)boss.yaw=facing(boss.position,player.position);
         if(move.deluge){
-          this.flood=new Deluge(boss.position,player.position,move.impact);
+          this.flood=new Deluge(this.field,player.position,move);
           if(mind)mind.deluges++;
         }
         if(this.hydro||this.surf||this.boxing)this.origin.copy(boss.position);
       }else if(move.deluge){
-        if(event==='impact'){
-          boss.yaw=facing(boss.position,player.position);
-          delugeHit(this,player);
-        }
+        // The jet samples the live cover after movement on every simulation step.
       }else if(move.boxing){
         if(event==='pivot')pivotBoxing(this,player);
         else if(i!=null)boxingHit(this,player,i,returnDamage);
@@ -366,7 +365,8 @@ export class WaterCannon{
     if(this.roaming)mind.roam(boss,player,clock,dt);
     else if(this.flood){
       this.flood.trace(player.position,clock.time);
-      if(clock.time<clock.move.impact)boss.yaw=facing(boss.position,player.position);
+      if(clock.time<this.flood.stop)boss.yaw=facing(boss.position,player.position);
+      delugeHit(this,player);
     }
     else if(this.boxing)moveBoxing(this);
     else if(this.iron){

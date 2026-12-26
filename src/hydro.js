@@ -7,13 +7,14 @@ export function hydroFrame(w){
   const {at,turn}=hydroArt;
   const {time,move:m}=w.clock;
   if(time<0||time>=m.recover)return -1;
-  const t=m.deluge?(time<10?Math.min(1,time)*1.4+.135*time:2.75+(time-10)*.8):sheetTime(m,time);
+  const t=m.deluge?(time<m.impact?Math.min(1,time)*1.4+1.35*time/m.impact:
+    time<m.deluge.stop?2.75+time-m.impact:3.55+(time-m.deluge.stop)*.8):sheetTime(m,time);
   const reflected=w.outcome==='parry'&&time<m.hydro.stop;
   if(reflected&&t*1000>=at[turn]-1e-6)return at.findLastIndex(ms=>ms<=t*1000+1e-6);
   // Pulse through recoil and breathing without restarting the attack.
   let ms=t*1000;
-  if(!reflected&&t>=3.14&&time<(m.hydro?.stop??11))ms=Math.floor((t-3.14)/.14)%2?2990:2830;
-  if(t>=4.2&&t<4.83)ms=Math.floor((t-4.2)/.24)%2?3980:3730;
+  if(!reflected&&t>=3.14&&time<(m.hydro?.stop??m.deluge.stop))ms=Math.floor((t-3.14)/.14)%2?2990:2830;
+  else if(t>=4.2&&t<4.83)ms=Math.floor((t-4.2)/.24)%2?3980:3730;
   for(let i=turn-1;i>=0;i--)if(at[i]<=ms+1e-6)return i;
   return 0;
 }

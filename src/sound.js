@@ -2,11 +2,11 @@
 // Attack sounds follow the boss's own clock, a little ahead of each contact,
 // so a blow can be read by ear as well as by eye.
 import {cueSheet} from './cue-sheet.js';
-import battle from '../sounds/bgm-battle.mp3';
-import fury from '../sounds/bgm-fury.mp3';
-import field from '../sounds/bgm-field.mp3';
-import victory from '../sounds/bgm-victory.mp3';
-import defeat from '../sounds/bgm-defeat.mp3';
+import battle from '../sounds/temple/salt.mp3';
+import fury from '../sounds/temple/gale.mp3';
+import field from '../sounds/temple/vigil.mp3';
+import victory from '../sounds/temple/last-tide.mp3';
+import defeat from '../sounds/temple/dusk.mp3';
 import barrier from '../sounds/barrier.mp3';
 import block from '../sounds/block.mp3';
 import brace from '../sounds/brace.mp3';
@@ -17,7 +17,6 @@ import charge from '../sounds/charge.mp3';
 import clang from '../sounds/clang.mp3';
 import claw from '../sounds/claw.mp3';
 import crush from '../sounds/crush.mp3';
-import cue from '../sounds/cue.mp3';
 import dash from '../sounds/dash.mp3';
 import drink from '../sounds/drink.mp3';
 import enrage from '../sounds/enrage.mp3';
@@ -30,7 +29,6 @@ import hit2 from '../sounds/hit2.mp3';
 import hop from '../sounds/hop.mp3';
 import hurt from '../sounds/hurt.mp3';
 import jab from '../sounds/jab.mp3';
-import jet from '../sounds/jet.mp3';
 import lob from '../sounds/lob.mp3';
 import lock from '../sounds/lock.mp3';
 import parry from '../sounds/parry.mp3';
@@ -57,18 +55,40 @@ import wave from '../sounds/wave.mp3';
 import zap1 from '../sounds/zap1.mp3';
 import zap2 from '../sounds/zap2.mp3';
 import {bytes} from './asset.js';
-import undertow from '../sounds/undertow.mp3';
-import rampart from '../sounds/rampart.mp3';
-import torrent from '../sounds/torrent.mp3';
-import shelter from '../sounds/seal-stop.mp3';
+import undertow from '../sounds/temple/maelstrom.mp3';
+import rampart from '../sounds/temple/breakwater.mp3';
+import torrent from '../sounds/temple/pressure.mp3';
+import shelter from '../sounds/temple/sea-foam.mp3';
 
 const music={field,battle,fury,victory,defeat};
-const effects={undertow,rampart,torrent,shelter,barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,cue,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
-  jab,jet,lob,lock,parry,roll,shatter,slam,spin,splash,stagger,step1,step2,step3,surge,swing1,swing2,swipe,tail,thud,thunder,tired,topple,warn,wave,zap1,zap2};
+const effects={undertow,rampart,torrent,shelter,barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
+  jab,lob,lock,parry,roll,shatter,slam,spin,splash,stagger,step1,step2,step3,surge,swing1,swing2,swipe,tail,thud,thunder,tired,topple,warn,wave,zap1,zap2};
 // Loops carry this much periodic padding at both ends. Any point inside it
 // joins cleanly, whatever delay the decoder leaves in front.
-const padding=.12,bars={field:48,battle:64,fury:48},hum=2;
-const level={field:.235,battle:.285,fury:.225,victory:.425,defeat:.39};
+const padding=.12,bars={field:13.8,battle:22.5,fury:17.5},hum=2;
+const level={field:.28,battle:.336,fury:.29,victory:.425,defeat:.39};
+
+// A common acoustic space for close, dry contacts. Early reflections are
+// sparse and asymmetric. The diffuse tail loses its top end with distance.
+function stoneCourt(ctx,bus){
+  const send=ctx.createGain(),room=ctx.createConvolver(),shade=ctx.createBiquadFilter();
+  const ir=ctx.createBuffer(2,Math.ceil(ctx.sampleRate*1.38),ctx.sampleRate);
+  let seed=33;
+  for(let side=0;side<2;side++){
+    const samples=ir.getChannelData(side);
+    for(let i=Math.floor(.048*ctx.sampleRate);i<samples.length;i++){
+      seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+      samples[i]=(seed/2147483648-1)*Math.exp(-5.1*i/ctx.sampleRate)*.017;
+    }
+    for(const [t,a] of [[.023,.46],[.046,-.27],[.071,.19],[.131,-.13]])
+      samples[Math.floor((t+.008*side)*ctx.sampleRate)]=a;
+  }
+  room.normalize=false;room.buffer=ir;
+  shade.type='lowpass';shade.frequency.value=3700;
+  send.gain.value=.22;
+  send.connect(room).connect(shade).connect(bus);
+  return send;
+}
 // Playable boss contacts come from the move's fired markers. Misses still
 // displace air, but only a registered contact adds the body impact.
 const turtleBeats={
@@ -88,6 +108,7 @@ const lead={atk5:.12,power1:.72,power2:.98,power3:.72,atk_heavy:.27};
 export function battleSound(settings){
   let ctx,master,tune,fx,duck,current,wanted='field',loops=new Map(),later=[],muted=false;
   const buffers=new Map(),recent=new Map();
+  let room,waterFilter,pressure;
   let lastMove,lastBeat=0,braced=false;
   function open(){
     if(ctx){if(ctx.state==='suspended'&&!muted)ctx.resume();return;}
@@ -96,6 +117,10 @@ export function battleSound(settings){
     Object.entries({threshold:-9,knee:8,ratio:10,attack:.002,release:.14}).forEach(([k,v])=>{limiter[k].value=v;});
     master=ctx.createGain();tune=ctx.createGain();fx=ctx.createGain();duck=ctx.createGain();
     duck.connect(tune).connect(master);fx.connect(master);master.connect(limiter).connect(ctx.destination);
+    room=stoneCourt(ctx,fx);
+    waterFilter=ctx.createBiquadFilter();
+    waterFilter.type='lowpass';waterFilter.frequency.value=17000;waterFilter.Q.value=-2;
+    waterFilter.connect(fx);
     mix();
     for(const name of Object.keys(effects))load(name,effects[name]);
     const name=wanted;
@@ -144,7 +169,7 @@ export function battleSound(settings){
     g.setTargetAtTime(depth,now,.012);
     g.setTargetAtTime(1,now+time,.22);
   }
-  function hit(name,gain=1,rate=1,pan=0){
+  function hit(name,gain=1,rate=1,pan=0,tail=0){
     const buffer=buffers.get(name);
     if(!ctx||muted||!(buffer instanceof AudioBuffer))return;
     // The same sound twice within a frame or two only gets louder, not richer.
@@ -155,9 +180,44 @@ export function battleSound(settings){
     source.buffer=buffer;
     source.playbackRate.value=rate*(.97+.06*Math.random());
     g.gain.value=gain;
+    if(tail){
+      g.gain.setValueAtTime(gain,now+tail*.36);
+      g.gain.exponentialRampToValueAtTime(.0001,now+tail);
+    }
     side.pan.value=Math.max(-.8,Math.min(.8,pan));
     source.connect(g).connect(side).connect(fx);
+    if(!['step1','step2','step3','lock','shelter','rampart'].includes(name))side.connect(room);
     source.start();
+    if(tail)source.stop(now+tail);
+  }
+  // The two long water recordings follow simulation time, including
+  // deliberate slow motion, hit holds, and an audio context unlocked late.
+  function waterBed(w,phase,near,pan,speed){
+    const name=phase==='deluge'?'undertow':phase==='torrent'?'torrent':null;
+    const age=name?w.clock.time-(name==='torrent'?w.flood.impact:0):0;
+    const rate=name==='undertow'?.816:1;
+    if(pressure&&(name!==pressure.name||age<pressure.age-.05||!name)){
+      pressure.gain.gain.setTargetAtTime(0,ctx.currentTime,.044);
+      pressure.source.stop(ctx.currentTime+.19);
+      pressure=null;
+    }
+    const b=buffers.get(name);
+    if(!name||muted||!(b instanceof AudioBuffer))return;
+    if(!pressure){
+      const source=ctx.createBufferSource(),gain=ctx.createGain(),side=ctx.createStereoPanner();
+      source.buffer=b;
+      source.connect(gain).connect(side).connect(waterFilter);
+      source.playbackRate.value=rate*speed;
+      gain.gain.value=.01;
+      source.start(0,age*rate);
+      pressure={source,gain,side,name,age};
+    }
+    const safe=w.flood.covered,jet=name==='torrent',now=ctx.currentTime;
+    pressure.source.playbackRate.setTargetAtTime(rate*speed,now,.012);
+    pressure.age=age;
+    waterFilter.frequency.setTargetAtTime(safe&&jet?1650:16200,now,.05);
+    pressure.side.pan.setTargetAtTime(pan,now,.065);
+    pressure.gain.gain.setTargetAtTime((jet?safe?.69:1.06:.94)*near,now,.028);
   }
   function loop(name,on,gain=1,pan=0){
     let l=loops.get(name);
@@ -165,14 +225,17 @@ export function battleSound(settings){
       if(l){l.gain.gain.setTargetAtTime(0,ctx.currentTime,.06);l.source.stop(ctx.currentTime+.4);loops.delete(name);}
       return;
     }
-    const buffer=buffers.get(name);
+    // Keep the turbulent middle of the jet. Its attack is played once
+    // by the muzzle cue, and must not repeat on a long sweep.
+    const buffer=buffers.get(name==='jet'?'torrent':name);
     if(!ctx||!(buffer instanceof AudioBuffer))return;
     if(!l){
       const source=ctx.createBufferSource(),g=ctx.createGain(),side=ctx.createStereoPanner();
-      source.buffer=buffer;source.loop=true;source.loopStart=padding*.9;source.loopEnd=padding*.9+hum;
+      source.buffer=buffer;source.loop=true;source.loopStart=name==='jet'?.54:padding*.9;source.loopEnd=source.loopStart+hum;
       g.gain.value=0;
       source.connect(g).connect(side).connect(fx);
-      source.start(0,padding);
+      if(name==='charge')source.playbackRate.value=.74;
+      source.start(0,source.loopStart);
       loops.set(name,l={source,gain:g,side});
     }
     l.gain.gain.setTargetAtTime(gain,ctx.currentTime,.05);
@@ -187,8 +250,8 @@ export function battleSound(settings){
       muted=value;
       if(ctx)value?ctx.suspend():ctx.resume();
     },
-    clear(){later.length=0;lastMove=null;lastBeat=0;braced=false;for(const name of [...loops.keys()])loop(name,false);},
-    react(events,player,boss,az,turtle){
+    clear(){later.length=0;lastMove=null;lastBeat=0;braced=false;for(const name of [...loops.keys()])loop(name,false);if(pressure)waterBed(null,'',0,0,1);},
+    react(events,player,boss,az,turtle,speed=1){
       if(!ctx)return;
       const dx=boss?boss.position.x-player.position.x:0,dz=boss?boss.position.z-player.position.z:0,gap=Math.hypot(dx,dz);
       const pan=gap>.01?.55*(dx*Math.cos(az)-dz*Math.sin(az))/Math.max(2.5,gap):0,near=Math.min(1,1.25/(1+.08*gap));
@@ -214,10 +277,10 @@ export function battleSound(settings){
           break;
         }
         case 'whiff':hit('swipe',.29,1.33);break;
-        case 'rampart':hit('rampart',1);break;
-        case 'shelter':hit('shelter',1);break;
-        case 'parry':hit('parry',1);hit('clang',.54,1.27,pan);hit('thud',.63,.79);dip(.28,.32);break;
-        case 'hurt':hit(e.heavy?'crush':'hurt',1);if(e.heavy)dip(.4,.3);break;
+        case 'rampart':hit('rampart',.89);dip(.56,.24);break;
+        case 'shelter':hit('shelter',.85);break;
+        case 'parry':hit('parry',.65,.89);hit('clang',.39,1.04,pan);hit('thud',.74,.72);dip(.22,.32);break;
+        case 'hurt':hit(e.heavy?'crush':'hurt',e.heavy?.83:.71,e.heavy?.85:.94,pan*.4);if(e.heavy)dip(.4,.3);break;
         case 'block':hit('block',.95);break;
         case 'shatter':hit('shatter',1);dip(.4,.3);break;
         case 'clang':hit('clang',.95,1,pan);break;
@@ -237,11 +300,17 @@ export function battleSound(settings){
         case 'enrage':hit('enrage',1,1,pan);dip(.1,1.2);break;
         case 'stagger':hit('stagger',1,1,pan);dip(.35,.7);break;
         case 'kill':hit('topple',1,1,pan);break;
-        case 'cue':dip(.68,.095);hit('cue',.51,1,pan);break;
         case 'beat':for(const [t,name,gain,rate] of cueSheet(e.move))if(t>e.from&&t<=e.to){
-          if(name==='torrent')dip(.22,.74);
+          if(name==='torrent'){dip(.22,.84);continue;}
           else if(name==='warn')dip(.51,.25);
-          hit(name,gain*(name==='warn'?1:near),rate,name==='warn'?0:pan);
+          if(name==='cannon'){
+            hit('torrent',.76*gain*near,rate*1.13,pan,.63);
+            hit('cannon',.32*gain*near,rate*.79,pan);
+          }else if(name==='wave'||name==='surge'||name==='splash'){
+            const small=name==='splash';
+            hit('shelter',gain*near*(small?.42:.69),rate*(small?1.47:.87),pan,small?.68:1.7);
+            hit(name,.36*gain*near,rate,pan);
+          }else hit(name,gain*(name==='warn'?1:near),rate,name==='warn'?0:pan);
         }
       }
       if(turtle){
@@ -260,9 +329,7 @@ export function battleSound(settings){
         return;
       }
       const w=boss?.water,phase=w?.active&&w.clock.time>=0?w.clock.phase:'';
-      const suction=phase==='deluge'?w.clock.time/w.clock.move.impact:0;
-      loop('undertow',phase==='deluge',(.22+.51*suction)*near,pan);
-      loops.get('undertow')?.source.playbackRate.setTargetAtTime(.68+.84*suction*suction,ctx.currentTime,.08);
+      waterBed(w,phase,near,pan,speed);
       loop('jet',phase==='curtain'||phase==='pump'||phase==='rise',(phase==='pump'?.49:.31)*near,pan);
       loop('spin',phase==='spin'||phase==='vortex',.42*near,pan);
       loop('charge',player.combat.charging,.17);

@@ -24,11 +24,12 @@ function setup(gap,kind){
   }
   return {p,boss,w,until};
 }
-test('네 위험기의 전용 충전은 이동과 무관하게 3초 이상이며 강하 시작은 정점이다',()=>{
+test('철벽 반격은 2초, 나머지 위험기는 이동을 빼고 최소 3초 충전하며 정점에서 강하한다',()=>{
   const {catalog}=compileScore(blastoiseScore);
   for(const name of ['hydro','surf','iron','shell']){
     const m=catalog.get(name),b=(m.counter??m).breaker;
-    assert.ok(b.release-b.start>=3);
+    if(name==='iron')assert.equal(b.release-b.start,2);
+    else assert.ok(b.release-b.start>=3);
     if(m.shell){
       assert.equal(b.start,m.shell.kick);
       assert.equal(b.release,m.shell.launch);
@@ -39,7 +40,7 @@ test('네 위험기의 전용 충전은 이동과 무관하게 3초 이상이며
     if(name==='hydro')move.hydro.close+=.01;
     if(name==='surf')move.surf.gather+=.01;
     if(name==='iron')move.signal+=.01;
-    assert.throws(()=>compileScore(s),/3초/);
+    assert.throws(()=>compileScore(s),name==='iron'?/2초/:/3초/);
   }
 });
 test('헛패링 재입력은 타이머를 초기화하거나 패링을 예약하지 않는다',()=>{

@@ -1,4 +1,5 @@
 import {boxingEffects} from './boxing-fx.js';
+import {waterVolley,floorWash} from './water-motion.js';
 import {parryGlint} from './parry-cue.js';
 import {delugeEffects} from './deluge-fx.js';
 import {shellEffects} from './shell-fx.js';
@@ -32,83 +33,39 @@ export function sockets(origin,dot,pose,dir,pitch,meta=art){
 function globe(p,x,y,r,t,c=blue){
   if(r<2.1){p.circle(x,y,r,c[5]);return;}
   p.circle(x,y,r+1,c[0]);
-  p.circle(x,y,r,(d,a)=>c[d>.87?2:d>.7?3:d<.46+.11*sin(3*a+t*12)?5:4]);
-  p.ellipse(x-.21*r,y-.33*r,r*.58,r*.44,c[5]);
-  p.ellipse(x-.36*r,y-.43*r,r*.27,r*.16,c[7]);
-  p.arc(x,y,r*.87,r*.18,.1,1.6,c[6]);
-  const a=t*9;
-  p.arc(x,y,r*.65,u=>r*.21*(1-u),a,a+3.4,c[3]);
-  p.dot(x+.48*r,y-.54*r,c[7]);
+  p.circle(x,y,r,c[2]);
+  p.circle(x-.04*r,y-.14*r,.83*r,c[4]);
+  p.ellipse(x-.26*r,y-.39*r,r*.37,r*.22,c[7]);
+  p.arc(x,y,r*.8,Math.max(1,r*.13),.12,1.21,c[5]);
+  if(r>=6)p.circle(x+.32*r,y-.45*r,.11*r,c[6]);
 }
 function gather(p,{x,y,world,scale},r,t,bright,side=1){
-  if(world)p.emit?.(world,'water',bright?1.55:.34+Math.min(.76,r/scale),2.66);
-  p.glow(x,y,r*2.3,blue[4],.64);
-  for(let j=0;j<11;j++){
-    const u=(t*1.76+j*.38197)%1,a=j*2.4+side*(t*5+u*2);
-    const radius=r*(.85+2.6*(1-u)**2);
-    const dx=x+cos(a)*radius,dy=y+sin(a)*radius*.91;
-    p.line(dx,dy,dx+r*.4*sin(a)*side,dy-r*.4*cos(a)*side,blue[4]);
-    if(!(j%4))star(p,dx,dy,1.5,blue[6]);
-    else p.circle(dx,dy,Math.max(.6,r*.16),blue[5]);
+  if(world)p.emit?.(world,'water',bright?.72:.19+Math.min(.36,r/scale),2.2);
+  for(let j=0;j<4;j++){
+    const u=(t*1.24+j*.25)%1,a=j*1.57+side*(t*3+u*1.65);
+    const radius=r*(1+1.46*(1-u)**2);
+    const dx=x+cos(a)*radius,dy=y+sin(a)*radius;
+    p.circle(dx,dy,Math.max(1,r*.17),blue[5]);
   }
   globe(p,x,y,r,t);
-  for(const j of [0,1]){
-    const a=t*6*side+j*Math.PI;
-    p.arc(x,y,r*1.38,u=>.8+u*r*.21,a,a+2,blue[6]);
-  }
-  if(bright)star(p,x,y,1.9*r,blue[7]);
+  if(bright)star(p,x-r*.5,y-r*.5,.76*r,blue[7]);
 }
 
 // Solid leading volume, irregular tapered wake and spray. The leading tip
 // reaches the saved destination on the very same sample as the hit event.
 function torrent(p,x,y,r,dx,dy,t){
-  for(const side of [-1,1]){
-    const a=x+dx+side*.6*r,b=y+dy;
-    p.poly([[x-r*.9,y],[x+r*.9,y],[a,b]],blue[2]);
-    p.poly([[x-r*.68,y],[x+r*.65,y],[a,b*.85+y*.15]],blue[4]);
-    p.line(x+side*.64*r,y,x+dx*.7+side*.5*r,y+dy*.65,blue[6]);
-    for(let i=0;i<6;i++){
-      const u=(t*4+i*.38197)%1;
-      const sx=x+dx*u+side*(.6+u+.42*sin(i*4+t*8))*r;
-      const sy=y+dy*u;
-      p.beam(sx,sy,sx+.07*dx,sy+.07*dy,Math.max(1,r*(.28-.14*u)),blue[i%3+4]);
-    }
+  const len=Math.hypot(dx,dy)||1,nx=-dy/len*r,ny=dx/len*r;
+  for(const [w,k,ink] of [[1,1,0],[.83,.94,2],[.59,.82,4],[.3,.68,6]])
+    p.poly([[x-nx*w,y-ny*w],[x+nx*w,y+ny*w],[x+dx*k,y+dy*k]],blue[ink]);
+  for(const s of [-1,1]){
+    const u=s>0?.72:.45;
+    p.circle(x+dx*u+s*nx*.85,y+dy*u+s*ny*.85,Math.max(1,r*.2),blue[5]);
   }
   globe(p,x,y,r,t);
-  for(let i=0;i<5;i++){
-    const a=i*2.4+t*4;
-    p.circle(x+.91*r*cos(a),y+.84*r*sin(a),r*(.13+.06*(i%3)),blue[5+i%3]);
-  }
-}
-// A ring of independent ballistic spray columns. Each column has a foot,
-// a curled mid-point and a foam tip in world space. Re-project on orbit.
-function splashWorld(p,at,r,u,c){
-  const base=at.world,k=1-u,width=r/at.scale*(.38+u*(1.9-u));
-  p.emit?.({x:base.x,y:base.y+.34,z:base.z},c===gold?'parry':'water',k*k*1.38,2.48);
-  const point=(a,d,h)=>p.project({x:base.x+d*cos(a),z:base.z+d*sin(a)},base.y+h);
-  let prev;
-  for(let i=0;i<=40;i++){
-    const a=tau*i/40,q=point(a,width,.02);
-    if(i&&q.depth>.4&&prev.depth>.4&&i%5!==1)
-      p.along(prev,q).beam(prev.x,prev.y,q.x,q.y,Math.max(1,2.2*k),c[i%3?5:7]);
-    prev=q;
-  }
-  for(let i=0;i<19;i++){
-    const a=i*2.4,d=width*(.55+.34*sin(13*i)),h=r/at.scale*u*k*(1.28+2.1*sin(7*i)**2);
-    const foot=point(a,d*.68,0),mid=point(a+.09,d,h*.68),tip=point(a+.17,d+width*u*.61,h);
-    if(Math.min(foot.depth,mid.depth,tip.depth)<.4)continue;
-    const spritz=p.at(tip.depth),foam=Math.max(.64,r*k*(.034+.038*sin(17*i)**2)*tip.scale/at.scale);
-    if(u<.64){
-      p.along(foot,mid).beam(foot.x,foot.y,mid.x,mid.y,foam*2.1,c[3+i%2]);
-      p.along(mid,tip).beam(mid.x,mid.y,tip.x,tip.y,foam*1.25,c[5]);
-    }
-    spritz.circle(tip.x,tip.y,foam,c[5+i%3]);
-    spritz.dot(tip.x,tip.y-foam*.6,c[7]);
-  }
 }
 function splash(p,at,r,u,c){
   if(u<0||u>=1||at.depth<.25)return;
-  if(at.world&&p.project)return splashWorld(p,at,r,u,c);
+  if(at.world&&p.project)return floorWash(p,at,r,u,c);
   const {x,y}=at,s=1-u;
   const width=r*(.38+u*(1.9-u));
   ripple(p,x,y,width,.24,c[5],Math.max(1,2.4*s),u,u);
@@ -153,40 +110,38 @@ function targetRing(p,at,r,remaining,warn=false){
 function jet(p,from,to,r,t,side,u,tail,c,cue){
   const high=clamp(u),low=clamp(tail);
   if(low>=high)return;
-  p=p.tube?.()??p;
   const path=[],a=from.world,b=to.world;
-  const spatial=p.project&&a&&b;
-  const length=spatial?Math.hypot(b.x-a.x,b.z-a.z)||1:1;
-  const radius=spatial?2*r/(from.scale+to.scale):0;
+  if(p.project&&a&&b){
+    const length=Math.hypot(b.x-a.x,b.z-a.z)||1;
+    const rad=Math.min(.37,Math.max(.165,2*r/(from.scale+to.scale)));
+    const point=v=>{
+      const arc=v*v*(1-v)*rad;
+      return p.project({
+        x:a.x+(b.x-a.x)*v+(b.z-a.z)/length*side*arc*4,
+        y:a.y+(b.y-a.y)*v+arc*4,
+        z:a.z+(b.z-a.z)*v-(b.x-a.x)/length*side*arc*4
+      });
+    };
+    p.emit?.(point(high).world,c===gold?'parry':'water',.65,1.7);
+    return waterVolley(p,point,u,low,rad,side,c,cue);
+  }
   for(let i=0;i<=30;i++){
     const v=low+(high-low)*i/30,bow=v*(1-v)*r;
     const x=from.x+(to.x-from.x)*v+side*bow*7;
     const y=from.y+(to.y-from.y)*v-bow*4;
-    const arc=v*(1-v)*radius;
-    const q=spatial?p.project({
-      x:a.x+(b.x-a.x)*v+(b.z-a.z)/length*side*arc*4,
-      y:a.y+(b.y-a.y)*v+arc*4,
-      z:a.z+(b.z-a.z)*v-(b.x-a.x)/length*side*arc*4
-    }):{x,y};
-    path.push({...q,w:sin(t*34-v*23+side),foam:cos(t*21-v*19)});
-  }
-  if(spatial){
-    const hue=c===gold?'parry':'water';
-    p.emit?.(path[0].world,hue,.54,2.6);
-    p.emit?.(path[15].world,hue,.66,2.7);
-    p.emit?.(path[30].world,hue,1.02,2.54);
+    path.push({x,y,w:sin(t*34-v*23+side),foam:cos(t*21-v*19)});
   }
   // Keep all the overlapping round caps of one colour beneath the next band.
-  for(const [size,shift,ink] of [[1.94,0,1],[1.67,0,3],[1.28,.06,4],[.79,.13,5],[.34,.21,7]]){
+  for(const [size,shift,ink] of [[1.94,0,0],[1.65,0,2],[1.27,.03,4],[.55,.05,6]]){
     for(let i=1;i<path.length;i++){
       const a=path[i-1],b=path[i];
       if(a.depth<.3||b.depth<.3)continue;
       const stroke=p.along?.(a,b)??p;
       stroke.beam(a.x+shift*r*a.w,a.y+shift*r*a.foam,b.x+shift*r*b.w,b.y+shift*r*b.foam,
-        Math.max(1,(spatial?radius*b.scale:r)*size*(1+.085*b.w)),c[ink]);
+        Math.max(1,r*size*(1+.085*b.w)),c[ink]);
     }
   }
-  for(let i=1;i<path.length;i+=3){
+  for(let i=4;i<path.length;i+=10){
     const {x,y,w,foam}=path[i];
     const spray=p.at?.(path[i].depth)??p;
     spray.circle(x+side*r*(1+w*.4),y+r*foam,r*.21,c[4+i%4]);
@@ -216,18 +171,19 @@ function hammer(stage,w,foot,dot,dir,pitch,fist,cue){
     const charge=clamp((t+1.65)/1.4);
     const radius=dot*(9+charge*15);
     const {x,y}=hand;
-    p.glow(x,y,radius*1.72,blue[4],charge*.82);
-    for(let j=0;j<3;j++){
-      const a=t*7+j*tau/3;
-      p.arc(x,y,radius,u=>1+u*radius*.19,a,a+1.7,cue?gold[j+4]:blue[j+4]);
+    if(fist)stage.emit(fist.palm,'water',charge*.66,1.75);
+    for(let j=0;j<2;j++){
+      const a=t*5+j*Math.PI;
+      p.arc(x,y,radius,u=>1+u*radius*.125,a,a+1.64,cue?gold[5]:blue[5]);
     }
-    for(let j=0;j<14;j++){
+    for(let j=0;j<5;j++){
       const u=(t*2.4+j*.382+5)%1,a=j*2.4+t*2;
       const d=radius*(2.3-u*1.68);
       p.circle(x+cos(a)*d,y+sin(a)*d,1+u*charge,blue[4+j%4]);
     }
     cue?.(hand);
-    if(t>-.17){
+    if(fist&&t>-.23)fist.streak();
+    else if(!fist&&t>-.17){
       const [last]=sockets(foot,dot,i-1,dir,pitch,hammerArt);
       for(const s of [-1,1]){
         p.beam(last.x+s*radius*.7,last.y,x+s*radius*.6,y,radius*.18,blue[4]);
@@ -336,9 +292,7 @@ function barrage(stage,w,foot,dot,dir,pitch,cue,visible,az,fist){
             y:shot.port.y+4.4*v,
             z:shot.port.z+(aim.z-shot.port.z)*v*.16
           });
-          const head=point(u),wake=point(Math.max(0,u-.27));
-          if(head.depth>.4&&wake.depth>.4) torrent(stage.over(head.depth).along(head,wake),
-            head.x,head.y,.37*head.scale,wake.x-head.x,wake.y-head.y,t);
+          waterVolley(stage.stream,point,u,0,.36,side*2-1);
         }else torrent(stage.skin(port),port.x+dx*u,port.y-size*198*u,17*size,-dx*.26,59*size*clamp(age/.12),t);
       }
     }
@@ -348,10 +302,7 @@ function barrage(stage,w,foot,dot,dir,pitch,cue,visible,az,fist){
       if(stage.world){
         const point=v=>project({x:aim.x+cos(shot.yaw)*s*v*.64,z:aim.z-sin(shot.yaw)*s*v*.64},
           .43+4.32*v*(1.15-.15*v));
-        const head=point(u),wake=point(u+.27);
-        if(warned)cue?.(head);
-        if(head.depth>.4&&wake.depth>.4)torrent(stage.over(head.depth).along(head,wake),
-          head.x,head.y,head.scale*.323,wake.x-head.x,wake.y-head.y,t);
+        waterVolley(stage.stream,f=>point(1-f),1-left/.56,0,.35,s,blue,warned?cue:null);
       }else{
         const x=to.x+s*u*at.scale*.64,y=to.y-at.scale*4.32*u*(1.15-.15*u);
         if(warned)cue?.({x,y,depth:at.depth});

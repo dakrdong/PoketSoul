@@ -15,6 +15,7 @@ import {snapCameraAngle} from './world3d.js';
 import {blastoiseFillGLSL,blastoiseInkGLSL} from './blastoise-ink.js';
 import {bossStraight,heroPhase,piecewise,shellRetraction} from './actionmesh-timing.js';
 import {createPosePlayer} from './actionmesh-playback.js';
+import {bossScale,cannonAim,hammerPhase,heroCannons} from './turtle-aim.js';
 import {localOffset} from './contact.js';
 import {lowPhase} from './turtle-contact.js';
 import {trackPunch} from './boxing-hand.js';
@@ -216,7 +217,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
     mesh.receiveShadow=true;
     worldGroup=new T.Group();
     worldGroup.name='거북왕3D';
-    worldGroup.scale.setScalar(3.986);
+    worldGroup.scale.setScalar(bossScale);
     worldGroup.renderOrder=3.5;
     worldGroup.visible=false;
     worldGroup.userData.activeVisible=false;
@@ -251,7 +252,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
     mesh.morphTargetInfluences[0]=uniforms.uRetract.value=retract;
     const hit=(pose.clip==='boxing_jab'||pose.clip==='boxing_cross')&&
       Math.abs(pose.u-clipMeta[pose.clip].impactPhase)<.0001;
-    playback.applyPose(pose,t,hit);
+    playback.applyPose(pose,t,hit||pose.contact);
   }
 
   const camera=new T.OrthographicCamera(
@@ -316,13 +317,15 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       // A high two-arm intake distinguishes this from the two side jets.
       // Sink into a breathing brace, pitch the jaw up, then snap forward.
       if(water.flood&&ct<m.recover){
-        if(ct<1.45)return {clip:'surf_slam_burst',u:piecewise(ct,[[0,0],[1.12,.24],[1.45,.32]]),blend:.12};
+        if(ct<1.02)return {clip:'surf_slam_burst',u:piecewise(ct,[[0,0],[.76,.24],[1.02,.32]]),blend:.12};
         const hm=clipMeta.hydro_pump||{};
         const brace=hm.brace??.24,roar=hm.roar??.44,blast=hm.blast??.53;
-        const u=piecewise(ct,[[1.45,.11],[2.1,brace],[5,brace+.055],[8,roar-.07],
-          [9.8,roar],[10,blast],[10.19,blast+.085],[10.92,blast+.06],[11.42,hm.pant??.76],[m.recover,1]]);
-        const inhale=T.MathUtils.smoothstep(ct,2,2.5)*(1-T.MathUtils.smoothstep(ct,9,9.84));
-        return {clip:'hydro_pump',u:u+inhale*.023*Math.sin(ct*3+ct*ct*.21),blend:.19};
+        const fire=m.impact,end=m.deluge.stop;
+        const u=piecewise(ct,[[1.02,.11],[1.58,brace],[3,brace+.055],[fire-.85,roar-.07],
+          [fire-.2,roar],[fire,blast],[fire+.19,blast+.085],[end,blast+.06],[end+.46,hm.pant??.76],[m.recover,1]]);
+        const inhale=T.MathUtils.smoothstep(ct,1.45,2)*(1-T.MathUtils.smoothstep(ct,fire-.7,fire-.16));
+        const pressure=ct>fire+.2&&ct<end?.009*Math.sin((ct-fire)*16):0;
+        return {clip:'hydro_pump',u:u+inhale*.023*Math.sin(ct*3+ct*ct*.32)+pressure,blend:.14};
       }
 
       // 3. Boxing (shared jabs -> roll branch OR spin branch)
@@ -457,14 +460,8 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
         if(hf>=0){
           const hm=clipMeta.hammer_slam||{};
           const st=water.slamTime;
-          const u=piecewise(st,[
-            [-1.65,0],
-            [-.55,hm.raise??.32],
-            [0,hm.slam??.66],
-            [.35,(hm.slam??.66)+.06],
-            [1.05,1],
-          ]);
-          return {clip:'hammer_slam',u,blend:.08};
+          const u=hammerPhase(st,hm);
+          return {clip:'hammer_slam',u,blend:.145,contact:st>=0&&st<.08};
         }
         if(ct>=m.release){
           const imp=clipMeta.barrage_shoulder?.impactPhase??.43;
@@ -533,29 +530,23 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
   }
 
   function renderBoss(boss,t,dir,pitchDeg,showBoss,previewClip,gazeDeg=0,worldExtras=null){
+    if(!boss){
+      if(worldGroup)worldGroup.visible=worldGroup.userData.activeVisible=false;
+      fist?.update({},t);
+      return 'idle';
+    }
+    const pose=selectBossPose(boss,t,previewClip),water=boss.water,target=worldExtras?.opponent;
+    if(!previewClip&&water?.active&&target){
+      const {x,z}=localOffset(boss,target.position);
+      if(water.boxing&&z>0&&Math.abs(x)<1)pose.nearTarget=z;
+      pose.cannons=cannonAim(water,target);
+      if(!shellRetraction(pose)&&!pose.spin){
+        pose.lookYaw=water.iron&&water.clock.time>=0?Math.atan2(x,z):T.MathUtils.degToRad(gazeDeg);
+        pose.lookAt={x,z,y:worldExtras.level??target.height+.69};
+      }
+    }
     if(worldGroup&&worldMat){
-      const show=!!boss;
-      worldGroup.visible=show;
-      worldGroup.userData.activeVisible=show;
-      if(!show){fist.update({},t);return 'idle';}
-      const pose=selectBossPose(boss,t,previewClip);
-      if(!previewClip&&worldExtras?.opponent&&boss.water?.boxing){
-        const {x,z}=localOffset(boss,worldExtras.opponent.position);
-        if(z>0&&Math.abs(x)<1)pose.nearTarget=z;
-      }
-      const water=boss.water;
-      if(!previewClip&&water?.active&&!shellRetraction(pose)&&!pose.spin){
-        const target=worldExtras?.opponent;
-        pose.lookYaw=T.MathUtils.degToRad(gazeDeg);
-        if(target){
-          const {x,z}=localOffset(boss,target.position);
-          // Track in the shell's own frame, including when it exposes its
-          // back. Only the neck turns. No attack path follows a late dodge.
-          if(water.iron&&water.clock.time>=0)pose.lookYaw=Math.atan2(x,z);
-          if(pose.clip==='idle'||pose.clip==='walk')
-            pose.lookDown=T.MathUtils.clamp(Math.atan2(2.6-target.height,Math.hypot(x,z))*.43,0,.29);
-        }
-      }
+      worldGroup.visible=worldGroup.userData.activeVisible=true;
       applyPose(pose,t);
       const rattle=(boss.rattle??0)*.012;
       worldGroup.position.set(
@@ -575,13 +566,12 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       return pose.clip;
     }
 
-    const pose=selectBossPose(boss,t,previewClip);
     const size=style.dots?[4,3,2][style.density]:1;
-    // Gentle subtle gaze bias during upright idle only; combat stays aligned to exact 8-dir sockets!
-    const gazeRad=(pose.clip==='idle'&&!previewClip)?gazeDeg*Math.PI/180*.22:0;
-    const yawRad=dir*Math.PI/4+gazeRad;
+    const yawRad=dir*Math.PI/4;
     const key=[
       'boss',pose.clip,Math.round(pose.u*120),blending(pose)?Math.round(t*60):0,
+      Math.round(gazeDeg),pose.lookAt&&Math.round(60*Math.atan2(3-pose.lookAt.y,Math.hypot(pose.lookAt.x,pose.lookAt.z))),
+      pose.cannons?.weight?Math.round(t*60):0,
       Math.round(yawRad*64),Math.round(pitchDeg*2),style.toon,style.spriteInk,size
     ].join('/');
 
@@ -610,6 +600,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
     let pose=previewClip&&hasClip(previewClip)?selectHeroPose(player,t,previewClip):
       customPose||selectHeroPose(player,t,null);
     pose={...pose,u:heroPhase(pose,clipMeta[pose.clip])};
+    pose.cannons=heroCannons(pose);
     if(worldGroup&&worldMat){
       applyPose(pose,t);
       worldGroup.visible=true;

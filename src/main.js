@@ -12,6 +12,9 @@ import {
 } from './animation.js';
 import {worldAura} from './world-aura.js';
 import {worldPixelStage} from './world-pixels.js';
+import {sealPosition} from './deluge.js';
+import {drawSeals} from './deluge-fx.js';
+import {sanctuaryFX} from './sanctuary-fx.js';
 import {pixelStage} from './pixel-stage.js';
 import {lockMark} from './lock-mark.js';
 import {pixelEffects} from './pixel-effects.js';
@@ -20,7 +23,7 @@ import {waterEffects} from './water-fx.js';
 import {Opponent} from './combat.js';
 import {lookStep} from './companion-look.js';
 import {Blastoise,bossCamera,lockOffset,bossCover,shellFraming} from './boss.js';
-import {battleHud} from './hud.js';
+import {battleHud,sealKey} from './hud.js';
 import {battleEvents} from './battle-events.js';
 import {timeHold} from './time-hold.js';
 import {impactEffects} from './impact-fx.js';
@@ -246,14 +249,15 @@ const night=isNight?nightMeadow(scene):null;
 // The lamp owns the centre. Leave both its base and the character visible.
 const shellPreview=query.get('pattern')==='shell';
 const hydroPreview=query.get('pattern')==='hydro';
+const barragePreview=query.get('pattern')==='barrage';
 const delugePreview=query.get('pattern')==='deluge';
 const ironPreview=query.get('pattern')==='iron';
 const surfPreview=query.get('pattern')==='surf';
 const boxPreview=new Map([['boxroll','roll'],['boxspin','spin'],['boxing','mix']]).get(query.get('pattern'));
-const patternPreview=shellPreview||hydroPreview||delugePreview||ironPreview||surfPreview||boxPreview;
+const patternPreview=shellPreview||hydroPreview||delugePreview||barragePreview||ironPreview||surfPreview||boxPreview;
 // The real fight. Drills, model studies and ?mind=0 keep the written order.
 const dueling=!turtle&&!query.has('demo')&&!patternPreview&&query.get('mind')!=='0';
-const startPosition=night?new T.Vector3(patternPreview?-4.5:-1.36,0,1.32):new T.Vector3();
+const startPosition=delugePreview?sealPosition(0):night?new T.Vector3(patternPreview?-4.5:-1.36,0,1.32):new T.Vector3();
 player.position.copy(startPosition);
 const encounter=!turtle&&!query.has('demo');
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -261,13 +265,17 @@ const drawWater=encounter?waterEffects(stage,calm):null;
 document.body.classList.toggle('duel',dueling);
 document.querySelector('#drill').open=!dueling;
 const framing=bossCamera();
-let boss,bossDir;
+let boss,bossDir,shotOffset=0;
 function placeBoss(){
+  shotOffset=0;
   if(!encounter)return;
   boss=new Blastoise(startPosition);
-  if(delugePreview){
+  if(barragePreview){
+    boss.position.copy(startPosition).z-=10;
+  }else if(delugePreview){
     boss.position.copy(startPosition).z-=5.5;
     boss.water.clock.openWithDeluge=true;
+    boss.water.clock.time=-8;
   }else if(boxPreview){
     boss.position.copy(startPosition).z-=2.15;
     boss.water.clock.openWithBox=boxPreview;
@@ -297,6 +305,7 @@ function placeBoss(){
 placeBoss();
 const {root,dummy,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster}=sprites(scene,canvas,night,spriteField||wantsModel,useWorld3D);
 const updateHud=battleHud();
+const updateSeal=sealKey(stage);
 const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impactEffects(stage),duel=new Duel();
 const markLock=lockMark(stage,calm);
 const veil=document.querySelector('#veil'),pain=document.querySelector('#pain'),flash=document.querySelector('#flash');
@@ -311,6 +320,7 @@ const world3d=useWorld3D?createWorld3D(scene,output.renderer,style,calm):null;
 const scarecrow3d=useWorld3D?createScarecrow3D(scene,world3d,style):null;
 const field=world3d?ashenCourt(scene,root,world3d):meadow(scene,root,plants,night,caster);
 if(world3d)stage.emit=world3d.light.emit;
+if(world3d&&encounter)stage.sanctuary=sanctuaryFX(scene,calm);
 const fx=particles(stage,plants,!night&&!world3d);
 const slash=attackTrails(stage);
 const discharge=electricFX(stage);
@@ -843,6 +853,7 @@ resize();
 const tanHalfFov=Math.tan(T.MathUtils.degToRad(camera.fov*.5));
 // Everything the fight puts over the picture, in real time.
 function overlays(dt){
+  if(delugePreview)sound.play('battle');
   if(!dueling)return;
   if(duel.advance(dt)){reset();curtain=1;}
   curtain=Math.max(0,curtain-dt*1.15);
@@ -888,7 +899,7 @@ function tick(now){
   pace.react(events,1-T.MathUtils.smoothstep(gapToBoss,3,12));
   impacts.react(events,player,boss);
   duel.react(events);
-  sound.react(events,player,boss,az,heroTurtle);
+  sound.react(events,player,boss,az+shotOffset,heroTurtle,rawDt>0?dt/rawDt:timeScale);
   sound.advance(dt,player);
   for(const e of events){
     if(e.type==='hurt')ache=Math.max(ache,e.heavy?1:.62);
@@ -979,16 +990,32 @@ function tick(now){
     eye.y=T.MathUtils.lerp(eye.y,.97,k);
   }
   const flood=target?.water?.flood;
-  const wide=flood?T.MathUtils.smoothstep(flood.time,0,1)*(1-T.MathUtils.smoothstep(flood.time,11,12.35)):0;
+  const wide=flood?T.MathUtils.smoothstep(flood.time,0,.75)*(1-T.MathUtils.smoothstep(flood.time,flood.stop,flood.stop+1.35)):0;
+  // Move the lens off the boss–wall axis without rotating lock-on movement.
+  // Start the arc only after the player has had time to find their seal.
+  const side=locked&&useWorld3D&&wide?wide*T.MathUtils.smoothstep(flood.time,2,4.85):0;
+  const jet=target?.water?.hydro,clock=target?.water?.clock;
+  const cross=locked&&useWorld3D&&jet&&!calm?T.MathUtils.smoothstep(clock.time,jet.close,clock.move.impact-.35)*
+    (1-T.MathUtils.smoothstep(clock.time,jet.stop,jet.stop+.82)):0;
+  shotOffset=T.MathUtils.damp(shotOffset,side*(calm?.53:1.04)+cross*.46,6,frozen?0:rawDt);
+  if(cross){
+    eye.x=T.MathUtils.lerp(eye.x,target.position.x,.36*cross);
+    eye.z=T.MathUtils.lerp(eye.z,target.position.z,.36*cross);
+    cameraPitch+=.11*cross;
+  }
+  const shotAz=az+shotOffset;
   if(wide){
-    const room=14.2/Math.min(1,camera.aspect)+Math.max(0,gapToBoss-6)*.84;
+    const room=(14.2-2.4*side+Math.max(0,gapToBoss-6)*1.36)/Math.min(1,camera.aspect);
     distance+=Math.max(0,room-distance)*wide;
-    cameraPitch+=Math.max(0,.46-cameraPitch)*wide;
+    cameraPitch+=Math.max(0,.46-.14*side-cameraPitch)*wide;
+    eye.x=T.MathUtils.lerp(eye.x,(player.position.x+target.position.x)/2,side);
+    eye.z=T.MathUtils.lerp(eye.z,(player.position.z+target.position.z)/2,side);
+    eye.y=T.MathUtils.lerp(eye.y,1.32,side);
   }
   // A grounded character cannot show its underside.
   const actorPitch=wantsModel?Math.max(0,cameraPitch):cameraPitch;
   // Snap only the actor. Camera orbit, steering and combat still use the continuous angles.
-  const state=animation(player,t,az,cheer>.5,actorPitch,pitch,viewDir);
+  const state=animation(player,t,shotAz,cheer>.5,actorPitch,pitch,viewDir);
   viewDir=state.dir;
   if(spriteField)state.look=lockOn.sample(player,target,az,viewDir);
   canvas.dataset.locked=String(locked||!!state.look);
@@ -1034,10 +1061,10 @@ function tick(now){
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
   const source=wantsModel?'actionmesh':'sprite';
   if(canvas.dataset.source!==source)canvas.dataset.source=source;
-  const dir=subject?facing(subject.yaw,az,subject.isBoss?bossDir:undefined):0;
-  const gaze=subject?.isBoss?subject.gaze(subject,player,dt,az,dir):null;
+  const dir=subject?facing(subject.yaw,shotAz,subject.isBoss?bossDir:undefined):0;
+  const gaze=subject?.isBoss?subject.gaze(subject,player,dt,shotAz,dir):null;
   if(subject?.isBoss)bossDir=dir;
-  const cover=subject?.isBoss?bossCover(player.position,subject.position,az,cameraPitch,distance):0;
+  const cover=subject?.isBoss?bossCover(player.position,subject.position,shotAz,cameraPitch,distance):0;
   displayTarget(subject,dir,pitch,locked||!!state.look,gaze?.step,cover);
   canvas.dataset.boss=String(!!subject?.isBoss);
   canvas.dataset.gaze=String(Math.round(gaze?.degrees??0));
@@ -1068,7 +1095,7 @@ function tick(now){
     const offset=T.MathUtils.lerp(base,projected-.68,wide);
     camera.setViewOffset(innerWidth,innerHeight,0,Math.round(offset*innerHeight),innerWidth,innerHeight);
   }else if(camera.view?.enabled)camera.clearViewOffset();
-  camera.position.set(eye.x+Math.sin(az)*horiz,camY,eye.z+Math.cos(az)*horiz);
+  camera.position.set(eye.x+Math.sin(shotAz)*horiz,camY,eye.z+Math.cos(shotAz)*horiz);
   const landed=landingAge(player);
   const crash=shell?shell.clock.time-shell.shell.crash:-1;
   if(crash>=0&&crash<.22){
@@ -1144,7 +1171,7 @@ function tick(now){
   const heroHitGlow=(player.hit&&(target?.water?.outcome==='hit'||target?.water?.curtainResult==='hit'||target?.water?.slamResult==='hit'||player.hitVertical))
     ?3.5*Math.max(0,1-player.hit/.35):0;
   if(useModel){
-    const wHero={y:root.position.y,charge:glow+heroHitGlow,boost:combat.powered,steel:heroTurtle?heroTurtle.steel:-1,az};
+    const wHero={y:root.position.y,charge:glow+heroHitGlow,boost:combat.powered,steel:heroTurtle?heroTurtle.steel:-1,az:shotAz};
     drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing,turtlePose,wHero);
   }
   if(heroTurtle&&!sheet)heroTurtle.drawFX(stage,boxingHand);
@@ -1153,7 +1180,7 @@ function tick(now){
     const bossPitchDeg=T.MathUtils.clamp(T.MathUtils.radToDeg(cameraPitch),-25,60);
     const du=dummy.material.uniforms;
     const bossClip=drawBoss(subject,t,dir,bossPitchDeg,displayBossModel,previewBossClip,gaze?.degrees??0,{
-      steel:du.steel.value,charge:du.charge.value,cover,az,opponent:player
+      steel:du.steel.value,charge:du.charge.value,cover,az:shotAz,opponent:player,level:gaze?.level
     });
     canvas.dataset.bossSource='actionmesh';
     if(canvas.dataset.bossMotion!==bossClip)canvas.dataset.bossMotion=bossClip;
@@ -1176,8 +1203,12 @@ function tick(now){
   if(!sheet)impacts.draw(frozen?0:rawDt*timeScale,boss,cameraPitch);
   if(drawWater){
     const water=target?.water?.active?target.water:null;
+    const fieldWater=target?.water&&!target.water.disabled&&target.hp>0?target.water:null;
+    stage.sanctuary?.begin(fieldWater,player);
+    updateSeal(fieldWater?.field,player);
+    if(fieldWater)drawSeals(stage,fieldWater,player);
     const lead=water?.parryLead(player)??null;
-    drawWater(water,az,dir,pitch,player,cover,boxingHand,lead);
+    drawWater(water,shotAz,dir,pitch,player,cover,boxingHand,lead);
     canvas.dataset.pattern=water?.clock.move.id??'';
     canvas.dataset.attack=water?.clock.phase??'';
     const breaker=water?.clock.move.breaker;
@@ -1204,7 +1235,7 @@ function tick(now){
     canvas.dataset.parryMs=lead===null?'':String(Math.ceil(lead*1000-1e-6));
   }
   // Last, so that no effect on the body covers it.
-  markLock(frozen?0:rawDt,!sheet&&!player.dead&&(locked||state.look)?target:null,dir,pitch);
+  markLock(frozen?0:rawDt,!sheet&&!player.dead&&wide<.6&&(locked||state.look)?target:null,dir,pitch);
   stage.end();
   probe?.split(3);
   if(world3d)world3d.render(camera,stage.active);

@@ -1,5 +1,6 @@
 import {MathUtils,Quaternion,Vector3} from 'three';
 import {createPoseTicker} from './world3d.js';
+import {bossScale,cannonRig,windHammer} from './turtle-aim.js';
 
 // Both packed rigs are flat sets of surface joints. Each clip contains one
 // local translation and one quaternion per joint. Use Three's own GLTF track
@@ -18,6 +19,7 @@ export function createPosePlayer(scene,mesh,animations,style){
   // bind-space position, rotating the trunk as one piece while feet stay put.
   const bind=clips.has('iron_bash_slap')?mesh.skeleton.boneInverses.map(m=>
     new Vector3().setFromMatrixPosition(m.clone().invert())):null;
+  const aimCannons=bind&&cannonRig(mesh,bind);
   const bend=new Quaternion(),axisX=new Vector3(1,0,0),pivot=new Vector3(0,.32,0);
   function aimContact({clip,u,nearTarget}){
     const pulse=(peak,before,after)=>MathUtils.smoothstep(u,peak-before,peak)*
@@ -70,7 +72,7 @@ export function createPosePlayer(scene,mesh,animations,style){
     MathUtils.smoothstep(y,.636,.748)*MathUtils.smoothstep(z,.064,.155)*
     (1-MathUtils.smoothstep(Math.abs(x),.175,.237))})).filter(b=>b.weight>0);
   const landmark=bind?.reduce((best,v,i)=>v.z>bind[best].z&&v.y>.78?i:best,0);
-  function faceTarget({lookYaw,lookDown=0,clip}){
+  function faceTarget({lookYaw,lookDown=0,lookAt,clip}){
     if(lookYaw==null||!skull)return;
     const anchor=bones[landmark];
     neck.set(0,.754,.205).sub(bind[landmark]).applyQuaternion(anchor.quaternion).add(anchor.position);
@@ -80,11 +82,22 @@ export function createPosePlayer(scene,mesh,animations,style){
     // Solve against the sampled nose, not the shell's world heading.
     forward.set(0,0,1).applyQuaternion(anchor.quaternion);
     right.set(1,0,0).applyQuaternion(anchor.quaternion);
-    const limit=clip==='idle'||clip==='walk'?.87:.53;
+    const relaxed=clip==='idle'||clip==='walk';
+    const limit=relaxed?.87:.61;
     const delta=lookYaw-Math.atan2(forward.x,forward.z);
     const error=Math.atan2(Math.sin(delta),Math.cos(delta));
     const fade=1-MathUtils.smoothstep(Math.abs(error),2.55,Math.PI);
     const turn=MathUtils.clamp(error,-limit,limit)*MathUtils.smoothstep(up.y,.45,.87)*fade;
+    // The head drops over a metre between idle and a braced shot. Solve
+    // elevation after the clip, including the pitch already in the take.
+    if(lookAt){
+      const gap=Math.hypot(lookAt.x-neck.x*bossScale,lookAt.z-neck.z*bossScale);
+      const goal=Math.atan2(neck.y*bossScale-lookAt.y,Math.max(2.05,gap));
+      const current=Math.atan2(-forward.y,Math.hypot(forward.x,forward.z));
+      const desired=MathUtils.clamp(goal*.86,-.48,.63);
+      lookDown=MathUtils.clamp(desired-current,-.42,relaxed?.68:.56)*fade*
+        MathUtils.smoothstep(up.y,.45,.82);
+    }
     for(const {i,weight} of skull){
       const b=bones[i];
       look.setFromAxisAngle(up,turn*weight);
@@ -172,9 +185,11 @@ export function createPosePlayer(scene,mesh,animations,style){
     }
     lastTime=t;
     sample(pose);
+    if(bind&&pose.clip==='hammer_slam')windHammer(bones,bind,pose.u);
     if(bind)aimContact(pose);
     if(pose.layers)for(const layer of pose.layers)sample(layer,layer.weight);
     faceTarget(pose);
+    aimCannons?.(pose.cannons);
     if(duration>0 && t-start<duration){
       const old=1-MathUtils.smoothstep(t-start,0,duration);
       blendPose(old);

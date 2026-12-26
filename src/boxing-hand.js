@@ -53,7 +53,10 @@ export function trackPunch(mesh,group,stage){
     for(let i=0;i<pos.count;i++)if(test(pos.getX(i),pos.getY(i),pos.getZ(i)))ids.push(i);
     return Array.from({length:9},(_,i)=>ids[Math.floor((i+.5)*ids.length/9)]);
   }
-  const guns=[-1,1].map(side=>cluster((x,y,z)=>x*side>.32&&y>.79&&z>.095));
+  // Sample the forward lip in bind space. A cut along Z alone puts the
+  // origin on the inner wall when the two cannons swivel to converge.
+  const guns=[-1,1].map(side=>cluster((x,y,z)=>x*side>.35&&y>.79&&z>.04&&
+    .61*side*x+.46*y+.62*z>.744));
   const jaw=cluster((x,y,z)=>y>.68&&z>.31&&Math.abs(x)<.15);
   // Sample actual patches of the moving game mesh. In particular, the tail
   // sweeps behind the body before crossing the player's azimuth.
@@ -71,7 +74,7 @@ export function trackPunch(mesh,group,stage){
   let event='';
   return {tip,fx,ports,mouth,palm,claw,tail,shoulder,back,streak:()=>fx?.streak(trail),get event(){return event;},update({clip,u},time){
     const next=clip==='iron_bash_slap'&&u>.5?'slap':clip==='shell_01_sweep_retract'?'shell':
-      clip==='boxing_jab'?'jab':clip==='boxing_cross'?'cross':
+      clip==='hammer_slam'&&u>.45&&u<.67?'hammer':clip==='boxing_jab'?'jab':clip==='boxing_cross'?'cross':
       clip==='boxing_spin_combo'&&u>.27&&u<.49?'hook':'';
     if(next!==event||time<(trail.at(-1)?.time??0))trail.length=0;
     event=next;
@@ -89,7 +92,7 @@ export function trackPunch(mesh,group,stage){
       sample(left,claw);
     }
     if(!event)return;
-    tip.copy(event==='cross'||event==='slap'?palm:claw);
+    tip.copy(event==='cross'||event==='slap'||event==='hammer'?palm:claw);
     while(trail.length&&(time-trail[0].time>.095||trail.length>=36))trail.shift();
     if(time!==trail.at(-1)?.time)trail.push({time,p:tip.clone()});
   }};

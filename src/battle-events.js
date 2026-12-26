@@ -14,8 +14,7 @@ function read(p,boss){
     exhausted:!!p.exhausted,landing:p.landing,foot:Math.floor(p.step/Math.PI),locked:!!p.lockTarget,
     bossHp:boss?.hp??0,bossHits:boss?.hits??0,stun:!!boss?.stun,awake:!!m?.awake,enraged:!!m?.enraged,
     tread:Math.floor((m?.stride??0)/treadLength),move:running?k.move:null,time:running?k.time:0,
-    wall:running&&w.flood?.wall,sheltered:running&&w.flood?.covered,
-    ready:running&&w.parryLead(p)!==null};
+    raised:w?.field?.raised??0,sheltered:running&&w.flood?.covered};
 }
 
 // Contacts heavy enough to be felt through the ground, whoever they hit.
@@ -55,6 +54,7 @@ export function battleEvents(){
     if(now.awake&&!was.awake)add('wake');
     if(now.enraged&&!was.enraged)add('enrage');
     if(now.tread!==was.tread)add('tread');
+    if(now.raised>was.raised)add('rampart');
     if(was.bossHp>0&&!now.bossHp)add('kill');
     else if(now.stun&&!was.stun)add('stagger');
     if(now.move){
@@ -62,14 +62,12 @@ export function battleEvents(){
       if(fresh&&was.move?.counter===now.move)add('clang');
       else if(fresh)add('tell',{move:now.move});
       const from=fresh?-1:was.time;
-      if(now.wall&&!was.wall)add('rampart');
       if(now.move.deluge&&now.sheltered&&from<now.move.impact&&now.time>=now.move.impact)add('shelter');
       add('beat',{move:now.move,from,to:now.time});
       for(const {at,event} of now.move.markers){
         const force=at>from&&at<=now.time?weigh(now.move,event):0;
         if(force)add('rumble',{force});
       }
-      if(now.ready&&!was.ready)add('cue');
     }
     return list;
   };

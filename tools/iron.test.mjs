@@ -93,7 +93,7 @@ test('철벽의 배 쪽에서 강공격하면 할퀴기 양손이 맞고 전기�
   assert.equal(boss.shock,20);
   assert.equal(p.combat.energy,5);
 });
-test('반격 시작은 손이 닿은 순간이다. 첫 타 가드 관통, 1초 뒤 손은 스태미나 20으로 막는다',()=>{
+test('등껍질에 맞고 2초 뒤 반격 돌진, 0.25초 뒤 충돌, 1초 뒤 손으로 친다',()=>{
   for(const hz of [10,30,60,144]){
     const {p,boss,w,until,trigger}=setup(hz);
     trigger();
@@ -101,19 +101,21 @@ test('반격 시작은 손이 닿은 순간이다. 첫 타 가드 관통, 1초 �
     assert.equal(p.combat.energy,0);
     assert.equal(boss.hits,0);
     p.combat.energy=22;
-    until(4.85);p.startGuard(0);
-    until(4.989);assert.ok(!w.incoming(p));
-    until(4.99);assert.ok(w.incoming(p));
-    until(5.209);assert.equal(w.contacts.length,0);
-    until(5.21);assert.deepEqual(w.contacts,['hit']);
+    until(3.85);p.startGuard(0);
+    until(3.959);assert.equal(w.clock.phase,'coil');
+    until(3.96);assert.equal(w.clock.phase,'bash');
+    until(3.989);assert.ok(!w.incoming(p));
+    until(3.99);assert.ok(w.incoming(p));
+    until(4.209);assert.equal(w.contacts.length,0);
+    until(4.21);assert.deepEqual(w.contacts,['hit']);
     assert.ok(!p.guarding&&w.ironShield&&p.hit);
     assert.equal(p.stamina,100);
-    until(5.7);p.startGuard(0);
-    until(6.21);assert.deepEqual(w.contacts,['hit','block']);
+    until(4.7);p.startGuard(0);
+    until(5.21);assert.deepEqual(w.contacts,['hit','block']);
     assert.ok(p.guarding&&p.blockDelay>0);
     assert.equal(p.stamina,80);
-    until(7.95);assert.equal(w.contacts.length,2);
-    until(7.96);assert.equal(w.clock.move.id,'twin');
+    until(6.95);assert.equal(w.contacts.length,2);
+    until(6.96);assert.equal(w.clock.move.id,'twin');
     assert.ok(!w.ironShield&&!w.ironCaught&&!w.contacts.length);
   }
 });
@@ -122,13 +124,13 @@ test('두 타 모두 꼬리 또는 정면 배리어로 한 번씩 패링할 수 
     const {p,w,boss,trigger,until}=setup();
     trigger();
     if(guard)p.combat.energy=25;
-    for(const at of [5.05,6.05]){
+    for(const at of [4.05,5.05]){
       until(at);assert.ok(w.incoming(p));
       if(guard)p.startGuard(0);else p.attemptParry();
       assert.ok(!w.incoming(p));
       until(at+.25);p.endGuard();
     }
-    until(6.85);assert.deepEqual(w.contacts,['parry','parry']);
+    until(5.85);assert.deepEqual(w.contacts,['parry','parry']);
     assert.equal(boss.hits,2);
     assert.equal(boss.totalDamage,2*returnDamage);
     if(!guard)assert.equal(p.combat.energy,20);
@@ -140,15 +142,15 @@ test('연속 할퀴기를 막아도 반격이 두 번 예약되거나 전력과 
   until(1.05);p.heavyAttack(empty,0);
   until(2.06);assert.equal(w.clock.phase,'coil');
   assert.equal(boss.hits+boss.shock+p.combat.energy,0);
-  until(5.11);assert.deepEqual(w.contacts,['hit']);
+  until(4.11);assert.deepEqual(w.contacts,['hit']);
   boss.stun=2;
-  until(6.4);assert.ok(!w.iron&&!w.contacts.length);
+  until(5.4);assert.ok(!w.iron&&!w.contacts.length);
 });
 test('고정된 방향에서 옆으로 구르면 두 공격이 모두 빗나간다',()=>{
   for(const side of ['KeyA','KeyD']){
     const {p,w,boss,until,trigger}=setup();
-    trigger();until(4.9);p.dodge(new Set([side]),0);
-    until(6.5);assert.deepEqual(w.contacts,['miss','miss']);
+    trigger();until(3.9);p.dodge(new Set([side]),0);
+    until(5.5);assert.deepEqual(w.contacts,['miss','miss']);
     assert.ok(Math.abs(boss.position.x)<1e-6&&!p.hit);
   }
 });

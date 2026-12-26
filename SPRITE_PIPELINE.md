@@ -1,5 +1,7 @@
 # PoketSoul 스프라이트 제작 가이드
 
+> 이 문서는 초기 제작 기록입니다. 현재 공개판은 두 캐릭터의 3D 모델과 ActionMeshV2 모션을 실시간으로 재생합니다. [최신 기준과 검수 기록](docs/HANDOFF.md)을 먼저 확인하세요.
+
 거북왕은 [트리포 3면도 모델](docs/TRIPO_ROKOKO.md#거북왕-3면도-모델)에서 32시점을 촬영합니다. [기본 자세와 동작 시트 제작](tools/autosprite/README.md#거북왕)에 촬영과 보정, 게임 반영 절차가 있습니다.
 
 현재 게임의 원본, 시트 조립 순서, 조작법과 검수 방법은 [AutoSprite 제작 가이드](tools/autosprite/README.md)에 있습니다. 게임만 다시 빌드할 때는 `npm.cmd run build`를 실행합니다. 현재 정본 시트와 게임 빌드에는 로컬 생성 모델이 필요하지 않습니다.

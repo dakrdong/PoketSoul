@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PoketSoul · 2D 스프라이트</title>
+<a href="./index.html?sprite=1">2D 스프라이트판 열기</a>
+<script>
+  // Both modes use the same offline bundle, even when opened with file://.
+  const game=new URL('./index.html',location.href);
+  game.search=location.search;
+  game.searchParams.set('sprite','1');
+  location.replace(game.href);
+</script>
+</html>

@@ -1,22 +1,22 @@
 # 피카츄 실시간 도트 렌더링과 거북왕 32시점 촬영
 
-> 이 문서는 초기 제작 기록입니다. 현재 공개판은 두 캐릭터의 3D 모델과 ActionMeshV2 모션을 실시간으로 재생합니다. [최신 기준과 검수 기록](HANDOFF.md)을 먼저 확인하세요.
+> 이 문서는 초기 제작 기록입니다. 현재 공개판은 두 캐릭터의 3D 모델과 ActionMeshV2 모션을 실시간으로 재생합니다. [최신 기준과 검수 기록](HANDOFF.md)을 먼저 확인하세요. 이 문서의 검수용 주소와 제작 명령은 [정리 전 작업 트리](https://github.com/dakrdong/PoketSoul/tree/d8e3696)를 기준으로 합니다.
 
 2026년 12월 19일 결정 · 비교 기준은 게임 커밋 [`09b1afb`](https://github.com/dakrdong/PoketSoul/commit/09b1afb)
 
 ## 피카츄 도트 없는 3면도와 트리포 모델
 
-게임 대기 원화의 정면·오른쪽·후면 첫 프레임을 기준으로 agy가 [새 3면도](../raw/pikachu/smooth/turnaround.jpg)를 그렸습니다. 세 시안 중 그림자가 없고 귀가 잘 구분되는 두 번째를 선택했습니다. [정면](../raw/pikachu/smooth/front.png), [오른쪽](../raw/pikachu/smooth/right.png), [후면](../raw/pikachu/smooth/back.png)을 각각 608×608픽셀로 분리해 발바닥 높이를 맞췄습니다.
+게임 대기 원화의 정면·오른쪽·후면 첫 프레임을 기준으로 agy가 [새 3면도](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/smooth/turnaround.jpg)를 그렸습니다. 세 시안 중 그림자가 없고 귀가 잘 구분되는 두 번째를 선택했습니다. [정면](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/smooth/front.png), [오른쪽](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/smooth/right.png), [후면](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/smooth/back.png)을 각각 608×608픽셀로 분리해 발바닥 높이를 맞췄습니다.
 
-Tripo HD v3.1-20260211에서 한 번 생성한 [피카츄 GLB](../models/pikachu-tripo-smooth.glb)는 삼각형 145,162개와 2,048×2,048 색상 텍스처를 담고 있습니다. 생성 작업은 `01a291d8-c9c4-71df-95f2-9de1d2bb837c`, 모델은 `01a291d9-fc04-7b15-88eb-d7cb89483d07`, GLB 내보내기는 `01a291da-750f-7262-ad47-93aeca794012`입니다. 실제 크레딧 차감량은 확인하지 못했습니다.
+Tripo HD v3.1-20260211에서 한 번 생성한 [피카츄 GLB](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-tripo-smooth.glb)는 삼각형 145,162개와 2,048×2,048 색상 텍스처를 담고 있습니다. 생성 작업은 `01a291d8-c9c4-71df-95f2-9de1d2bb837c`, 모델은 `01a291d9-fc04-7b15-88eb-d7cb89483d07`, GLB 내보내기는 `01a291da-750f-7262-ad47-93aeca794012`입니다. 실제 크레딧 차감량은 확인하지 못했습니다.
 
 로컬 `artifacts/pikachu-smooth/viewer.html`에서 정면·사선·측면·후면과 원화 전환을 확인했습니다. 측면에서 꼬리 밑동은 원화보다 몸에 가깝습니다.
 
 ### 두 번째 3면도와 로컬 보정 모델
 
-AGY가 게임 대기 원화 세 방향을 다시 보고 [두 번째 3면도](../raw/pikachu/smooth-v2/turnaround.jpg)를 그렸습니다. [원화 대조 화면](http://127.0.0.1:4317/turnaround.html)에서 이전 시안과 새 시안을 바꿔 볼 수 있습니다. 오른쪽 그림은 양쪽 귀가 보이는 사선입니다. [모델 비교 화면](http://127.0.0.1:4317/model.html)에서 **시안 각도**는 69°, **측면**은 90°입니다.
+AGY가 게임 대기 원화 세 방향을 다시 보고 [두 번째 3면도](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/smooth-v2/turnaround.jpg)를 그렸습니다. [원화 대조 화면](http://127.0.0.1:4317/turnaround.html)에서 이전 시안과 새 시안을 바꿔 볼 수 있습니다. 오른쪽 그림은 양쪽 귀가 보이는 사선입니다. [모델 비교 화면](http://127.0.0.1:4317/model.html)에서 **시안 각도**는 69°, **측면**은 90°입니다.
 
-[보정 모델](../models/pikachu-tripo-v2.glb)은 기존 [AGY 리깅 모델](../models/pikachu-tripo-agy.glb)의 표면을 [정면](../raw/pikachu/smooth-v2/front.png)·[오른쪽](../raw/pikachu/smooth-v2/right.png)·[후면](../raw/pikachu/smooth-v2/back.png) 윤곽에 맞춰 로컬에서 변형한 결과입니다. 트리포에 추가 생성 요청을 보내지 않았습니다.
+[보정 모델](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-tripo-v2.glb)은 기존 [AGY 리깅 모델](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-tripo-agy.glb)의 표면을 [정면](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/smooth-v2/front.png)·[오른쪽](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/smooth-v2/right.png)·[후면](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/smooth-v2/back.png) 윤곽에 맞춰 로컬에서 변형한 결과입니다. 트리포에 추가 생성 요청을 보내지 않았습니다.
 
 첫 보정에서 사선으로 본 앞발의 윤곽이 배 중앙까지 영향을 주어 주름이 생겼습니다. [보정 코드](../tools/tripo/refit.py)의 `refine_body`에서 원래 배의 둥근 곡면을 유지하고 두 앞발 사이의 깊이 변화를 완만하게 만들었습니다. [팔 분리 전 정면](http://127.0.0.1:4317/model.html?view=front&old)은 첫 보정본과 키가 같고 볼 너비가 5.0%, 어깨 부근이 8.6%, 골반이 5.4% 좁습니다. 시안과 팔 분리 전 모델의 투영 윤곽이 겹치는 비율은 합집합 기준 정면 93.9%, 사선 91.8%, 후면 94.7%입니다. 첫 보정본과 당시 코드는 로컬 `artifacts/pikachu-smooth/fit/before/`에 보관합니다.
 
@@ -24,7 +24,7 @@ AGY가 게임 대기 원화 세 방향을 다시 보고 [두 번째 3면도](../
 
 ### 팔 분리와 네발 이동
 
-[새 모델](../models/pikachu-tripo-v2-motion.glb)은 [보정 모델](../models/pikachu-tripo-v2.glb)을 입력으로 사용합니다. [팔과 다리 표면](../tools/tripo/skin.mjs)을 어깨·팔꿈치·앞발과 허벅지·정강이·발목으로 나눴습니다. 뒷다리를 접어도 허벅지 윗부분은 둥글게 유지됩니다. [재질 보정](../tools/tripo/fitted-skin.mjs)은 노란 털의 대표 색을 `#ffcd00`에서 `#f9e45c`로 바꾸고 눈·볼·등 무늬는 유지합니다. [모델 비교 화면](http://127.0.0.1:4317/model.html?view=front)에서 이전 모델과 새 모델의 동작을 같은 진행률로 비교합니다. 재생 중 0.5배속과 한 프레임 이동을 지원합니다. [초원 시연](http://127.0.0.1:4317/?tripo=1&dir=2&demo=gaits)에서도 새 모델을 사용합니다.
+[새 모델](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-tripo-v2-motion.glb)은 [보정 모델](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-tripo-v2.glb)을 입력으로 사용합니다. [팔과 다리 표면](../tools/tripo/skin.mjs)을 어깨·팔꿈치·앞발과 허벅지·정강이·발목으로 나눴습니다. 뒷다리를 접어도 허벅지 윗부분은 둥글게 유지됩니다. [재질 보정](../tools/tripo/fitted-skin.mjs)은 노란 털의 대표 색을 `#ffcd00`에서 `#f9e45c`로 바꾸고 눈·볼·등 무늬는 유지합니다. [모델 비교 화면](http://127.0.0.1:4317/model.html?view=front)에서 이전 모델과 새 모델의 동작을 같은 진행률로 비교합니다. 재생 중 0.5배속과 한 프레임 이동을 지원합니다. [초원 시연](http://127.0.0.1:4317/?tripo=1&dir=2&demo=gaits)에서도 새 모델을 사용합니다.
 
 [동작 코드](../tools/tripo/locomotion.mjs)는 영상에서 보이는 자세 순서를 새 모델의 비율에 맞춰 구성합니다. 이동 거리는 게임에서 적용할 수 있도록 GLB에는 제자리 동작과 한 주기 이동 거리를 함께 담습니다. 아래 번호는 새 모델의 키 번호입니다.
 
@@ -261,7 +261,7 @@ AGY가 게임 대기 원화 세 방향을 다시 보고 [두 번째 3면도](../
 
 2026년 12월 20일 · [동작 시연](http://127.0.0.1:4317/?tripo=1&dir=2&demo=gaits)에서 네발 걷기와 달리기, 앞구르기를 반복합니다. 이동이나 구르기를 입력하면 직접 조작으로 전환합니다. [낮 초원](http://127.0.0.1:4317/?tripo=1)과 [밤 초원](http://127.0.0.1:4317/?tripo=1&night=1)에서 같은 모델을 사용합니다. 기본 게임은 기존 피카츄와 전투 동작을 유지합니다.
 
-[초원 모델](../models/pikachu-tripo-v2-motion.glb)과 검수 뷰어가 같은 파일을 읽습니다. [동작 선택 코드](../src/tripo-motion.js)는 3D 보행을 연속 재생합니다. 트리포 시연의 걷기는 한 주기 0.54초에 0.433m, 달리기는 0.40초에 1.441m입니다. 이동 거리를 이 보폭으로 나누어 발의 진행률을 계산하고, 구르기 전후에도 같은 보행 위상을 이어갑니다. 동작을 혼합할 때 발바닥이 지면 아래로 들어가면 그 깊이만큼만 몸을 올립니다. 구르기 동안 캐릭터의 이동과 공중 궤적은 게임에서, 턱을 당기고 몸을 접는 자세와 지면 보정은 GLB에서 처리합니다.
+[초원 모델](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-tripo-v2-motion.glb)과 검수 뷰어가 같은 파일을 읽습니다. [동작 선택 코드](../src/tripo-motion.js)는 3D 보행을 연속 재생합니다. 트리포 시연의 걷기는 한 주기 0.54초에 0.433m, 달리기는 0.40초에 1.441m입니다. 이동 거리를 이 보폭으로 나누어 발의 진행률을 계산하고, 구르기 전후에도 같은 보행 위상을 이어갑니다. 동작을 혼합할 때 발바닥이 지면 아래로 들어가면 그 깊이만큼만 몸을 올립니다. 구르기 동안 캐릭터의 이동과 공중 궤적은 게임에서, 턱을 당기고 몸을 접는 자세와 지면 보정은 GLB에서 처리합니다.
 
 [실시간 렌더러](../src/tripo-field.js)는 원본 텍스처와 표면 방향으로 노란색 명암을 다섯 단계로 나누고 깊이 차이로 외곽선을 그립니다. 도트로 줄일 때는 눈의 흰 반사점과 코, 입선을 따로 판별합니다. 그림자는 광원 쪽에서 본 모델의 윤곽을 지면에 투영합니다.
 
@@ -282,7 +282,7 @@ node --test tools/tripo/locomotion.test.mjs tools/tripo.test.mjs tools/paw-trave
 
 ### 이전 초원 모델 기록
 
-[이전 리깅 모델](../models/pikachu-tripo-rigged.glb)은 원본 GLB의 색상 텍스처와 얼굴, 등 무늬, 귀, 꼬리를 유지합니다. [표면 분리 도구](../tools/tripo/skin.mjs)가 목과 발바닥, 꼬리 밑동을 나누고 배에 붙어 있던 앞발과 다리 안쪽의 곡면을 구성합니다. 뼈대는 27개 관절로 구성됩니다.
+[이전 리깅 모델](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-tripo-rigged.glb)은 원본 GLB의 색상 텍스처와 얼굴, 등 무늬, 귀, 꼬리를 유지합니다. [표면 분리 도구](../tools/tripo/skin.mjs)가 목과 발바닥, 꼬리 밑동을 나누고 배에 붙어 있던 앞발과 다리 안쪽의 곡면을 구성합니다. 뼈대는 27개 관절로 구성됩니다.
 
 네발 자세에서는 머리를 기립 시의 90%로 줄이고, 몸통이 납작해지지 않도록 가로 폭과 두께를 각각 95%, 89%로 유지합니다. 정측면에서 카메라 쪽으로 머리를 돌리는 각도도 약 19도에서 10도로 낮췄습니다. [보정 전후 비교](http://127.0.0.1:4326/)에서 대기 자세는 같습니다. 귀와 꼬리를 제외하고 옆에서 본 전체 높이 중 머리가 차지하는 비율을 한 주기당 12개 자세에서 측정했습니다. 걷기는 평균 77.4%에서 70.5%로, 달리기는 79.6%에서 72.5%로 줄었습니다.
 
@@ -290,7 +290,7 @@ node --test tools/tripo/locomotion.test.mjs tools/tripo.test.mjs tools/paw-trave
 
 ### 2D 원화와 두 리깅 비교
 
-AGY에 같은 트리포 원본과 [이동 시트](../raw/autosprite/field/run/00/right.png), [구르기 시트](../raw/autosprite/field/roll/00/right.png), [3면도](../raw/pikachu/smooth/turnaround.jpg)를 전달했습니다. AGY는 원본 표면에 직접 가중치를 배분하고 목과 세 마디 꼬리를 포함한 23개 관절을 연결했습니다. [AGY 모델](../models/pikachu-tripo-agy.glb)은 대기·네발 걷기·달리기·앞구르기를 포함합니다. 두 리깅은 독립적이며 초원 시연에는 코덱스 보정본을 유지합니다.
+AGY에 같은 트리포 원본과 [이동 시트](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/autosprite/field/run/00/right.png), [구르기 시트](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/autosprite/field/roll/00/right.png), [3면도](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/smooth/turnaround.jpg)를 전달했습니다. AGY는 원본 표면에 직접 가중치를 배분하고 목과 세 마디 꼬리를 포함한 23개 관절을 연결했습니다. [AGY 모델](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-tripo-agy.glb)은 대기·네발 걷기·달리기·앞구르기를 포함합니다. 두 리깅은 독립적이며 초원 시연에는 코덱스 보정본을 유지합니다.
 
 2026년 12월 20일에 Blender와 Three.js에서 두 모델을 다시 열어 확인했습니다. AGY의 걷기 주기는 0.72초, 달리기는 0.44초입니다. 걷기 한 주기의 36개 자세에서 각 다리의 표면과 바닥 사이가 1cm 이내인 지점을 세면 양쪽 앞발이 각각 22회, 뒷발이 각각 17회입니다. AGY 모델은 가슴이 높게 들리고 앞다리와 배의 경계가 일부 자세에서 흐려집니다. 구르기는 양쪽 모두 0.465초이며 AGY 쪽이 지면에 가깝게 돕니다.
 
@@ -306,13 +306,13 @@ AGY에 같은 트리포 원본과 [이동 시트](../raw/autosprite/field/run/00
 
 ## 게임용 피카츄 동작
 
-[게임용 모델](../models/pikachu-field.glb)은 [SoftTail 원본](../models/pikachu-soft-tail.glb)의 외형과 관절 19개를 유지하며 동작 16개를 포함합니다. [재생 코드](../src/field-motion.js)와 [클립 타이밍](../src/field-clips.js)에서 걷기와 달리기, 공격과 충전을 관리합니다. 걷기와 달리기는 각각 여덟 자세이며 한 주기에 0.74와 1.44만큼 이동합니다.
+[게임용 모델](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-field.glb)은 [SoftTail 원본](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-soft-tail.glb)의 외형과 관절 19개를 유지하며 동작 16개를 포함합니다. [재생 코드](../src/field-motion.js)와 [클립 타이밍](../src/field-clips.js)에서 걷기와 달리기, 공격과 충전을 관리합니다. 걷기와 달리기는 각각 여덟 자세이며 한 주기에 0.74와 1.44만큼 이동합니다.
 
 ## 이식 전 SoftTail 모델 제작 기록
 
 [기존 3D 원형](../src/pikachu.js)의 팔을 몸통에서 벌리고 Blender에서 같은 배율의 직교 카메라로 렌더링했습니다. 정면, 오른쪽, 후면을 담은 960×960 이미지 세 장을 Tripo Studio의 비공개 다중 시점 입력으로 사용했습니다. 모델 생성에는 40크레딧이 들었습니다.
 
-[기존 SoftTail GLB](../models/pikachu-soft-tail.glb)는 2D 앞·옆·뒤 원화를 참고해 체형과 꼬리를 다듬은 SoftTail 버전입니다. 게임용으로 삼각형 48,770개, 정점 24,609개로 줄이고 관절 19개를 연결했습니다. 가슴에 붙어 있던 앞발은 원래 조형의 앞발을 분리해 어깨와 손목을 따라 움직이게 했습니다. 낮은 등 중앙에서 시작하는 둥근 꼬리 밑동은 골반 관절을 따라갑니다.
+[기존 SoftTail GLB](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-soft-tail.glb)는 2D 앞·옆·뒤 원화를 참고해 체형과 꼬리를 다듬은 SoftTail 버전입니다. 게임용으로 삼각형 48,770개, 정점 24,609개로 줄이고 관절 19개를 연결했습니다. 가슴에 붙어 있던 앞발은 원래 조형의 앞발을 분리해 어깨와 손목을 따라 움직이게 했습니다. 낮은 등 중앙에서 시작하는 둥근 꼬리 밑동은 골반 관절을 따라갑니다.
 
 | 클립 | 게임에서 쓰이는 동작 |
 | --- | --- |
@@ -342,7 +342,7 @@ AGY에 같은 트리포 원본과 [이동 시트](../raw/autosprite/field/run/00
 
 [동작 검사](../tools/sample.test.mjs)에서 단일 HTML의 모델 포함 여부, 오른쪽 달리기 아홉 자세의 2D 원화와 3D 볼 중심 간격이 1도트 미만인지, 걷기와 달리기 접지, 구르기 거리, 15개 클립의 꼬리 중심과 전투 연계 자세를 점검합니다. 양쪽 옆모습에서는 목과 허벅지에 인접한 삼각형이 90° 넘게 접히는지, 달리기 중 뒷발이 원화처럼 들리는지도 검사합니다. 실제 게임에서는 4로 세 방향을 비교하고 H에서 고도를 선택할 수 있습니다.
 
-[이전 투영 실험용 GLB](../models/pikachu.glb)에는 1024×1024 텍스처와 24개 시점 보정값이 들어 있습니다. `npm run model:paint`와 [윤곽 맞춤 도구](../tools/field-registration.mjs)는 이 실험용 파일을 다룹니다. 이식 전에는 [기존 SoftTail GLB](../models/pikachu-soft-tail.glb)를 `node tools/build.mjs`로 단일 HTML에 포함했습니다.
+[이전 투영 실험용 GLB](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu.glb)에는 1024×1024 텍스처와 24개 시점 보정값이 들어 있습니다. `npm run model:paint`와 [윤곽 맞춤 도구](../tools/field-registration.mjs)는 이 실험용 파일을 다룹니다. 이식 전에는 [기존 SoftTail GLB](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-soft-tail.glb)를 `node tools/build.mjs`로 단일 HTML에 포함했습니다.
 
 Rokoko Create에서 짧은 보폭으로 걷는 동작과 양발을 고정하고 호흡하는 대기 동작을 텍스트로 만들었습니다. 앞구르기 `PoketSoul-Roll-Study`는 [Bruce Hardcastle의 공개 시범 영상](https://www.dvidshub.net/video/756766/forward-shoulder-roll)에서 동작을 추출했습니다. 세 동작 모두 Rokoko Studio 장면에 저장했습니다.
 
@@ -354,7 +354,7 @@ Rokoko Create에서 짧은 보폭으로 걷는 동작과 양발을 고정하고 
 
 ## 거북왕 3면도 모델
 
-[기존 8방향 원화](../raw/companion/source.jpg)에서 정면·오른쪽·후면을 각각 332×332픽셀로 잘라 Tripo의 다중 시점 입력에 넣었습니다. HD v3.1-20260211로 한 번 생성한 [거북왕 GLB](../models/companion-tripo.glb)는 삼각형 124,836개와 2K 색상 텍스처를 담고 있습니다. 생성 시 실제 차감한 크레딧은 확인하지 못했습니다.
+[기존 8방향 원화](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/companion/source.jpg)에서 정면·오른쪽·후면을 각각 332×332픽셀로 잘라 Tripo의 다중 시점 입력에 넣었습니다. HD v3.1-20260211로 한 번 생성한 [거북왕 GLB](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/companion-tripo.glb)는 삼각형 124,836개와 2K 색상 텍스처를 담고 있습니다. 생성 시 실제 차감한 크레딧은 확인하지 못했습니다.
 
 | 구분 | Tripo 식별자 |
 | --- | --- |
@@ -362,7 +362,7 @@ Rokoko Create에서 짧은 보폭으로 걷는 동작과 양발을 고정하고 
 | 모델 | 01a2913e-ce27-7894-8d51-deff77d5076b |
 | 내보내기 | 01a2913e-f333-7aea-babb-1d88da51eac4 |
 
-GLB는 뼈대와 모션이 없는 정지 모델입니다. [원본 촬영본](../raw/companion/tripo-views.png)은 모델의 자세와 색을 유지합니다. 게임 시트는 로컬에서 머리와 팔, 발 위치를 보정하고 도트로 변환했습니다. [시트 조립 및 검수](../tools/autosprite/README.md#거북왕)에 실제 적용 범위를 기록했습니다.
+GLB는 뼈대와 모션이 없는 정지 모델입니다. [원본 촬영본](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/companion/tripo-views.png)은 모델의 자세와 색을 유지합니다. 게임 시트는 로컬에서 머리와 팔, 발 위치를 보정하고 도트로 변환했습니다. [시트 조립 및 검수](../tools/autosprite/README.md#거북왕)에 실제 적용 범위를 기록했습니다.
 
 ## 뼈대와 외부 모션을 쓰는 후속 실험
 
@@ -379,10 +379,10 @@ AutoSprite로 피카츄 전투를 제작할 때 32개 묶음에 480크레딧을 
 
 ## 현재 게임과 비교할 자료
 
-![현재 거북왕 정면, 오른쪽 측면, 후면](../sprites/companion/turnaround.png)
+![현재 거북왕 정면, 오른쪽 측면, 후면](https://github.com/dakrdong/PoketSoul/blob/d8e3696/sprites/companion/turnaround.png)
 
 - **피카츄**의 3D 공격은 기존 AutoSprite 기본 5타와 강공격 네 분기를 참고했습니다. 착지 후 대지 방전은 새로 추가했습니다. [전투 검수 기록](../tools/autosprite/README.md)에 7,904개 전투 프레임과 256개 연결부 검사 결과가 있습니다.
-- **거북왕**은 [3면도](../sprites/companion/turnaround.png)와 [보정 후 32시점](../sprites/companion/tripo/idle.png)을 비교합니다. [이전 보행 규격](../sprites/companion/walk.json)과 원본 시트는 비교용으로 남겨 두었습니다.
+- **거북왕**은 [3면도](https://github.com/dakrdong/PoketSoul/blob/d8e3696/sprites/companion/turnaround.png)와 [보정 후 32시점](../sprites/companion/tripo/idle.png)을 비교합니다. [이전 보행 규격](https://github.com/dakrdong/PoketSoul/blob/d8e3696/sprites/companion/walk.json)과 원본 시트는 비교용으로 남겨 두었습니다.
 - **크기와 색**은 0° 정면에서 거북왕 높이 180px, 피카츄 귀를 제외한 정수리 높이 45px로 맞춥니다. 두 캐릭터는 기본 카메라 거리가 달라 크기를 비교할 때 같은 배율을 사용합니다. 불투명 팔레트는 거북왕 21색, 피카츄 17색입니다.
 - **실행 환경**은 [단일 HTML](../index.html)을 유지합니다. 시트 조립에 필요한 원본과 도구를 보존했습니다. 기존 시트로 빌드할 때 생성 서비스를 호출할 필요가 없습니다.
 

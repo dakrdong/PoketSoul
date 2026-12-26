@@ -1,6 +1,6 @@
 # PoketSoul 이동과 전투
 
-> 이 문서는 초기 제작 기록입니다. 현재 공개판은 두 캐릭터의 3D 모델과 ActionMeshV2 모션을 실시간으로 재생합니다. [최신 기준과 검수 기록](../../docs/HANDOFF.md)을 먼저 확인하세요.
+> 이 문서는 초기 제작 기록입니다. 현재 공개판은 두 캐릭터의 3D 모델과 ActionMeshV2 모션을 실시간으로 재생합니다. [최신 기준과 검수 기록](../../docs/HANDOFF.md)을 먼저 확인하세요. 이 문서의 검수용 주소와 제작 명령은 [정리 전 작업 트리](https://github.com/dakrdong/PoketSoul/tree/d8e3696)를 기준으로 합니다.
 
 [피카츄](../../index.html?hero=auto) · [거북왕](../../index.html?hero=blastoise) · [피카츄 검수](../../index.html?hero=auto&review=1&speed=0.25) · [거북왕 검수](../../index.html?hero=blastoise&review=1&speed=0.25)
 
@@ -10,7 +10,7 @@
 
 ## 피카츄
 
-[기본 2D 모드](../../index.html?sprite=1)는 기존 게임 도트를 사용합니다. [AGY 시안](../../index.html?sprite=1&art=agy)에서 새 피카츄 동작은 agy가 [승인된 3면도](../../raw/pikachu/anime/idle-turnaround.png)를 참조해 각 장면을 그린 투명 스프라이트 시트로 제작합니다. 대기·걷기·달리기 원화는 [agy-frames](../../raw/pikachu/agy-frames/)에서 관리합니다. 좌우 반전 외에는 그림을 실시간 변형하지 않습니다. 도트 모드는 [5세대 일반색](https://www.spriters-resource.com/ds_dsi/pokemonblackwhite/asset/35120/) 중 캐릭터의 [13색](../../src/bw-palette.js)을 조명 적용 전에 사용합니다. 원본 게임의 프레임은 포함하지 않습니다.
+[기본 2D 모드](../../index.html?sprite=1)는 기존 게임 도트를 사용합니다. [AGY 시안](../../index.html?sprite=1&art=agy)에서 새 피카츄 동작은 agy가 [승인된 3면도](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/pikachu/anime/idle-turnaround.png)를 참조해 각 장면을 그린 투명 스프라이트 시트로 제작합니다. 대기·걷기·달리기 원화는 [agy-frames](../../raw/pikachu/agy-frames/)에서 관리합니다. 좌우 반전 외에는 그림을 실시간 변형하지 않습니다. 도트 모드는 [5세대 일반색](https://www.spriters-resource.com/ds_dsi/pokemonblackwhite/asset/35120/) 중 캐릭터의 [13색](../../src/bw-palette.js)을 조명 적용 전에 사용합니다. 원본 게임의 프레임은 포함하지 않습니다.
 
 ### 기존 게임 도트 동작
 
@@ -82,11 +82,11 @@
 
 1타 뒤에는 전격 찌르기, 2타 뒤에는 부채꼴 방전, 3타 뒤에는 회전 전격, 4타 뒤에는 낙뢰 강하, 5타 뒤에는 [대지 방전](../../index.html?hero=auto&demo=heavy5)이 나갑니다. 사거리는 각각 1.8, 2.25, 2.65, 3.2, 3.5입니다. 대지 방전은 착지 지점을 중심으로 퍼집니다.
 
-기본 게임의 공격 열 가지는 [3D 모델](../../models/pikachu-soft-tail.glb)로 재생합니다. 아래 원본 시트 검수 화면은 기존 네 분기를 보여 줍니다. 별도 2D 모드에서 대지 방전은 부채꼴 방전의 자세와 전용 원형 효과를 함께 씁니다.
+기본 게임의 공격 열 가지는 [3D 모델](https://github.com/dakrdong/PoketSoul/blob/d8e3696/models/pikachu-soft-tail.glb)로 재생합니다. 아래 원본 시트 검수 화면은 기존 네 분기를 보여 줍니다. 별도 2D 모드에서 대지 방전은 부채꼴 방전의 자세와 전용 원형 효과를 함께 씁니다.
 
 충전 중 0.1초마다 1, 평타 명중 시 5, 강공격 명중 시 10을 얻습니다. 100을 채우면 10초간 공격력이 30% 올라가며 시간이 끝나면 게이지가 사라집니다. 강화 평타와 일반 강공격, 강화 강공격의 전기 축적량은 각각 5, 10, 15입니다. 축적량이 100이면 5초간 마비됩니다. 전기 공격을 받지 않으면 5초마다 5씩 줄어듭니다.
 
-[−30°](../../raw/autosprite/battle/m30.json) · [0°](../../raw/autosprite/battle/00.json) · [+30°](../../raw/autosprite/battle/p30.json) · [+60°](../../raw/autosprite/battle/p60.json) 기록에 대기 참조 방향, 생성 요청, 작업과 방향별 시트 ID가 있습니다. 고도마다 정본 대기 원본의 앞·뒤·좌·우 첫 그림을 등록하고 AutoSprite에서 8방향씩 생성했습니다. 각 고도는 대기 그림과 카메라 설명을 따른 근사 시점입니다.
+[−30°](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/autosprite/battle/m30.json) · [0°](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/autosprite/battle/00.json) · [+30°](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/autosprite/battle/p30.json) · [+60°](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/autosprite/battle/p60.json) 기록에 대기 참조 방향, 생성 요청, 작업과 방향별 시트 ID가 있습니다. 고도마다 정본 대기 원본의 앞·뒤·좌·우 첫 그림을 등록하고 AutoSprite에서 8방향씩 생성했습니다. 각 고도는 대기 그림과 카메라 설명을 따른 근사 시점입니다.
 
 | 원본 | 게임 시트 | 방향당 프레임 |
 |---|---|---|
@@ -102,7 +102,7 @@
 
 ## 거북왕
 
-[트리포 모델](../../docs/TRIPO_ROKOKO.md#거북왕-3면도-모델) 한 개를 [직교 카메라](companion-camera.mjs)로 촬영했습니다. [원본](../../raw/companion/tripo-views.png)과 [게임용 기본 자세](../../sprites/companion/tripo/idle.png)는 위에서부터 −30°, 0°, +30°, +60°입니다. 각 행은 정면부터 오른쪽을 거쳐 45°씩 회전합니다. 0° 정면에서 180픽셀로 피카츄의 귀를 제외한 키의 네 배입니다. 게임 시작 시 카메라 거리는 피카츄의 두 배입니다.
+[트리포 모델](../../docs/TRIPO_ROKOKO.md#거북왕-3면도-모델) 한 개를 [직교 카메라](companion-camera.mjs)로 촬영했습니다. [원본](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/companion/tripo-views.png)과 [게임용 기본 자세](../../sprites/companion/tripo/idle.png)는 위에서부터 −30°, 0°, +30°, +60°입니다. 각 행은 정면부터 오른쪽을 거쳐 45°씩 회전합니다. 0° 정면에서 180픽셀로 피카츄의 귀를 제외한 키의 네 배입니다. 게임 시작 시 카메라 거리는 피카츄의 두 배입니다.
 
 [부위별 자세](companion-pose.mjs)는 몸통에 등껍질과 포를 고정합니다. +60°에서는 턱을 들어 눈을 보이고 손을 위와 바깥으로 당겨 발톱과 구분합니다. −30°는 게임의 카메라 하한에 맞춰 발바닥을 지면에 둡니다. 윤곽선과 겹친 부위의 경계는 깊이 차로 구분하고 21색과 투명 배경을 씁니다. 한 칸은 256×264픽셀로 지면 기준은 221픽셀입니다. +30°와 +60°에서 접지 중심을 각각 19픽셀과 46픽셀 올립니다.
 
@@ -158,9 +158,9 @@ node tools/autosprite/preview-companion.mjs
 
 ### 이전 보행 시트 비교 자료
 
-[정면·우측·후면](../../sprites/companion/turnaround.png)은 사용자가 이전에 지정한 AGY 8방향 원화 [source.jpg](../../raw/companion/source.jpg)에서 분리했습니다. 이전 방식에서는 `companion.py`가 팔과 다리를 분리하고 걸음마다 무게중심과 발 디딤을 바꿉니다. 5개 시점을 사용하고 반대편 3개 방향은 좌우 대칭을 적용합니다. −30°에서는 한 열에 있는 픽셀의 순서를 유지해 발과 등껍질 가장자리가 겹치지 않도록 했습니다. 모든 고도에서 21개 불투명 색상과 투명 배경을 사용합니다.
+[정면·우측·후면](https://github.com/dakrdong/PoketSoul/blob/d8e3696/sprites/companion/turnaround.png)은 사용자가 이전에 지정한 AGY 8방향 원화 [source.jpg](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/companion/source.jpg)에서 분리했습니다. 이전 방식에서는 `companion.py`가 팔과 다리를 분리하고 걸음마다 무게중심과 발 디딤을 바꿉니다. 5개 시점을 사용하고 반대편 3개 방향은 좌우 대칭을 적용합니다. −30°에서는 한 열에 있는 픽셀의 순서를 유지해 발과 등껍질 가장자리가 겹치지 않도록 했습니다. 모든 고도에서 21개 불투명 색상과 투명 배경을 사용합니다.
 
-이전 +30°와 +60°에는 [AutoSprite 원본](../../raw/autosprite/elevated/manifest.json)을 사용합니다. 처음 받은 8방향 보행은 시점이 낮아 +30°에 배치했습니다. +60°는 등껍질 윗면이 보이는 5방향 자세를 각각 생성해 보행의 시작과 끝에 고정했습니다. 왼쪽 3방향은 대칭입니다. 고도 값은 게임의 카메라 설정이며 각 그림의 실제 시점에는 차이가 있습니다.
+이전 +30°와 +60°에는 [AutoSprite 원본](https://github.com/dakrdong/PoketSoul/blob/d8e3696/raw/autosprite/elevated/manifest.json)을 사용합니다. 처음 받은 8방향 보행은 시점이 낮아 +30°에 배치했습니다. +60°는 등껍질 윗면이 보이는 5방향 자세를 각각 생성해 보행의 시작과 끝에 고정했습니다. 왼쪽 3방향은 대칭입니다. 고도 값은 게임의 카메라 설정이며 각 그림의 실제 시점에는 차이가 있습니다.
 
 원본 56장 중 양발로 한 번씩 내딛는 주기를 골라 16장으로 배치합니다. 방향별로 한 가지 배율과 위치를 쓰며 가로와 세로 배율이 같습니다. 카메라가 높아질 때 발과 머리가 그림자 앞까지 나오는 만큼 접지 중심을 +30°에서 12픽셀, +60°에서 48픽셀 올렸습니다.
 

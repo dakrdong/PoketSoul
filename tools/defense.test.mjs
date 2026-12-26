@@ -128,52 +128,6 @@ test('백스텝은 발을 밀고 가속한 뒤 착지 전에 감속한다',()=>{
   assert.equal(p.busy(),false);
 });
 
-test('두 실사용 모델에서 앞구르기와 옆구르기의 어깨·등·착지 접촉을 검사한다',async()=>{
-  const {readFile}=await import('node:fs/promises');
-  const {AnimationMixer,DataTexture,Vector3}=await import('three');
-  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
-  const {groundRoll,evasionCrouch}=await import('../src/evasion-pose.js');
-  for(const name of ['field','tripo-v2-motion']){
-    const tri=name!=='field';
-    const bytes=await readFile('models/pikachu-'+name+'.glb');
-    const loader=new GLTFLoader().register(()=>({name:'test-texture',async loadTexture(){return new DataTexture()}}));
-    const {scene,animations}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
-    const mixer=new AnimationMixer(scene),turn=groundRoll(scene),v=new Vector3();
-    const mesh=scene.getObjectByProperty('isSkinnedMesh',true);
-    const {skinIndex}=mesh.geometry.attributes;
-    const bones=mesh.skeleton.bones.map(b=>b.name);
-    function pose(id,u,weight=1){
-      const clip=animations.find(c=>c.name===id),a=mixer.clipAction(clip).play();
-      a.paused=true;
-      a.time=u*clip.duration;
-      a.setEffectiveWeight(weight);
-    }
-    for(const rollSide of [-1,0,1]){
-      const lead=rollSide===1?'R':'L',trail=rollSide===1?'L':'R';
-      const checks=rollSide?
-        [[.32,'Arm'+lead],[.5,tri?'Ribcage':'Spine'],[.68,'Arm'+trail]]:
-        [[.32,'ArmR'],[.5,tri?'Ribcage':'Spine'],[.66,tri?'Belly':'Hips'],[.85,tri?'PawH':'Foot']];
-      for(const [roll,part] of checks){
-        const player={strafe:true,rollSide,roll,rollStartSpeed:0};
-        const tuck=evasionCrouch(player,false);
-        if(tri)pose('Down',tuck);
-        else{pose('Idle',0,1-tuck);pose('Walk',.68-.2*roll,tuck);}
-        mixer.update(0);
-        turn.apply(player);
-        scene.updateMatrixWorld(true);
-        let floor=Infinity,contact=Infinity;
-        for(let i=0;i<skinIndex.count;i++){
-          const y=mesh.getVertexPosition(i,v).y;
-          floor=Math.min(floor,y);
-          if(bones[skinIndex.getX(i)].startsWith(part))contact=Math.min(contact,y);
-        }
-        assert.ok(floor>=-.025&&contact<.022,name+' '+part+' '+floor+' '+contact);
-        turn.restore();
-      }
-    }
-  }
-});
-
 test('전기 방어막은 전기 0에서 차단, 초당 3 소모, 걷기 절반, 달리기와 충전 차단',()=>{
   const p=practice();
   p.startGuard(0);
@@ -253,71 +207,6 @@ test('달리기와 회피 소모, 3초 지침 중 걷기 전용, 회복 속도 �
   assert.ok(p.roll&&p.exhausted===3);
   advance(p,12);
   assert.equal(p.stamina,100);
-});
-
-test('방어 중 두 손을 앞으로 뻗고 두 발을 교대로 들며 해제하면 원래 자세를 복원한다',async()=>{
-  const {readFile}=await import('node:fs/promises');
-  const {AnimationMixer,DataTexture,Vector3}=await import('three');
-  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
-  const {guardPose}=await import('../src/guard.js');
-  for(const name of ['field','tripo-v2-motion']){
-    const bytes=await readFile('models/pikachu-'+name+'.glb');
-    const loader=new GLTFLoader().register(()=>({name:'test-texture',async loadTexture(){return new DataTexture()}}));
-    const {scene,animations}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
-    const mixer=new AnimationMixer(scene);
-    mixer.clipAction(animations.find(c=>c.name==='Idle')).play();
-    mixer.update(.15);
-    const guard=guardPose(scene),tri=name!=='field';
-    const point=id=>scene.getObjectByName(id).getWorldPosition(new Vector3());
-    const palm=tri?'PawF':'Paw',foot=tri?'PawH':'Foot';
-    const mesh=scene.getObjectByProperty('isSkinnedMesh',true);
-    const scale=(tri?.316*143:56)*2*6.32*Math.tan(35*Math.PI/360)/180;
-    const v=new Vector3(),pads=[[],[]];
-    scene.updateMatrixWorld(true);
-    for(let i=0;i<mesh.geometry.attributes.position.count;i++){
-      mesh.getVertexPosition(i,v);
-      if(v.y<.006&&Math.abs(v.x)>.05)pads[v.x>0?0:1].push(i);
-    }
-    for(const pad of pads)assert.ok(pad.length>0);
-    const p=new Player(undefined,{strafe:true});
-    p.combat.gain(40);
-    p.startGuard(0);
-    const planted=[null,null];
-    for(const code of ['KeyW','KeyS','KeyA','KeyD','KeyA','']){
-      const keys=new Set(code?[code,'ShiftLeft']:[]);
-      const lifts=[0,0];
-      for(let frame=0;frame<46;frame++){
-        p.advance(1/60,keys,0);
-        mixer.update(1/60);
-        const rest=point(palm+'R');
-        guard.apply(p);
-        scene.updateMatrixWorld(true);
-        for(const [i,id] of ['L','R'].entries()){
-          if(p.guardAge>.1){
-            const hand=point(palm+id),arm=point('Arm'+id);
-            assert.ok(hand.z>arm.z+.09&&hand.y>arm.y-.03);
-          }
-          const pad=pads[i],center=new Vector3();
-          let floor=Infinity;
-          for(const j of pad){
-            mesh.getVertexPosition(j,v);
-            center.add(v);floor=Math.min(floor,v.y);
-          }
-          lifts[i]=Math.max(lifts[i],floor);
-          if(p.guardSteps.feet[i].lift>1e-6){planted[i]=null;continue;}
-          assert.ok(Math.abs(floor)<.003,name+' '+code+' '+id+' floor '+floor);
-          center.setY(0).multiplyScalar(-scale/pad.length).add(p.position);
-          planted[i]??=center;
-          assert.ok(center.distanceTo(planted[i])<.001,name+' '+code+' '+id+' slip');
-        }
-        assert.ok(point(foot+'L').x-point(foot+'R').x>.14);
-        guard.restore();
-        assert.ok(rest.distanceTo(point(palm+'R'))<1e-7);
-      }
-      if(code)assert.ok(lifts.every(h=>h>.035));
-      else assert.ok(p.guardSteps.feet.every(f=>!f.lift&&!f.x&&!f.z));
-    }
-  }
 });
 
 test('전력 해방 중 방어막으로 쓴 전기도 스페이스 패링으로 10 회복하고 해방은 연장하지 않는다',()=>{

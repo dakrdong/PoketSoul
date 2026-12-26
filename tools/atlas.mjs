@@ -9,7 +9,6 @@ const poses=JSON.parse(await readFile('raw/autosprite/direct/manifest.json','utf
 const takes=JSON.parse(await readFile('raw/autosprite/field/manifest.json','utf8'));
 assert.equal(Object.keys(takes).length,64);
 assert.equal(new Set(Object.values(takes).map(t=>t.sheet)).size,64);
-const walk=JSON.parse(await readFile('sprites/companion/walk.json','utf8'));
 const strikes=JSON.parse(await readFile(base+'combat/clips.json','utf8'));
 for(const tier of ['m30','00','p30','p60']){
   for(const [name,clip] of Object.entries(clips)){
@@ -40,9 +39,6 @@ for(const tier of ['m30','00','p30','p60']){
     assert.equal(bytes.readUInt32BE(16),144*clip.cols,file);
     assert.equal(bytes.readUInt32BE(20),104*clip.rows,file);
   }
-  const png=await readFile('sprites/companion/walk_'+tier+'.png');
-  assert.equal(png.readUInt32BE(16),walk.w*walk.cols);
-  assert.equal(png.readUInt32BE(20),walk.h*walk.rows);
 }
 const companionDir='sprites/companion/tripo/';
 const companion=JSON.parse(await readFile(companionDir+'atlas.json','utf8'));

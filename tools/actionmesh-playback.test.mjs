@@ -142,10 +142,10 @@ test('3D 도트 렌더러는 대기와 달리기 원화의 17색을 사용한다
   assert.deepEqual(new Set(Object.values(spriteColors).map(rgb=>parseInt(rgb,16))),colors);
 });
 
-test('거북왕 도트 색은 3면도와 보행 및 고각 시트의 21가지 불투명 색과 일치한다',async()=>{
+test('거북왕 도트 색은 정본 대기와 보행 및 고각 시트의 21가지 불투명 색과 일치한다',async()=>{
   const palette=new Set(Object.values(blastoiseColors).map(hex=>parseInt(hex,16)));
   assert.equal(palette.size,21);
-  for(const name of ['turnaround','walk_00','tripo/look_0','tripo/look_60']){
+  for(const name of ['tripo/idle','tripo/atlas','tripo/look_0','tripo/look_60']){
     const {data}=PNG.sync.read(await readFile('sprites/companion/'+name+'.png'));
     const colors=new Set();
     for(let i=0;i<data.length;i+=4)if(data[i+3]===255)colors.add(data.readUIntBE(i,3));

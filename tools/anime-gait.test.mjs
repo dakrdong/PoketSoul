@@ -39,29 +39,36 @@ test('도트의 불투명 색은 캐릭터 13색만 사용',()=>{
     assert.ok(bwColors.includes(data[i]*65536+data[i+1]*256+data[i+2]));
   }
 });
-for(const name of ['idle','walk','run'])test(name+' 방향별 칸과 투명 여백',()=>{
-  const image=PNG.sync.read(readFileSync(new URL('../raw/pikachu/agy-frames/'+name+'.png',import.meta.url)));
-  const n=image.width/8;
-  assert.equal(image.height,5*n);
-  for(let row=0;row<5;row++){
-    const seen=new Set();
-    for(let col=0;col<8;col++){
-      let opaque=0,edge=0,hash=0;
-      for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-        const offset=4*((row*n+y)*image.width+col*n+x);
-        if(image.data[offset+3]>127){
+// Check the exact approved sheets sampled by motionCell, including the
+// last frame of each facing, not the discarded five-row study drawings.
+const spriteBase='sprites/autosprite/';
+const clips=JSON.parse(readFileSync(spriteBase+'clips.json'));
+for(const name of ['idle','run','roll'])for(const pitch of ['m30','00','p30','p60']){
+  test(name+' '+pitch+' 정본 시트의 8방향 전 프레임이 비어 있거나 잘리지 않는다',()=>{
+    const file=name==='idle'&&pitch==='00'?'idle':'direct/'+name+'_'+pitch;
+    const image=PNG.sync.read(readFileSync(spriteBase+file+'.png'));
+    const {count,cols,rows}=clips[name];
+    assert.deepEqual([image.width,image.height],[cols*144,rows*104]);
+    for(let dir=0;dir<8;dir++){
+      const unique=new Set();
+      for(let frame=0;frame<count;frame++){
+        const slot=dir*count+frame,ox=slot%cols*144,oy=Math.floor(slot/cols)*104;
+        let opaque=0,edge=0,hash=0;
+        for(let y=0;y<104;y++)for(let x=0;x<144;x++){
+          const i=((y+oy)*image.width+ox+x)*4;
+          if(image.data[i+3]<128)continue;
           opaque++;
-          hash=(Math.imul(hash,31)+y*n+x+image.data[offset+1])|0;
-          if(x===0||x===n-1||y===0||y===n-1)edge++;
+          hash=(Math.imul(hash,31)+y*144+x+image.data[i+1])|0;
+          if(x===0||x===143||y===0||y===103)edge++;
         }
+        assert.ok(opaque>100&&opaque<8000,dir+' '+frame+' area '+opaque);
+        assert.equal(edge,0,dir+' '+frame+' border');
+        unique.add(hash);
       }
-      assert.ok(opaque>n*n*.03&&opaque<n*n*.85);
-      assert.equal(edge,0);
-      seen.add(hash);
+      assert.ok(unique.size>1,'frozen direction '+dir);
     }
-    assert.ok(seen.size>=4);
-  }
-});
+  });
+}
 
 import {spriteLook} from '../src/sprite-look.js';
 import {Opponent} from '../src/combat.js';

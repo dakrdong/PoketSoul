@@ -46,17 +46,16 @@ import walk_p30 from '../sprites/companion/tripo/atlas.png?view=2';
 import walk_p60 from '../sprites/companion/tripo/atlas.png?view=3';
 export const query=new URLSearchParams(location.search);
 export const turtle=query.get('hero')==='blastoise';
-export const tripo=!turtle&&!query.has('review')&&query.get('tripo')==='1';
-export const legacyModel=!turtle&&!query.has('review')&&!tripo&&query.get('model')==='legacy';
-export const actionmesh=!turtle&&!query.has('review')&&!tripo&&!legacyModel&&query.get('sprite')!=='1';
-export const bossActionmesh=!query.has('review')&&!tripo&&query.get('sprite')!=='1'&&query.get('bossSprite')!=='1';
+// Older links with model=legacy or tripo=1 now use the two shipped rigs.
+export const actionmesh=!turtle&&query.get('sprite')!=='1';
+export const bossActionmesh=query.get('sprite')!=='1';
 export const heroName=turtle?'거북왕':'피카츄';
 export const idleTakes=[directLow,idle,directMid,directHigh];
 const classicViews=[poses_m30,poses_00,poses_p30,poses_p60];
 const powerSheets={power1:[power1v0,power1v1,power1v2,power1v3],
   power2:[power2v0,power2v1,power2v2,power2v3],
   power3:[power3v0,power3v1,power3v2,power3v3]};
-export const motionSheets=turtle?{walk:[walk_m30,walk_00,walk_p30,walk_p60]}:tripo?powerSheets:{
+export const motionSheets=turtle?{walk:[walk_m30,walk_00,walk_p30,walk_p60]}:{
   ...powerSheets,
   ...Object.fromEntries(Object.keys(classicRows).map(k=>[k,classicViews])),
   sidestep:[hop_m30,hop_00,hop_p30,hop_p60],
@@ -89,14 +88,13 @@ export function motionClock(){
   return (player,t,pose)=>{
     const u=player.step/tau;
     if(u<prev-.5)cycle=(cycle+1)%(turtle?2:3);
-    else if(tripo&&u>prev+.5)cycle=(cycle+2)%3;
     prev=u;
     if(turtle){
       const moving=player.velocity.lengthSq()>.001;
       return {clip:'walk',index:moving?1+Math.floor((cycle%2+u)*walk.walkCount/2):0};
     }
     if(!player.stance)wasMoving=false;
-    const vital=!tripo&&vitalMotion(player);
+    const vital=vitalMotion(player);
     if(vital)return vital;
     if(player.atk){
       const clip=player.atk==='atk_heavy'?'heavy'+pose.branch:player.atk;

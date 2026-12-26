@@ -71,12 +71,7 @@ import {powers,powerFrame,quickStart,quickDistance,quickHeight,landingAge} from 
 import rearWalk from '../sprites/autosprite/classic/rear-walk.png';
 import screwAxes from '../sprites/autosprite/classic/screw-axis.json';
 import {screwOffset} from './classic-motion.js';
-import designB from '../raw/pikachu/agy-frames/idle-b.png';
-import designC from '../raw/pikachu/agy-frames/idle-c.png';
 import {normalLibrary,bossRadii} from './sprite-normal.js';
-import {headLayers} from './sprite-head.js';
-import {spriteClock} from './anime-gait.js';
-import {frameLibrary,cellSize,ground as sole} from './agy-sheets.js';
 import * as T from 'three';
 import strawLow from '../sprites/scarecrow_m30.png';
 import strawEye from '../sprites/scarecrow_00.png';
@@ -88,12 +83,8 @@ import {nightLightGLSL} from './night.js';
 import {overheadPixels,fitRearBack} from './overhead.js';
 import {attackPixels} from './attack-fit.js';
 
-// Screen-space cell size and foot baseline for each front/profile pair.
-const designPlacement=[[[64,55],[64,55]],[[63.81,54.70],[62.67,53.71]],[[63.57,54.30],[62.67,53.53]]];
-
-export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
+export function sprites(scene,canvas,night,castSheet=false) {
   const manager=new T.LoadingManager();
-  const ready=new Promise(resolve=>{manager.onLoad=resolve;});
   const loader=new T.TextureLoader(manager);
   const cache=new Map();
   const load=url=>{
@@ -109,14 +100,8 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   const showEchoes=motionSheets.power1?powerEchoes(scene,load):null;
   const sheets=Object.fromEntries(Object.entries(motionSheets).map(([clip,views])=>[clip,views.map(load)]));
   const rearSheet=sheets.run?load(rearWalk):null;
-  const frames=idleStudy?frameLibrary(manager):null;
-  const normals=night&&idleStudy?.normals?normalLibrary():null;
   const sheetNormals=night&&castSheet&&query.get('normals')!=='0'
     ?normalLibrary(frameSize[0],frameSize[1]):null;
-  const designs=idleStudy?.designs?[load(designB),load(designC)]:null;
-  const advanceCel=spriteClock();
-  const composeHead=idleStudy?headLayers():null;
-  let current=null;
   const geometry=new T.PlaneGeometry(1,1);
   // The middle row of the boss follows its contact line in the shader.
   const standing=new T.PlaneGeometry(1,1,1,2);
@@ -125,14 +110,14 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   blank.needsUpdate=true;
   const echoMask=echoTexture();
   function create() {
-    const uniforms={echoMask:{value:echoMask},...night?.uniforms,artScale:{value:1},compareLight:{value:0},relief:{value:blank},useRelief:{value:0},studyGrid:{value:0},ghost:{value:0},echo:{value:0},whipping:{value:false},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
+    const uniforms={echoMask:{value:echoMask},...night?.uniforms,artScale:{value:1},compareLight:{value:0},relief:{value:blank},useRelief:{value:0},ghost:{value:0},echo:{value:0},whipping:{value:false},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
       cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0},
       fade:{value:0},boss:{value:false},cover:{value:0},steel:{value:-1},poseOffset:{value:new T.Vector2()}};
     // 발바닥을 3D 좌표에 투영하고 화면 도트 하나에 고정한다.
     // 원근과 깊이 검사는 유지하되 그림 자체는 카메라를 향한다.
     const node=new T.Mesh(geometry,new T.ShaderMaterial({
       uniforms,
-      defines:{...(night?{NIGHT:1}:{}),...(idleStudy?{STUDY:1}:{})},
+      defines:night?{NIGHT:1}:{},
       vertexShader:`
         uniform vec4 index;
         uniform vec2 screenSize;
@@ -198,9 +183,6 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
         uniform float ghost,echo,cover,steel,fade;
         uniform vec4 index;
         uniform bool whipping;
-        #ifdef STUDY
-        uniform float studyGrid;
-        #endif
         #ifdef NIGHT
         varying vec3 surface;
         uniform float flipX;
@@ -244,10 +226,6 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
           vec4 pixel=texture2D(atlas,coord);
           if(whipping&&pixel.a<.9)discard;
           float opacity=1.-cover;
-          #ifdef STUDY
-          if(studyGrid<0.){opacity=pixel.a;pixel.rgb/=max(.001,pixel.a);}
-          else
-          #endif
           if(pixel.a<.5)discard;
           if(opacity<.001)discard;
           // Come apart dot by dot from the top, along a burning edge.
@@ -300,7 +278,7 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     new T.MeshBasicMaterial({color:0x1a281f,transparent:true,opacity:.38,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;
   scene.add(shadow);
-  const bossViews=!turtle&&!idleStudy?[bossLow,bossEye,bossMid,bossHigh].map(load):null;
+  const bossViews=!turtle?[bossLow,bossEye,bossMid,bossHigh].map(load):null;
   // Two full steps cover this many metres in the original walk.
   const strollViews=[strollLow,strollEye,strollMid,strollHigh],strollLength=2.32;
   const waterViews=[waterLow,waterEye,waterMid,waterHigh];
@@ -561,55 +539,8 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     u.compareLight.value=0;
     u.useRelief.value=0;
     if(live)return;
-    if(frames){
-      const atlas=current&&frames(current.clip,idleStudy.dots);
-      const smooth=atlas&&!idleStudy.dots;
-      if(node===root||node===left||node===right)node.material.transparent=!!smooth;
-      u.studyGrid.value=smooth?-1:0;
-      if(atlas){
-        const strip=atlas.image.width===atlas.image.height*8;
-        const look=node===root?state.look:null;
-        const frame=!strip&&look?.retreat&&current.clip!=='idle'?(8-current.index)%8:current.index;
-        const body=strip?4:(look?.body??dir);
-        const head=strip&&look?.retreat?body:(look?.head??body);
-        const rows=strip?1:8;
-        u.atlas.value=atlas;
-        u.index.value.set(frame,strip?0:body,8,rows);
-        if(head!==body){
-          u.atlas.value=composeHead(frames(current.clip,false),frames('walk',false)??atlas,current.clip,frame,body,head,idleStudy.dots);
-          u.index.value.set(0,0,1,1);
-        }
-        if(normals){
-          u.relief.value=normals(u.atlas.value,u.index.value);
-          u.useRelief.value=1;
-        }
-        // Match the projected mass of the idle drawing without stretching
-        // individual poses. Preserve ear motion, crouches and airborne frames.
-        const row=Math.min(body,8-body);
-        if(current.clip==='run')u.artScale.value=[1.15,1.07,1.10,1.08,1.025][row];
-        if(current.clip==='walk')u.artScale.value=[.99,.96,.97,.97,1.01][row];
-        if(current.clip==='sidestep')u.artScale.value=1.015;
-        if(current.clip==='backstep')u.artScale.value=1.04;
-        u.cellSize.value.setScalar(cellSize);
-        u.padding.value=cellSize-7-sole;
-        if(node===root){
-          caster.ink.value=atlas;
-          caster.inkGround.value=sole;
-          caster.inkYaw.value=root.rotation.y;
-          caster.inkGrid.value.set(8,rows);
-          caster.inkCells.value.forEach((cell,i)=>cell.set(frame,strip?0:i));
-          canvas.dataset.idle=idleStudy.dots?'pixel':'smooth';
-          canvas.dataset.motion=current.clip;
-          canvas.dataset.cel=frame;
-          canvas.dataset.bodyDir=body;
-          canvas.dataset.headDir=head;
-        }
-        return;
-      }
-    }
     // The optional legacy sheet set predates the grounded fifth discharge.
     const motion=state.motion.clip==='heavy5'?{...state.motion,clip:'heavy2'}:state.motion;
-    if(frames&&!motion.clip.startsWith('power'))u.artScale.value=.90;
     u.index.value.set(...motionCell(motion,dir));
     u.atlas.value=sheets[motion.clip][state.pitch];
     const screw=motion.clip==='sideRoll';
@@ -630,7 +561,6 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
       u.index.value.set(motion.rearFrame,0,8,1);
       u.atlas.value=rearSheet;
     }
-    if(frames&&node===root)canvas.dataset.idle='sheet';
     const attack=(dir===0||dir===4)&&/^(atk|heavy)/.test(motion.clip);
     if(castSheet&&!screw&&(state.pitch===3||attack))fitCel(node,u,state.pitch,dir,attack,motion.clip);
     // The first frames can run before the sheet has been decoded.
@@ -684,10 +614,6 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     showEchoes?.(centers?null:player);
     root.material.uniforms.fade.value=player?.fade??0;
     root.material.uniforms.whipping.value=!centers&&player?.atk==='power2';
-    current=frames&&!state.motion.clip.startsWith('power')?advanceCel(actor,state.motion,time):null;
-    if(current?.clip==='barrier'||current?.clip==='guardwalk'){
-      current={clip:'idle',index:current.index};
-    }
     modelTarget=null;
     for(const ghost of ghosts){
       ghost.visible=false;
@@ -733,30 +659,6 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
       });
     }else history.length=0;
     left.visible=right.visible=!!centers;
-    if(centers&&designs){
-      // Freeze A on its open-eyed drawing. B and C are single-pose studies.
-      const side=Number(idleStudy.side);
-      caster.inkGrid.value.set(8,8);
-      for(const [i,node] of [left,root,right].entries()){
-        node.position.set(centers.getComponent(i),0,0);
-        const u=node.material.uniforms;
-        u.screenSize.value.set(canvas.width,canvas.height);
-        node.material.transparent=false;
-        u.artScale.value=1;
-        u.compareLight.value=1;
-        u.studyGrid.value=u.charge.value=0;
-        u.atlas.value=i?designs[i-1]:frames('idle',true);
-        if(i)u.index.value.set(side,0,2,1);
-        else u.index.value.set(0,side*2,8,8);
-        const [size,base]=designPlacement[i][side];
-        u.cellSize.value.setScalar(size);
-        u.padding.value=size-7-base;
-        if(normals)u.relief.value=normals(u.atlas.value,u.index.value);
-        u.useRelief.value=Number(!!normals);
-      }
-      canvas.dataset.cel='0';
-      return;
-    }
     if(centers){
       left.position.x=centers.x;
       root.position.x=centers.y;
@@ -807,5 +709,5 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     if(hideHero)root.visible=left.visible=right.visible=false;
     if(hideTarget)dummy.visible=shadow.visible=false;
   }
-  return {root,dummy,shadow,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,ready,caster};
+  return {root,dummy,shadow,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster};
 }

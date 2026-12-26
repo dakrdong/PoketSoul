@@ -58,7 +58,7 @@ const server=createServer(async(req,res)=>{
     const source=main.replace('output.render(scene,camera);','output.render(scene,camera);'+audit);
     const bundle=await build({stdin:{contents:source,resolveDir:process.cwd()+'/src'},bundle:true,loader:{'.png':'dataurl'},write:false,format:'iife'});
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
-    res.end((await readFile('src/page.html','utf8')).replace('/* APP */',()=>bundle.outputFiles[0].text));
+    res.end((await readFile('src/page.template','utf8')).replace('/* APP */',()=>bundle.outputFiles[0].text));
     return;
   }
   if(req.url==='/'+key+'/preview' && req.method==='POST' && req.headers.origin===url && req.headers['content-type']==='video/webm' && Number(req.headers['content-length'])<16000000) {

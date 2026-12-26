@@ -8,8 +8,6 @@ import {PNG} from 'pngjs';
 // A visitor then downloads only the views in use instead of one huge page.
 const web=process.argv.includes('--web')&&process.argv[process.argv.indexOf('--web')+1];
 const image=web?'file':'dataurl',binary=web?'file':'binary';
-// Publish the actual combat rigs, leaving comparison art and legacy rigs local.
-const reviewOnly=/raw\/pikachu\/agy-frames\/|companion\/turnaround\.png/;
 const combatRigs=['pikachu-actionmesh-game.glb','blastoise-actionmesh-game.glb'];
 
 // Split the packed sheet at build time. A phone only has to sample
@@ -27,15 +25,6 @@ async function atlasView(path,view){
   PNG.bitblt(src,dst,x,lookRightRow*h,width,h,0,(shoulderRow+1)*h);
   return PNG.sync.write(dst,{filterType:0,deflateStrategy:0});
 }
-const companionViews={
-  name:'companion-views',
-  setup(builder){
-    builder.onLoad({filter:/atlas\.png$/},async({path,suffix})=>{
-      if(!/^\?view=[0-3]$/.test(suffix))return;
-      return {contents:await atlasView(path,suffix.at(-1)),loader:image,watchFiles:[path.replace(/png$/,'json')]};
-    });
-  }
-};
 // Lossless WebP keeps every dot and roughly halves the download.
 // The encoder reads its own output back and stops the build on any difference.
 const encoder=`import io,sys
@@ -59,29 +48,29 @@ async function webp(png){
     });
   }finally{const next=queue.shift();if(next)next();else free++;}
 }
-const webImages={
-  name:'web-images',
+// Both entry points share artwork. Preserve the four original PNG atlas
+// slices offline for exact frame comparisons. Other images use lossless WebP.
+const gameImages={
+  name:'game-images',
   setup(builder){
-    builder.onLoad({filter:/\.glb$/},({path})=>combatRigs.includes(basename(path))?undefined:{contents:'export default ""',loader:'js'});
-    builder.onLoad({filter:/\.png$/},({path})=>{
-      if(reviewOnly.test(path.replaceAll('\\','/')))return {contents:'export default ""',loader:'js'};
-    });
     builder.onResolve({filter:/\.png(\?view=[0-3])?$/},({path,resolveDir})=>{
-      const [file,suffix]=path.split('?view='),full=resolve(resolveDir,file);
-      if(reviewOnly.test(full.replaceAll('\\','/')))return {path:full};
-      return {path:relative('',full).replaceAll('\\','/').replace(/png$/,'webp'),namespace:'webp',suffix:suffix?'?view='+suffix:''};
+      const [name,view]=path.split('?view=');
+      const file=relative('',resolve(resolveDir,name)).replaceAll('\\','/');
+      const pathInBundle=!web&&view!==undefined?file:file.replace(/png$/,'webp');
+      return {path:pathInBundle,namespace:'art',suffix:view!==undefined?'?view='+view:''};
     });
-    builder.onLoad({filter:/.*/,namespace:'webp'},async({path,suffix})=>{
+    builder.onLoad({filter:/.*/,namespace:'art'},async({path,suffix})=>{
       const file=path.replace(/webp$/,'png');
-      return {contents:await webp(suffix?await atlasView(file,suffix.at(-1)):await readFile(file)),loader:'file'};
+      const png=suffix?await atlasView(file,suffix.at(-1)):await readFile(file);
+      return {contents:path.endsWith('.webp')?await webp(png):png,loader:image};
     });
   }
 };
-const bundle=await build({plugins:[web?webImages:companionViews],entryPoints:['src/main.js'],bundle:true,loader:{'.png':image,'.glb':binary,'.mp3':binary},write:false,target:'es2020',minify:true,
+const bundle=await build({plugins:[gameImages],entryPoints:['src/main.js'],bundle:true,loader:{'.png':image,'.glb':binary,'.mp3':binary},write:false,target:'es2020',minify:true,
   ...web?{format:'esm',splitting:true,outdir:web,entryNames:'app-[hash]',chunkNames:'[name]-[hash]',assetNames:'assets/[name]-[hash]',legalComments:'none'}:{format:'iife',legalComments:'inline'}});
 const license=await readFile('node_modules/three/LICENSE','utf8')+
   '\nPixelFX\n'+await readFile('vendor/pixelfx/LICENSE','utf8')+'\n'+await readFile('vendor/pixelfx/NOTICE.md','utf8');
-const page=await readFile('src/page.html','utf8');
+const page=await readFile('src/page.template','utf8');
 if(web)await writeSite();
 else{
   const code=bundle.outputFiles[0].text.replaceAll('</script','<\\/script');
@@ -105,12 +94,13 @@ async function writeSite(){
     return './assets/'+basename(output.path);
   });
   const loader=`
-    // Previously published URLs may carry the old forced sprite flag.
+    // Keep the explicit sprite edition. Ignore retired test and rig selectors.
     const asked=new URLSearchParams(location.search);
-    for(const key of ['review','tripo','art','idle','compare','model','sprite','bossSprite'])asked.delete(key);
+    for(const key of ['review','tripo','art','idle','compare','model','bossSprite'])asked.delete(key);
     const search=asked.size?'?'+asked:'';
     if(location.search!==search)history.replaceState(null,'',location.pathname+search+location.hash);
-    const rigs=asked.get('hero')==='blastoise'?['${boss}']:asked.has('demo')?['${hero}']:['${hero}','${boss}'];
+    const sprite=asked.get('sprite')==='1';
+    const rigs=sprite?[]:asked.get('hero')==='blastoise'?['${boss}']:asked.has('demo')?['${hero}']:['${hero}','${boss}'];
     for(const url of rigs){
       const link=document.createElement('link');
       link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';link.href=url;
@@ -122,13 +112,13 @@ async function writeSite(){
     const retry=document.querySelector('#retry');
     // The module is ready before the skeletons and textures. Wait for the first frame.
     const observer=new MutationObserver(()=>{
-      if(canvas.dataset.world==='3d'||!error.hidden){
+      if(canvas.dataset.world==='3d'||(sprite&&canvas.dataset.source==='sprite')||!error.hidden){
         observer.disconnect();
         bar.remove();
         retry.hidden=error.hidden;
       }
     });
-    observer.observe(canvas,{attributes:true,attributeFilter:['data-world']});
+    observer.observe(canvas,{attributes:true,attributeFilter:['data-world','data-source']});
     observer.observe(error,{attributes:true,attributeFilter:['hidden']});
     try{
       await import('./${entry}');
@@ -141,11 +131,12 @@ async function writeSite(){
   // Cloudflare Web Analytics counts visits to the public page. The token is public by design.
   // It comes after the loader, so a slow or blocked counter never delays the game.
   const visits=`<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"1db122e033374eee9e8dbdf1634540df"}'></script>`;
-  const html=page.replace('<a id="reviewLink"','<a id="reviewLink" hidden').replace('<title>','<link rel="icon" href="data:,">\n<title>').replace('<script>/* APP */</script>',()=>`<progress id="loading" aria-label="3D 전투 준비 중" style="position:fixed;left:50%;top:50%;width:min(280px,60vw);transform:translate(-50%,-50%);accent-color:#ffcf70"></progress>
+  const html=page.replace('<title>','<link rel="icon" href="data:,">\n<title>').replace('<script>/* APP */</script>',()=>`<progress id="loading" aria-label="전투 준비 중" style="position:fixed;left:50%;top:50%;width:min(280px,60vw);transform:translate(-50%,-50%);accent-color:#ffcf70"></progress>
 <button id="retry" type="button" hidden onclick="location.reload()" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%)">다시 불러오기</button>
 <script type="module">${loader}</script>
 ${visits}`);
   await writeFile(web+'/index.html',html);
+  await writeFile(web+'/sprite.html',await readFile('sprite.html'));
   await writeFile(web+'/licenses.txt',license);
   await writeFile(web+'/.nojekyll','');
   for(const {path,contents} of bundle.outputFiles){

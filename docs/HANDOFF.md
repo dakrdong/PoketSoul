@@ -1,6 +1,6 @@
 # PoketSoul 작업 인수인계 · 2026년 12월 26일
 
-[피카츄 대결](https://dakrdong.github.io/PoketSoul/) · [거북왕 직접 플레이](https://dakrdong.github.io/PoketSoul/?hero=blastoise) · [피카츄 0.25배속](https://dakrdong.github.io/PoketSoul/?speed=0.25) · [거북왕 0.25배속](https://dakrdong.github.io/PoketSoul/?hero=blastoise&speed=0.25)
+[피카츄 대결](https://dakrdong.github.io/PoketSoul/) · [거북왕 직접 플레이](https://dakrdong.github.io/PoketSoul/?hero=blastoise) · [2D 스프라이트판](https://dakrdong.github.io/PoketSoul/sprite.html) · [피카츄 0.25배속](https://dakrdong.github.io/PoketSoul/?speed=0.25) · [거북왕 0.25배속](https://dakrdong.github.io/PoketSoul/?hero=blastoise&speed=0.25)
 
 **현재 기준은 실시간 3D 전투다.** 캐릭터, 카메라, 발사체와 충돌 위치를 같은 3D 월드에서 계산한다. 피카츄로 거북왕과 대결하거나 거북왕을 직접 조작해 허수아비에 기술을 시험할 수 있다. 기존 도트 원화는 색과 선의 기준으로 남겼다. [무료 비상업 팬 프로젝트의 취지](../FAN_PROJECT.md)와 [전체 조작법](../README.md)을 함께 참고한다.
 
@@ -31,7 +31,7 @@
 | 모델 | [피카츄 36개 클립](../models/pikachu-actionmesh-game.glb), [거북왕 21개 클립](../models/blastoise-actionmesh-game.glb). 클립 수에는 대기와 이동 등도 포함된다. |
 | 모션 | [피카츄](../src/actionmesh-field.js)와 [거북왕](../src/blastoise-field.js)의 동작 선택, [재생과 혼합](../src/actionmesh-playback.js), [타이밍](../src/actionmesh-timing.js) |
 | 렌더링 | [3D 월드](../src/world3d.js), [피카츄 17색](../src/sprite-ink.js), [거북왕 21색](../src/blastoise-ink.js), [허수아비](../src/scarecrow3d.js). 셀 명암과 외곽선, 도트 해상도를 바꿔도 3D 충돌 좌표는 유지된다. |
-| 조작 | [게임 진입과 카메라](../src/main.js), [마우스 고정과 해제](../src/mouse-look.js), [입력 안내와 옵션](../src/page.html) |
+| 조작 | [게임 진입과 카메라](../src/main.js), [마우스 고정과 해제](../src/mouse-look.js), [입력 안내와 옵션](../src/page.template) |
 | 판정 | [피카츄의 접촉점](../src/contact.js), [거북왕의 궤적과 물줄기](../src/turtle-contact.js), [직접 조작 기술](../src/blastoise-play.js), [보스 권투](../src/boxing.js) |
 
 ### 주요 변경 이력
@@ -65,12 +65,19 @@
 | 파도타기 5m | 첫 적중 1,042ms | 1,333 / 1,717 / 2,192ms에 세 번 적중 |
 | 철벽 반격 | 접촉 높이 2.61m | 0.97m |
 
-직선타는 주먹별 좌우 경로를, 회전 꼬리는 목표 방향을 지나는 시각을 확인한다. 발사 뒤 구르기로 후속 동작을 취소해도 이미 날아간 물줄기는 유지된다. 로컬의 `artifacts/contact-qa/review.html`은 표본 이미지와 판정 변화 시점을 보여 주는 비교 자료다. 시뮬레이션 전체를 모든 카메라 각도에서 영상으로 검수한 기록은 아니다. 공개 빌드에 이 자료는 들어가지 않는다.
+직선타는 주먹별 좌우 경로를, 회전 꼬리는 목표 방향을 지나는 시각을 확인한다. 발사 뒤 구르기로 후속 동작을 취소해도 이미 날아간 물줄기는 유지된다. 이 수치는 시뮬레이션 로그와 표본 이미지를 비교한 결과다. 모든 카메라 각도를 영상으로 검수한 기록은 아니다. 검수 전용 HTML과 이미지는 정리했으며 위 수치와 자동 검사는 보존했다.
+
+## 최종 파일 구성
+
+- [index.html](../index.html)은 오프라인에서도 실행되는 단일 번들이다. [sprite.html](../sprite.html)은 그 파일의 2D 모드를 여는 바로가기다. 배포판도 같은 주소 규칙을 쓴다.
+- 피카츄와 거북왕의 ActionMesh 게임 모델 2개와 실제로 쓰는 도트 시트를 유지한다. 예전 3D 비교 모델, AGY 시안, 중간 프레임, 테스트 페이지와 임시 빌드는 제거했다. 과거 자료를 참조하는 제작 도구는 [정리 전 소스](https://github.com/dakrdong/PoketSoul/tree/d8e3696)에서 원본과 함께 확인한다.
+- [피카츄 33개 동작 영상](../raw/actionmesh/motions)과 [거북왕 16개 영상](../raw/blastoise/motions/v2), 모션 관련 추가 영상과 원본 목록을 유지했다. 검수용 영상은 로컬에 보존한다. 영상은 공개 게임 빌드에 포함하지 않는다.
+- 단일 파일은 약 90.8MB다. 색상 손실을 피하려고 PNG에서 WebP로 변환한 그림은 디코딩 후 RGBA 값을 대조한다. 공개판은 약 66.8MB의 분할 파일로 구성하며 가장 큰 파일은 약 8.85MB다. 전체 배포 크기와 최초 접속 때 전송되는 양은 다르다.
 
 ## 빌드와 배포
 
-1. Git LFS로 모델과 단일 HTML을 받는다. 새 환경에서는 `npm.cmd ci`로 의존성을 설치한다.
-2. `node tools/build.mjs`로 단일 `index.html`을 다시 만들고 `npm.cmd test`를 실행한다. 이번 결과는 기존 219개와 [마우스 테스트 6개](../tools/mouse-look.test.mjs)를 합쳐 **225개 통과, 실패와 건너뜀 0개**다.
+1. Git으로 저장소를 복제하고 Git LFS로 단일 HTML을 받는다. 소스 빌드에는 Python 3와 Pillow가 필요하다. 새 환경에서는 `npm.cmd ci`로 의존성을 설치한다.
+2. `node tools/build.mjs`로 단일 `index.html`을 다시 만들고 `npm.cmd test`를 실행한다. 정리 후 **283개 통과, 실패와 건너뜀 0개**다. 구형 모델에만 있던 관절 이름과 이전 원화에 의존하는 검사를 교체했다. [최종 두 모델의 57개 클립](../tools/current-rigs.test.mjs), [발과 지면의 접촉](../tools/paw-travel.test.mjs), [정본 시트 전 프레임](../tools/anime-gait.test.mjs), [마우스 동작](../tools/mouse-look.test.mjs)을 확인한다.
 3. `npm.cmd start`로 [로컬 게임](http://127.0.0.1:4317/)을 연다. 웹과 같은 분할 파일은 `node tools/build.mjs --web <새 폴더>`로 만들 수 있다. Python과 Pillow가 필요하다.
 4. 변경 파일만 선별하고 단일 HTML이 LFS로 등록됐는지 확인한 뒤 `main`을 푸시한다. `npm.cmd run publish:web`은 작업 폴더의 소스를 다시 빌드해 `gh-pages`를 생성 파일 한 커밋으로 교체한다. [배포 스크립트](../tools/publish.mjs)의 커밋 메시지에서 원본 버전을 확인한다.
 5. 공개 두 주소의 HTML이 같은 최신 앱 파일을 가리키는지, 해당 파일이 배포 브랜치와 일치하는지 확인한다.

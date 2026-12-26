@@ -47,23 +47,18 @@ function cell(sheet,x,y){
   return dst.data;
 }
 
-test('거북왕 32시점의 원본 촬영, 기본 자세, 992칸 색·경계와 실제 게임 시트를 대조한다',()=>{
+test('거북왕 32시점의 기본 자세, 992칸 색·경계와 실제 게임 시트를 대조한다',()=>{
   const atlas=PNG.sync.read(readFileSync(dir+meta.image));
   const idle=PNG.sync.read(readFileSync(dir+'idle.png'));
-  const raw=PNG.sync.read(readFileSync('raw/companion/tripo-views.png'));
   assert.deepEqual([columns,rows,views,walkCount],[32,31,8,16]);
   assert.deepEqual(pitch,[-30,0,30,60]);
   assert.deepEqual([atlas.width,atlas.height],[columns*w,rows*h]);
   assert.deepEqual([idle.width,idle.height],[views*w,pitch.length*h]);
-  assert.deepEqual([raw.width,raw.height],[2*idle.width,2*idle.height]);
   const palette=new Set(ink),html=readFileSync('index.html','utf8');
   for(const [tier,angle] of pitch.entries()){
     const game=new PNG({width:views*w,height:(walkCount+3)*h});
     for(let d=0;d<views;d++){
       const col=tier*views+d,walk=new Set(),ref=cell(idle,d,tier);
-      const shot=new PNG({width:2*w,height:2*h});
-      PNG.bitblt(raw,shot,d*2*w,tier*2*h,2*w,2*h,0,0);
-      assert.ok(shot.data.some((n,i)=>i%4===3&&n));
       let shellAtRest=0;
       for(let row=0;row<rows;row++){
         const key=[angle,d,row].join('/'),data=cell(atlas,col,row);

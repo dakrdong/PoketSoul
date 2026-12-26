@@ -24,6 +24,7 @@ function airArc(progress,[start,end],height){
 }
 
 export const rollHeight=progress=>airArc(progress,airWindows.roll,.28);
+export const rollDuration=.465;
 export const sheetRoll=player=>!!player.strides?.sheetRoll&&!player.rollSide&&!player.backstep;
 
 export const ATK_SPEC={
@@ -668,7 +669,7 @@ export class Player {
       }
     } else if(this.roll){
       const start=this.roll;
-      this.roll=Math.min(1,this.roll+dt/(this.backstep?.245:.465));
+      this.roll=Math.min(1,this.roll+dt/(this.backstep?.245:rollDuration));
       const dist=this.backstep?1.6*(retreat(start)-retreat(this.roll)):
         1.3*(Math.cos(Math.PI*start)-Math.cos(Math.PI*this.roll));
       if(this.strafing&&(this.rollSide||this.backstep))this.yaw=azimuth+Math.PI;

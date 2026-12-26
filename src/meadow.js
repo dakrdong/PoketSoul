@@ -19,7 +19,7 @@ const noise=`
     return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+1.),f.x),f.y);
   }`;
 
-function sky(scene,night) {
+function sky(scene,night,world3d) {
   const dome=new T.Mesh(new T.SphereGeometry(124,32,15),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
     uniforms:{time:{value:0}},
@@ -33,7 +33,21 @@ function sky(scene,night) {
       ${noise}
       void main() {
         vec3 d=normalize(dir);
-        ${night?nightSkyGLSL:`
+        ${night?nightSkyGLSL:world3d?`
+        // Calmer, richer anime-meadow sky so 3D characters stand out cleanly without glare
+        float height=clamp(d.y*2.5,0.,1.);
+        vec3 sky=mix(vec3(.73,.82,.75),vec3(.24,.56,.75),pow(height,.62));
+        sky=mix(sky,vec3(.16,.43,.66),clamp(d.y*1.6-.32,0.,1.));
+        float y=max(.025,d.y);
+        vec2 p=d.xz/(y+.024)*.60+vec2(.014*time,1.);
+        float n=noise(p)*.70 + noise(p*2.8)*.23 + noise(p*7.5)*.07;
+        float f=n-.58-max(0.,d.y-.32)*.55;
+        if(f>-.076 && y>.029) {
+          vec3 c=f<-.042?vec3(.63,.76,.80):f<-.004?vec3(.78,.85,.84):vec3(.88,.89,.82);
+          sky=mix(sky,c,min(1.,y*8.)*.85);
+        }
+        gl_FragColor=vec4(sky,1.);
+        `:`
         float height=clamp(d.y*2.6,0.,1.);
         vec3 sky=mix(vec3(.93,.982,.863),vec3(.321,.746,.925),pow(height,.6));
         sky=mix(sky,vec3(.226,.613,.868),clamp(d.y*1.6-.34,0.,1.));
@@ -340,7 +354,273 @@ function grass(scene,plants,night) {
 
 // Low circular brick border wall around the playable arena (`maxRadius`),
 // kept low (~0.30 m) so it clearly marks walkable bounds without blocking the camera.
-function boundaryWall(scene,hero,night) {
+function terrain3D(scene,hero,world3d){
+  const g=new T.PlaneGeometry(106,106,76,76).rotateX(-Math.PI/2);
+  const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i);
+    const coast=T.MathUtils.smoothstep(Math.hypot(x,z),11.5,24);
+    p.setY(i,coast*(1.5+1.35*Math.sin(.24*x+.17*z)+.88*Math.sin(.47*z-.135*x)+.62*Math.cos(.56*x)));
+  }
+  g.computeVertexNormals();
+  const extra={
+    uSunDir:{value:world3d.sunDir.clone()},
+    hero:{value:hero.position},
+    flash:{value:new T.Vector3()},
+    reflection:{value:new T.Vector4()},
+    centers:{value:new T.Vector3()},
+    stride:{value:new T.Vector3()},
+    sunAxis:{value:new T.Vector2()},
+    lift:{value:0},
+    charge:{value:0},
+  };
+  const mat=new T.MeshLambertMaterial({color:0xffffff});
+  mat.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,extra);
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vWorldP;\nvarying vec3 vWorldN;')
+      .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWorldP=(modelMatrix*vec4(transformed,1.)).xyz;\nvWorldN=normalize(mat3(modelMatrix)*objectNormal);');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>',`#include <common>
+        varying vec3 vWorldP,vWorldN;
+        uniform vec3 uSunDir,hero,flash;
+        uniform vec4 reflection;
+        uniform float charge;
+        ${noise}`)
+      .replace('#include <opaque_fragment>',`
+        vec2 p=vWorldP.xz;
+        float dist=length(cameraPosition-vWorldP);
+        float mist=smoothstep(9.,38.,dist);
+        float speck=hash21(floor(p*18.)/18.);
+        float tuft=noise(p*vec2(2.6,5.2));
+        float broad=.60*noise(p*.45)+.40*noise(p*vec2(1.05,1.95));
+        float shade=clamp(dot(normalize(vWorldN),uSunDir)*.55+.45,0.,1.);
+        float local=1.-smoothstep(1.2,4.6,length(p));
+        float l=.06+shade*.24+.54*broad+.05*local;
+        l+=((tuft-.5)*.14+(speck-.5)*.045)*(1.-smoothstep(5.,12.,dist));
+        // Rich, calmer 2D-RPG meadow greens (zero blinding neon glare!)
+        vec3 c=l<.39?vec3(.165,.435,.285):l<.485?vec3(.235,.505,.300):
+          l<.56?vec3(.315,.575,.315):l<.63?vec3(.390,.630,.340):l<.70?vec3(.460,.675,.365):vec3(.535,.710,.395);
+        // Subtle worn-earth arena clearing patina near center
+        float ring=smoothstep(${(maxRadius-.8).toFixed(2)},${(maxRadius+.3).toFixed(2)},length(p));
+        c=mix(c,c*vec3(.88,.84,.76),.16*ring);
+        // Real 3D ShadowMap reception from Pikachu, Blastoise, Scarecrow, Wall & Trees!
+        float sm=1.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          DirectionalLightShadow dl0=directionalLightShadows[0];
+          sm=receiveShadow?getShadow(directionalShadowMap[0],dl0.shadowMapSize,dl0.shadowIntensity,dl0.shadowBias,dl0.shadowRadius,vDirectionalShadowCoord[0]):1.;
+        #endif
+        c=mix(c*vec3(.38,.50,.56),c,sm);
+        // Distance atmospheric fog matching calmer sky
+        c=mix(c,vec3(.26,.54,.44),smoothstep(7.,24.,dist)*.45);
+        c=mix(c,vec3(.58,.74,.69),mist*.82);
+        // Combat attack flash & electric glow spill
+        float falloff=1.-smoothstep(.15,1.85,length(p-hero.xz-flash.xy));
+        c=mix(c,vec3(.96,.88,.44),flash.z*falloff*.75);
+        vec3 light=reflection.w>0.?vec3(.10,.48,.68):vec3(.48,.28,.05);
+        float halo=1.-smoothstep(.08,1.95,length(p-hero.xz));
+        c+=charge*light*floor(halo*5.+.5)*.18;
+        float spill=1.-smoothstep(.04,.94,length(p-hero.xz-reflection.xy));
+        c+=light*reflection.z*floor(spill*4.+.5)*.22;
+        gl_FragColor=vec4(clamp(c,0.,1.),1.);`)
+      .replace('#include <colorspace_fragment>','');
+  };
+  mat.customProgramCacheKey=()=>'poketsoul-terrain3d';
+  const mesh=new T.Mesh(g,mat);
+  mesh.receiveShadow=true;
+  scene.add(mesh);
+  return extra;
+}
+
+function scenery3D(scene,world3d){
+  const rng=seedRandom(2276);
+  // 1. Calmer distant mountain ridges
+  const verts=[],colors=[];
+  function tri(a,b,c,h){
+    verts.push(...a,...b,...c);
+    for(let i=0;i<3;i++)colors.push((h>>16)/255,((h>>8)&255)/255,(h&255)/255);
+  }
+  for(let row=0;row<3;row++){
+    const radius=34+row*16,ridge=[],count=220;
+    for(let j=0;j<count;j++){
+      const a=2*Math.PI*j/count;
+      const peak=2.6+row*1.45+(row*.85+1.1)*Math.sin(a*(5+row)+row*18)
+        +Math.cos(a*12-.4*row)*(row*.65+.58)+rng()*(.15+.35*row);
+      ridge.push([radius*Math.sin(a),peak,-radius*Math.cos(a)]);
+    }
+    for(let j=0;j<count;j++){
+      const a=ridge[j],b=ridge[(j+1)%count],c=[b[0],-2,b[2]],d=[a[0],-2,a[2]];
+      const color=[0x3b7d6e,0x426f86,0x516d8c][row];
+      tri(a,b,c,color);tri(a,c,d,color);
+    }
+  }
+  const ridgeGeo=new T.BufferGeometry();
+  ridgeGeo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+  ridgeGeo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  scene.add(new T.Mesh(ridgeGeo,new T.ShaderMaterial({
+    side:T.DoubleSide,
+    vertexShader:`attribute vec3 color; varying vec3 tone;
+      void main(){ vec4 world=modelMatrix*vec4(position,1.);
+        tone=mix(color,vec3(.58,.74,.69),.78*smoothstep(10.,68.,distance(cameraPosition,world.xyz)));
+        gl_Position=projectionMatrix*viewMatrix*world; }`,
+    fragmentShader:`varying vec3 tone; void main(){gl_FragColor=vec4(tone,1.);}`
+  })));
+
+  // 2. Real 3D Pine Trees & Sculpted Mossy Boulders outside the brick arena wall!
+  const propParts=[];
+  function pushProp(geo,hex){
+    const g=geo.index?geo.toNonIndexed():geo;
+    g.deleteAttribute('uv');
+    const arr=new Float32Array(g.attributes.position.count*3);
+    const col=new T.Color(hex).convertLinearToSRGB();
+    for(let i=0;i<arr.length;i+=3)col.toArray(arr,i);
+    g.setAttribute('color',new T.BufferAttribute(arr,3));
+    propParts.push(g);
+  }
+  const terrainY=(x,z)=>{
+    const coast=T.MathUtils.smoothstep(Math.hypot(x,z),11.5,24);
+    return coast*(1.5+1.35*Math.sin(.24*x+.17*z)+.88*Math.sin(.47*z-.135*x)+.62*Math.cos(.56*x));
+  };
+  // 26 3D stylized pine trees circling the meadow clearing (r = 12.6..22m)
+  for(let i=0;i<26;i++){
+    const a=i*2.39996+.4;
+    const r=12.6+rng()*9.5;
+    const x=Math.sin(a)*r,z=Math.cos(a)*r,y=terrainY(x,z)-.12;
+    const sc=.85+rng()*.65;
+    pushProp(new T.CylinderGeometry(.14*sc,.22*sc,1.1*sc,7).translate(x,y+.55*sc,z),0x5a3c28);
+    const greens=[0x235238,0x2c643f,0x357245];
+    pushProp(new T.ConeGeometry(1.15*sc,1.45*sc,8).translate(x,y+1.45*sc,z),greens[0]);
+    pushProp(new T.ConeGeometry(.90*sc,1.35*sc,8).translate(x,y+2.20*sc,z),greens[1]);
+    pushProp(new T.ConeGeometry(.60*sc,1.10*sc,7).translate(x,y+2.85*sc,z),greens[2]);
+  }
+  // 18 3D mossy fieldstone boulders just outside the brick wall
+  for(let i=0;i<18;i++){
+    const a=rng()*Math.PI*2;
+    const r=11.4+rng()*5.8;
+    const x=Math.sin(a)*r,z=Math.cos(a)*r,y=terrainY(x,z);
+    const sx=.45+rng()*.55,sy=.28+rng()*.32,sz=.42+rng()*.52;
+    pushProp(new T.DodecahedronGeometry(1,0).scale(sx,sy,sz).rotateY(rng()*6).translate(x,y+sy*.55,z),
+      i%3===0?0x6d746b:0x7d7a6c);
+  }
+  const propMat=new T.MeshLambertMaterial({vertexColors:true});
+  propMat.onBeforeCompile=shader=>{
+    shader.uniforms.uSunDir={value:world3d.sunDir.clone()};
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vWP,vWN;')
+      .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;\nvWN=normalize(mat3(modelMatrix)*objectNormal);');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vWP,vWN;\nuniform vec3 uSunDir;')
+      .replace('#include <opaque_fragment>',`
+        float shMask=1.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          DirectionalLightShadow dl0=directionalLightShadows[0];
+          shMask=receiveShadow?getShadow(directionalShadowMap[0],dl0.shadowMapSize,dl0.shadowIntensity,dl0.shadowBias,dl0.shadowRadius,vDirectionalShadowCoord[0]):1.;
+        #endif
+        float sh=mix(.58,1.,shMask);
+        float l=(dot(normalize(vWN),uSunDir)*.55+.45)*sh;
+        float band=l<.36?.62:l<.68?.86:1.04;
+        vec3 c=vColor.rgb*band;
+        float mist=smoothstep(12.,40.,length(cameraPosition-vWP));
+        c=mix(c,vec3(.58,.74,.69),mist*.78);
+        gl_FragColor=vec4(clamp(c,0.,1.),1.);`)
+      .replace('#include <colorspace_fragment>','');
+  };
+  propMat.customProgramCacheKey=()=>'poketsoul-props3d';
+  const propMesh=new T.Mesh(mergeGeometries(propParts),propMat);
+  propMesh.castShadow=true;
+  propMesh.receiveShadow=true;
+  scene.add(propMesh);
+}
+
+function grass3D(scene,plants,world3d){
+  const rng=seedRandom(541);
+  const parts=[];
+  function tuft(g,col){
+    const gg=g.index?g.toNonIndexed():g;
+    gg.deleteAttribute('uv');
+    const arr=new Float32Array(gg.attributes.position.count*3);
+    const rgb=new T.Color(col).convertLinearToSRGB();
+    for(let j=0;j<arr.length;j+=3)rgb.toArray(arr,j);
+    gg.setAttribute('color',new T.BufferAttribute(arr,3));
+    parts.push(gg);
+  }
+  function blade(x,z,h,w,a,lean,col){
+    const g=new T.PlaneGeometry(1,1,1,2);
+    for(let k=0;k<6;k++){
+      const y=.5+g.attributes.position.getY(k);
+      g.attributes.position.setXYZ(k,w*g.attributes.position.getX(k)*(y===1?.42:1)+y*y*lean,h*y,0);
+    }
+    tuft(g.rotateY(a).translate(x,-.006,z),col);
+  }
+  for(let i=0;i<900;i++){
+    const a=rng()*Math.PI*2;
+    let r=1.1+Math.pow(rng(),.6)*13.2;
+    if(r>maxRadius+.16&&r<maxRadius+1.04)r=r<maxRadius+.60?maxRadius+.12:maxRadius+1.08;
+    const x=Math.sin(a)*r,z=Math.cos(a)*r;
+    const h=(.045+.12*rng())*Math.min(1,r*.36);
+    plants.push(new T.Vector3(x,h,z));
+    // Calmer rich RPG grass tones (no blinding neon!)
+    const palette=rng()<.62?[0x38743d,0x4b873b,0x649b40]:[0x5d8d3a,0x7ca244,0xa5b459];
+    for(let q=-1;q<=1;q++){
+      blade(x+q*.034,z,h*(1-.34*Math.abs(q)),.045,rng()*.9,q*h*.44,palette[q+1]);
+    }
+  }
+  function flower(x,z,h,col){
+    plants.push(new T.Vector3(x,h,z));
+    blade(x,z,h,.023,0,.005,0x316638);
+    blade(x,z,h*.61,.041,0,-.061,0x3a7638);
+    const angle=rng()*1.34-.67;
+    for(let i=0;i<5;i++){
+      const a=i*1.2566;
+      tuft(new T.PlaneGeometry(.044,.051).rotateZ(-a).translate(.036*Math.sin(a),.036*Math.cos(a),0)
+        .rotateX(-.34).rotateY(angle).translate(x,h,z),col);
+    }
+    tuft(new T.BoxGeometry(.042,.042,.042).translate(x,h,z),0xd48e24);
+  }
+  const bouquets=[[-1.42,1.46],[2.3,1.25],[-2.43,-1.65],[2.25,-2.4],[-3.8,-4.7],[.86,-6.3]];
+  for(let i=0;i<56;i++){
+    const a=rng()*Math.PI*2;
+    let r=4+rng()*8.5;
+    if(r>maxRadius-.05&&r<maxRadius+1.15)r=r<maxRadius+.55?maxRadius-.15:maxRadius+1.25;
+    bouquets.push([Math.sin(a)*r,Math.cos(a)*r]);
+  }
+  bouquets.forEach(([x,z],i)=>{
+    for(let k=0;k<3;k++)flower(x+rng()*.44-.22,z+rng()*.33-.165,.115+.16*rng(),
+      k===1&&i%3===0?0xddb84e:i%4===2?0xd98a8e:0xe2e0c8);
+  });
+  const extra={uTime:{value:0}};
+  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  mat.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,extra);
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nuniform float uTime;\nvarying vec3 vWP;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        float sway=sin(uTime*2.1+transformed.x*.85+transformed.z*.65)*.022*clamp(transformed.y*4.,0.,1.);
+        transformed.x+=sway;`)
+      .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying vec3 vWP;')
+      .replace('#include <opaque_fragment>',`
+        float smMask=1.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          DirectionalLightShadow dl0=directionalLightShadows[0];
+          smMask=receiveShadow?getShadow(directionalShadowMap[0],dl0.shadowMapSize,dl0.shadowIntensity,dl0.shadowBias,dl0.shadowRadius,vDirectionalShadowCoord[0]):1.;
+        #endif
+        float sm=mix(.54,1.,smMask);
+        vec3 c=vColor.rgb*sm;
+        float mist=smoothstep(9.,38.,length(cameraPosition-vWP));
+        c=mix(c,vec3(.58,.74,.69),mist*.78);
+        gl_FragColor=vec4(clamp(c,0.,1.),1.);`)
+      .replace('#include <colorspace_fragment>','');
+  };
+  mat.customProgramCacheKey=()=>'poketsoul-grass3d';
+  const mesh=new T.Mesh(mergeGeometries(parts),mat);
+  mesh.receiveShadow=true;
+  scene.add(mesh);
+  return extra;
+}
+
+function boundaryWall(scene,hero,night,world3d) {
   const rIn=maxRadius+.36,rOut=rIn+.44,rMid=(rIn+rOut)*.5;
   const wallH=.27,capH=.042,seg=72;
   const parts=[];
@@ -378,9 +658,10 @@ function boundaryWall(scene,hero,night) {
     g.setAttribute('part',new T.Float32BufferAttribute(part,1));
     parts.push(g);
   }
-  // Main 3-course brick wall body + overhanging stone coping cap
+  // Main 3-course brick wall body + overhanging stone coping cap + base stone plinth
   ring(rIn,rOut,0,wallH,0);
   ring(rIn-.035,rOut+.035,wallH,wallH+capH,1);
+  if(world3d)ring(rIn-.025,rOut+.025,0,.045,1);
 
   // 16 short stone/brick posts evenly spaced every 22.5 deg for clear radial landmarks
   const posts=16;
@@ -391,6 +672,90 @@ function boundaryWall(scene,hero,night) {
     tagPart(body,2);
     const cap=new T.BoxGeometry(.62,.052,.62).rotateY(a).translate(x,.33+.026,z);
     tagPart(cap,3);
+  }
+
+  if(world3d){
+    const extra={hero:{value:hero.position},rMid:{value:rMid},uSunDir:{value:world3d.sunDir.clone()}};
+    const mat=new T.MeshLambertMaterial({color:0xffffff});
+    mat.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,extra);
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\nattribute float part;\nvarying vec3 wp,wn;\nvarying float vPart;')
+        .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nwp=(modelMatrix*vec4(transformed,1.)).xyz;\nwn=normalize(mat3(modelMatrix)*objectNormal);\nvPart=part;');
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>',`#include <common>
+          varying vec3 wp,wn;
+          varying float vPart;
+          uniform vec3 hero,uSunDir;
+          uniform float rMid;
+          ${noise}`)
+        .replace('#include <opaque_fragment>',`
+          vec3 target=hero+vec3(0.,.45,0.);
+          vec3 ray=target-cameraPosition;
+          float rayLen=max(.001,length(ray));
+          vec3 toFrag=wp-cameraPosition;
+          float proj=dot(toFrag,ray)/(rayLen*rayLen);
+          float ahead=(1.-proj)*rayLen;
+          if(proj>.04 && ahead>.62){
+            float perp=length(toFrag-ray*proj);
+            if(perp<.46){
+              vec2 px=mod(floor(gl_FragCoord.xy),2.);
+              float dither=px.x+px.y*2.;
+              float cut=(1.-smoothstep(.16,.46,perp))*3.8;
+              if(dither<cut)discard;
+            }
+          }
+          float arc=atan(wp.z,wp.x)*rMid;
+          vec2 qp=vec2(arc,wp.y);
+          vec3 n=normalize(wn);
+          float smMask=1.;
+          #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+            DirectionalLightShadow dl0=directionalLightShadows[0];
+            smMask=receiveShadow?getShadow(directionalShadowMap[0],dl0.shadowMapSize,dl0.shadowIntensity,dl0.shadowBias,dl0.shadowRadius,vDirectionalShadowCoord[0]):1.;
+          #endif
+          float sm=mix(.60,1.,smMask);
+          float sun=clamp(dot(n,uSunDir)*.55+.45,0.,1.)*sm;
+          float shade=sun<.44?.66:sun<.74?.86:1.02;
+          vec3 c;
+          if(vPart>.5 && vPart<1.5 || vPart>2.5){
+            float tile=floor(qp.x/.58);
+            float edge=fract(qp.x/.58);
+            float seam=step(edge,.045)+step(.955,edge);
+            float v=hash21(vec2(tile,floor(vPart+.5)));
+            c=mix(vec3(.62,.59,.52),vec3(.72,.68,.60),v);
+            if(n.y<.65)c*=.84;
+            if(seam>.5)c*=.65;
+            c*=shade;
+          }else{
+            float courseH=.09,brickW=.34;
+            float row=floor(qp.y/courseH);
+            float u=qp.x/brickW+mod(row,2.)*.5;
+            float col=floor(u);
+            vec2 cell=fract(vec2(u,qp.y/courseH));
+            float mortar=step(cell.x,.075)+step(.925,cell.x)+step(cell.y,.12)+step(.88,cell.y);
+            float tone=hash21(vec2(col,row+vPart*7.));
+            vec3 brick=tone<.25?vec3(.49,.27,.21):tone<.55?vec3(.57,.32,.24):
+              tone<.82?vec3(.63,.37,.27):vec3(.44,.25,.20);
+            if(vPart>1.5)brick=mix(brick,vec3(.56,.49,.41),.32);
+            c=mortar>.5?vec3(.33,.28,.24):brick;
+            float base=smoothstep(0.,.065,wp.y);
+            c=mix(c*vec3(.56,.66,.50),c,base);
+            c*=shade;
+          }
+          float dist=length(cameraPosition-wp);
+          float mist=smoothstep(9.,38.,dist);
+          c=mix(c,vec3(.26,.54,.44),smoothstep(10.,26.,dist)*.28);
+          c=mix(c,vec3(.58,.74,.69),mist*.75);
+          gl_FragColor=vec4(clamp(c,0.,1.),1.);`)
+        .replace('#include <colorspace_fragment>','');
+    };
+    mat.customProgramCacheKey=()=>'poketsoul-wall3d';
+    const mesh=new T.Mesh(mergeGeometries(parts),mat);
+    mesh.name='경기장 담장';
+    mesh.castShadow=true;
+    mesh.receiveShadow=true;
+    scene.add(mesh);
+    return mesh;
   }
 
   const mat=new T.ShaderMaterial({
@@ -489,14 +854,21 @@ function boundaryWall(scene,hero,night) {
   return mesh;
 }
 
-export function meadow(scene,hero,plants=[],night,caster) {
-  const dome=sky(scene,night);
-  const ground=terrain(scene,hero,night,caster);
-  scenery(scene,night);
-  grass(scene,plants,night);
-  const wall=boundaryWall(scene,hero,night);
+export function meadow(scene,hero,plants=[],night,caster,world3d=null) {
+  const dome=sky(scene,night,world3d);
+  const ground=world3d?terrain3D(scene,hero,world3d):terrain(scene,hero,night,caster);
+  let wind=null;
+  if(world3d){
+    scenery3D(scene,world3d);
+    wind=grass3D(scene,plants,world3d);
+  }else{
+    scenery(scene,night);
+    grass(scene,plants,night);
+  }
+  const wall=boundaryWall(scene,hero,night,world3d);
   return (t,camera,jump,charge,centers,running,impact,tip,boost,lockedTarget)=>{
     night?.update(t,centers,hero.position,camera,lockedTarget);
+    if(wind)wind.uTime.value=t;
     wall.visible=!centers;
     ground.flash.value.copy(impact);
     const yaw=hero.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw);

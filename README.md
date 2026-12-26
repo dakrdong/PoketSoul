@@ -2,7 +2,7 @@
 
 **[브라우저에서 바로 플레이](https://dakrdong.github.io/PoketSoul/)** · 키보드와 마우스가 필요합니다.
 
-3D 초원에서 도트 캐릭터를 조작하는 [무료 비상업 팬 프로젝트](FAN_PROJECT.md)입니다. 피카츄의 대기·이동·앞구르기·기본 공격·연계 마무리·충전은 모든 방향과 고도에서 같은 [3D 모델](models/pikachu-field.glb)을 실시간 도트로 그립니다. 눈, 볼과 입도 모델 표면에 포함됩니다. 거북왕은 [트리포 모델](models/companion-tripo.glb)을 8방향과 네 고도에서 촬영한 2D 시트로 대기하고 걷습니다.
+3D 초원에서 피카츄와 거북왕을 조작하는 [무료 비상업 팬 프로젝트](FAN_PROJECT.md)입니다. 기본 대결과 [거북왕 직접 플레이](https://dakrdong.github.io/PoketSoul/?hero=blastoise) 모두 [피카츄](models/pikachu-actionmesh-game.glb)와 [거북왕](models/blastoise-actionmesh-game.glb)의 게임용 모델을 실시간 3D로 그립니다. 카툰과 도트를 켜면 원화의 색과 외곽선을 적용합니다.
 
 [피카츄와 거북왕의 3면도와 모션 제작 기록](docs/TRIPO_ROKOKO.md)에서 원본과 게임 적용 범위를 확인할 수 있습니다.
 
@@ -22,7 +22,7 @@ npm.cmd start
 
 트리포 피카츄의 [네발 걷기·달리기·앞구르기 시연](http://127.0.0.1:4317/?tripo=1&dir=2&demo=gaits)을 보거나 [낮 초원](http://127.0.0.1:4317/?tripo=1)과 [밤 초원](http://127.0.0.1:4317/?tripo=1&night=1)에서 직접 조작할 수 있습니다. 화면 아래의 **카툰**과 **도트**를 각각 켜거나 끌 수 있습니다. [리깅과 조작](docs/TRIPO_ROKOKO.md#트리포-피카츄-초원-시연)을 참고하세요.
 
-공개 페이지는 `npm run publish:web`으로 갱신합니다. [배포 도구](tools/publish.mjs)가 그림과 소리를 파일로 나눈 웹용 빌드를 만들어 `gh-pages` 브랜치를 새 내용으로 교체합니다. 웹용 빌드에는 `sprite=1` 게임만 들어갑니다. 3D 모델과 비교용 그림은 빼고, 나머지 그림은 픽셀이 같은 무손실 WebP로 바꿉니다. 변환에는 `python3`와 Pillow가 필요합니다. 커밋하지 않은 변경도 빌드에 들어가므로 커밋한 뒤 실행합니다. 방문 수는 [Cloudflare Web Analytics](https://dash.cloudflare.com/?to=/:account/web-analytics)의 `dakrdong.github.io`에서 봅니다. 집계 코드는 웹용 빌드에만 들어갑니다.
+공개 페이지는 `npm run publish:web`으로 갱신합니다. [배포 도구](tools/publish.mjs)가 게임용 GLB 두 개와 그림, 소리를 포함한 정적 사이트를 만들어 `gh-pages` 브랜치에 올립니다. 웹에서는 기존 `sprite=1` 링크로 접속해도 3D로 시작합니다. 검수 전용 모델과 그림은 제외합니다. 무손실 WebP 변환에는 Python 3와 Pillow가 필요합니다. Windows에서는 `python`, 그 외에는 `python3`를 사용하며 `PYTHON` 환경 변수로 실행 경로를 지정할 수 있습니다. 작업 폴더의 변경도 빌드에 들어가므로 커밋한 뒤 실행합니다. 방문 수는 [Cloudflare Web Analytics](https://dash.cloudflare.com/?to=/:account/web-analytics)의 `dakrdong.github.io`에서 봅니다. 집계 코드는 웹용 빌드에만 들어갑니다.
 
 ## 조작과 검수
 

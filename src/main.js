@@ -24,8 +24,12 @@ import {timeHold} from './time-hold.js';
 import {impactEffects} from './impact-fx.js';
 import {battleSound} from './sound.js';
 import {Duel} from './duel.js';
-import {motionClock,turtle,tripo,actionmesh,heroName,query,contactInset} from './auto-motion.js';
+import {motionClock,turtle,tripo,actionmesh,bossActionmesh,heroName,query,contactInset} from './auto-motion.js';
 import {ACTIONMESH_MOTIONS} from './actionmesh-field.js';
+import {BLASTOISE_MOTIONS} from './blastoise-field.js';
+import {BlastoiseHero} from './blastoise-play.js';
+import {createWorld3D} from './world3d.js';
+import {createScarecrow3D} from './scarecrow3d.js';
 import {reviewMotions} from './auto-review.js';
 import vitalsArt from '../sprites/hud/vitals.png';
 import gearArt from '../sprites/hud/gear.png';
@@ -53,26 +57,38 @@ canvas.setAttribute('aria-label',document.title);
 if(review)reviewMotions();
 else startGame();
 function startGame(){
-const wantsModel=tripo||(!turtle&&query.get('sprite')!=='1');
+const turtleModel=turtle&&bossActionmesh;
+const wantsModel=tripo||turtleModel||(!turtle&&query.get('sprite')!=='1');
 const spriteField=!turtle&&!wantsModel;
 const designs=spriteField&&query.get('compare')==='abc';
 const studyMode=spriteField&&(designs||query.get('art')==='agy'||['smooth','pixel'].includes(query.get('idle')));
 const idleStudy=studyMode?{designs,side:query.get('view')==='side',normals:query.get('normals')!=='0',dots:query.get('idle')!=='smooth'}:null;
 const isNight=tripo?query.get('night')==='1':spriteField&&query.get('night')!=='0';
+const savedAnim=(()=>{try{return JSON.parse(localStorage.getItem('poketsoul.animStyle'))||{};}catch{return {};}})();
+const qFps=Number(query.get('fps')),qAngle=Number(query.get('angleStep'));
 const style={toon:query.get('toon')!=='0',dots:query.get('dots')!=='0',density:0,
-  shoulderRoll:query.get('roll')==='shoulder'};
+  spriteInk:query.get('ink')!=='0',
+  shoulderRoll:query.get('roll')==='shoulder',
+  animFps:Number.isFinite(qFps)&&query.has('fps')?Math.max(6,Math.min(60,Math.round(qFps))):(savedAnim.animFps??60),
+  angleStep:Number.isFinite(qAngle)&&query.has('angleStep')?Math.max(0,Math.min(90,Math.round(qAngle/5)*5)):(savedAnim.angleStep??0)};
 function syncFilters(){
   document.getElementById('toon').setAttribute('aria-pressed',String(style.toon));
   document.getElementById('dots').setAttribute('aria-pressed',String(style.dots));
 }
-if(tripo||actionmesh){
+if(tripo||actionmesh||turtleModel){
   if(tripo){
     document.body.classList.add('tripo');
     document.title='피카츄 · 트리포 초원';
     canvas.setAttribute('aria-label',document.title);
   }
+  if(turtleModel)document.body.classList.add('turtlePlay');
   const filters=document.getElementById('filters');
   filters.hidden=false;
+  const heroSwitch=document.getElementById('heroSwitch');
+  if(heroSwitch){
+    heroSwitch.href=turtleModel?'?hero=auto':'?hero=blastoise';
+    heroSwitch.textContent=turtleModel?'피카츄 대결':'거북왕 플레이';
+  }
   syncFilters();
   for(const b of filters.querySelectorAll('button')){
     b.onclick=()=>{
@@ -113,8 +129,36 @@ function selectHeight(deg,notify=true){
   if(notify)tell(heightLabel(deg));
 }
 showHeight();
+const animFpsInput=document.querySelector('#animFps'),animFpsVal=document.querySelector('#animFpsVal'),animFpsLabel=document.querySelector('#animFpsLabel');
+const angleStepInput=document.querySelector('#angleStep'),angleStepVal=document.querySelector('#angleStepVal'),angleStepLabel=document.querySelector('#angleStepLabel');
+function syncAnimStyle(){
+  if(animFpsInput)animFpsInput.value=String(style.animFps);
+  if(animFpsVal)animFpsVal.textContent=style.animFps>=60?'60 fps':style.animFps+' fps';
+  if(angleStepInput)angleStepInput.value=String(style.angleStep);
+  if(angleStepVal)angleStepVal.textContent=style.angleStep<=0?'연속':style.angleStep+'°';
+  canvas.dataset.animFps=String(style.animFps);
+  canvas.dataset.angleStep=String(style.angleStep);
+  try{localStorage.setItem('poketsoul.animStyle',JSON.stringify({animFps:style.animFps,angleStep:style.angleStep}));}catch{}
+}
+syncAnimStyle();
+for(const el of [animFpsInput,angleStepInput].filter(Boolean)){
+  el.addEventListener('change',()=>el.blur());
+  el.addEventListener('pointerup',()=>el.blur());
+  el.addEventListener('keydown',e=>{if(e.code==='Space'||e.code.startsWith('Arrow')){e.preventDefault();el.blur();}});
+}
+if(animFpsInput)animFpsInput.addEventListener('input',()=>{
+  style.animFps=Math.max(6,Math.min(60,Math.round(Number(animFpsInput.value))));
+  syncAnimStyle();
+});
+if(animFpsLabel)animFpsLabel.onclick=()=>{style.animFps=60;syncAnimStyle();tell('초당 프레임 · 60 fps');};
+if(angleStepInput)angleStepInput.addEventListener('input',()=>{
+  style.angleStep=Math.max(0,Math.min(90,Math.round(Number(angleStepInput.value)/5)*5));
+  syncAnimStyle();
+});
+if(angleStepLabel)angleStepLabel.onclick=()=>{style.angleStep=0;syncAnimStyle();tell('각도 끊기 · 연속');};
 const speedInput=document.querySelector('#speed'), speedVal=document.querySelector('#speedVal');
-const speedLabel=document.querySelector('#speedbar label');
+const speedLabel=document.querySelector('label[for="speed"]');
+const rateButtons=document.querySelectorAll('#rates button');
 let timeScale=1,frozen=false;
 const volume={music:.7,effects:.85};
 try{Object.assign(volume,JSON.parse(localStorage.getItem('poketsoul.volume')));}catch{}
@@ -135,22 +179,40 @@ function freeze(value){
   canvas.dataset.paused=String(frozen);
   document.getElementById('paused').hidden=!frozen||!help.hidden;
 }
-function setSpeed(v){
-  timeScale=Math.max(.1,Math.min(2,Math.round(v*20)/20));
-  if(speedInput) speedInput.value=String(timeScale);
-  if(speedVal) speedVal.textContent=timeScale.toFixed(2)+'x';
+function setSpeed(v,save=true){
+  timeScale=Number.isFinite(v)&&v>0?Math.max(.1,Math.min(2,Math.round(v*20)/20)):1;
+  style.timeScale=timeScale;
+  canvas.dataset.speed=String(timeScale);
+  if(speedInput){
+    speedInput.value=String(timeScale);
+    speedInput.setAttribute('aria-valuetext',timeScale.toFixed(2)+'배속');
+  }
+  if(speedVal) speedVal.textContent=timeScale.toFixed(2)+'×';
+  for(const b of rateButtons)b.setAttribute('aria-pressed',String(Number(b.dataset.speed)===timeScale));
+  if(save)try{localStorage.setItem('poketsoul.speed',String(timeScale));}catch{}
 }
-if(new URLSearchParams(location.search).get('speed')==='0.25')setSpeed(.25);
+// A comparison link can temporarily override the player's preferred speed.
+let startSpeed=query.get('speed');
+if(startSpeed===null)try{startSpeed=localStorage.getItem('poketsoul.speed');}catch{}
+setSpeed(Number(startSpeed),false);
+for(const b of rateButtons)b.onclick=()=>{setSpeed(Number(b.dataset.speed));b.blur();};
 if(speedInput){
   speedInput.addEventListener('input',()=>setSpeed(parseFloat(speedInput.value)));
-  speedInput.addEventListener('change',()=>speedInput.blur());
   speedInput.addEventListener('pointerup',()=>speedInput.blur());
-  speedInput.addEventListener('keydown',e=>{if(e.code==='Space'||e.code.startsWith('Arrow')){e.preventDefault();speedInput.blur();}});
+  speedInput.addEventListener('keydown',e=>{
+    if(e.code.startsWith('Arrow')||['Home','End','PageUp','PageDown','Space'].includes(e.code))e.stopPropagation();
+  });
 }
 if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
-const player=new Player(undefined,{strafe:spriteField||wantsModel,faceSprint:(spriteField||actionmesh)&&!studyMode,lockStrafe:actionmesh&&!studyMode});
+const player=new Player(undefined,{strafe:!turtle&&(spriteField||wantsModel),faceSprint:(spriteField||actionmesh)&&!studyMode,lockStrafe:actionmesh&&!studyMode});
+const heroTurtle=turtleModel?new BlastoiseHero(player):null;
+if(heroTurtle){
+  // Spawn a sparring target ahead so playable Blastoise can immediately test every move!
+  player.yaw=Math.PI;
+  player.combat.targets.push(new Opponent(0,-3.6,0));
+}
 const stage=pixelStage(scene,canvas,camera);
 const drawBarrier=player.strafe?barrierEffect(scene,spriteField):null;
 const drawOrbs=player.orbs?orbEffects(stage):null;
@@ -207,7 +269,7 @@ function placeBoss(){
   player.followCamera=true;
 }
 placeBoss();
-const {root,display,displayModel,silhouette,displayTarget,ready,caster}=sprites(scene,canvas,night,spriteField||tripo||actionmesh,idleStudy);
+const {root,dummy,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,ready,caster}=sprites(scene,canvas,night,spriteField||tripo||actionmesh||turtleModel,idleStudy);
 const updateHud=battleHud();
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impactEffects(stage),duel=new Duel();
@@ -216,27 +278,44 @@ const veil=document.querySelector('#veil'),pain=document.querySelector('#pain'),
 const banner=document.querySelector('#banner'),again=document.querySelector('#again');
 let curtain=0,ache=0,spark=0,dash=0,finale=false;
 const plants=[];
-const field=meadow(scene,root,plants,night,caster),fx=particles(stage,plants,!night);
+let output;
+try{ output=pixelRenderer(canvas); }
+catch(error) { document.querySelector('#error').hidden=false; throw error; }
+// True Unified 3D World Mode when running 3D ActionMesh Pikachu or 3D Blastoise (daytime world).
+const useWorld3D=(actionmesh||turtleModel)&&!isNight;
+const world3d=useWorld3D?createWorld3D(scene,output.renderer,style):null;
+const scarecrow3d=useWorld3D?createScarecrow3D(scene,world3d,style):null;
+const field=meadow(scene,root,plants,night,caster,world3d),fx=particles(stage,plants,!night);
 const slash=attackTrails(stage);
 const discharge=electricFX(stage);
 let previewCombo=0,previewStrong=false,previewLevel=0,showTrails=true;
 const impact=new T.Vector3();
-let output;
-try{ output=pixelRenderer(canvas); }
-catch(error) { document.querySelector('#error').hidden=false; throw error; }
 const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
-let drawModel;
-const modelReady=!wantsModel?Promise.resolve():
+let drawModel,drawBoss;
+const heroReady=!wantsModel?Promise.resolve(null):
+  turtleModel?import('./blastoise-field.js').then(({blastoiseField})=>blastoiseField(output.renderer,{...caster,...night?.uniforms},style,useWorld3D?scene:null,world3d)):
   tripo?import('./tripo-field.js').then(({tripoField})=>tripoField(output.renderer,{...caster,...night?.uniforms},style)):
-  actionmesh?import('./actionmesh-field.js').then(({actionmeshField})=>actionmeshField(output.renderer,{...caster,...night?.uniforms},style)):
+  actionmesh?import('./actionmesh-field.js').then(({actionmeshField})=>actionmeshField(output.renderer,{...caster,...night?.uniforms},style,useWorld3D?scene:null,world3d)):
   ready.then(()=>modelMotion(output.renderer))
   .catch(error=>console.warn('피카츄 모델을 불러오지 못해 기존 시트를 사용합니다.',error));
+const bossReady=encounter&&bossActionmesh
+  ?import('./blastoise-field.js').then(({blastoiseField})=>blastoiseField(output.renderer,null,style,useWorld3D?scene:null,world3d))
+    .catch(error=>{console.warn('거북왕 3D 모델을 불러오지 못해 기존 시트를 사용합니다.',error);return null;})
+  :Promise.resolve(null);
+const modelReady=Promise.all([heroReady,bossReady]).then(([hero,bossField])=>{
+  if(turtleModel&&hero){
+    const fn=(p,time,dir,pitchDeg,compare,show,action,st,preview,cont,customPose,wEx)=>hero.renderHero(p,time,dir,pitchDeg,compare,show,preview?.clip,customPose,wEx);
+    fn.strides=hero.strides;
+    return {hero:fn,boss:null};
+  }
+  return {hero,boss:bossField?.renderBoss??null};
+});
 
 const practiceTarget=turtle?new Opponent(0,3.24,Math.PI):null;
 let tracking=turtle&&query.get('look')==='1',headTurn=0;
 const homeRange=turtle?12.64:tripo?5.25:dueling?6.9:6.32;
 // Behind the hero, a little above the shoulder, with the boss ahead.
-const homeAz=dueling?Math.atan2(startPosition.x-boss.position.x,startPosition.z-boss.position.z):0,homeElevation=.18;
+const homeAz=dueling?Math.atan2(startPosition.x-boss.position.x,startPosition.z-boss.position.z):heroTurtle?.32:0,homeElevation=heroTurtle?.26:.18;
 const framingWidth=.91;
 let mode=turtle?3:0, t=0,az=homeAz,range=homeRange,drag=null, orbit=false;
 if(/^[0-7]$/.test(query.get('dir')))az=-Number(query.get('dir'))*Math.PI/4;
@@ -248,7 +327,9 @@ function compareViews(show){
   if(show)focus.copy(player.position.set(0,0,0));
 }
 let previous=0, noticeTimer, orbitDelay=0;
-if(dueling)elevation=homeElevation;
+// A Blastoise motion comparison can specify the same pitch as the sheet.
+const useHomePitch=dueling||heroTurtle&&!(query.has('demo')&&query.has('pitch'));
+if(useHomePitch)elevation=homeElevation;
 const focus=startPosition.clone(), eye=new T.Vector3(), look=new T.Vector3();
 if(designs){
   centers.set(-1.82,0,1.82);
@@ -290,8 +371,8 @@ function resize(){
   // Match the camera pullback in portrait windows. At the default zoom
   // every dot of the live face must have at least one screen sample.
   const samples=turtle&&mode===3?Math.min(864,Math.ceil(392*Math.max(1,(tracking?1.16:framingWidth)*innerHeight/innerWidth))):0;
-  output.resize(mode,wantsModel && mode===0 ? Math.ceil(180*framingWidth) : 0,
-    idleStudy?Math.min(1080,innerHeight*devicePixelRatio):(tripo||actionmesh)?Math.min(900,Math.max(360,innerHeight)):samples);
+  output.resize(mode,wantsModel && !turtle && mode===0 ? Math.ceil(180*framingWidth) : 0,
+    idleStudy?Math.min(1080,innerHeight*devicePixelRatio):(tripo||actionmesh||turtleModel)?Math.min(900,Math.max(360,innerHeight)):samples);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -320,20 +401,32 @@ function toggleLock(){
   const subject=player.combat.targets[0];
   if(frozen||sheet||!ruler.hidden||!subject?.hp)return;
   const on=lockOn.toggle(subject);
-  player.lockTarget=on&&subject.isBoss?subject:null;
+  player.lockTarget=on&&(subject.isBoss||!!heroTurtle)?subject:null;
   if(player.lockTarget){
     orbit=false;
-    player.followCamera=true;
-  }
+    if(!heroTurtle)player.followCamera=true;
+    tell('락온');
+  }else if(heroTurtle)tell('락온 해제');
 }
 function practice(){
   clearLock();
   previewMotion=false;
   previewClip=null;
   if(motionSelect)motionSelect.value='';
-  if(turtle){
+  if(turtle&&!heroTurtle){
     tracking=!tracking;
     resize();
+    return;
+  }
+  if(heroTurtle){
+    if(player.combat.targets.length){
+      player.combat.targets.length=0;
+      tell('허수아비 해제');
+    }else{
+      const yaw=az+Math.PI;
+      player.combat.targets.push(new Opponent(player.position.x+3.4*Math.sin(yaw),player.position.z+3.4*Math.cos(yaw),yaw+Math.PI));
+      tell('허수아비 소환 · 좌클릭/J 권투 · 우클릭/U 강타 · E/R/T/G 기술');
+    }
     return;
   }
   player.orbs?.sync(null);
@@ -366,13 +459,19 @@ function reset(){
   previewCombo=0;
   compareViews(false);
   player.reset();
+  heroTurtle?.reset();
+  if(heroTurtle){
+    player.yaw=Math.PI;
+    player.combat.targets.push(new Opponent(0,-3.6,0));
+  }
   placeBoss();
   player.position.copy(startPosition);
   focus.copy(player.position);
   duel.reset();pace.reset();impacts.clear();sound.clear();
   ache=spark=dash=0;finale=false;player.fade=0;
   az=homeAz;viewDir=undefined;selectHeight(initialDegrees,false);
-  if(dueling)elevation=homeElevation;range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
+  if(useHomePitch)elevation=homeElevation;
+  range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
   if(patternPreview&&!query.has('dir'))toggleLock();
   keys.clear();
 }
@@ -413,18 +512,22 @@ const finishButton=document.querySelector('#finish');
 finishButton.onclick=()=>{playCombo(5);toggle(false);finishButton.blur();};
 const comboButton=document.querySelector('#combo');
 comboButton.onclick=()=>{playCombo();toggle(false);comboButton.blur();};
-const demo=query.get('demo');
+const demo=query.get('demo'),bossDemo=query.get('bossDemo');
 let previewMotion=tripo&&/^(gaits|walk|run|roll)$/.test(demo);
-const actionIds=new Set(ACTIONMESH_MOTIONS.map(([id])=>id));
-let previewClip=actionmesh&&actionIds.has(demo)?demo:null;
+const activeMotionList=turtleModel?BLASTOISE_MOTIONS:ACTIONMESH_MOTIONS;
+const actionIds=new Set(activeMotionList.map(([id])=>id));
+const bossIds=new Set(BLASTOISE_MOTIONS.map(([id])=>id));
+let previewClip=(actionmesh||turtleModel)&&actionIds.has(demo)?demo:null;
+let previewBossClip=encounter&&bossActionmesh&&bossIds.has(bossDemo)?bossDemo:null;
 const motionRow=document.querySelector('#motionShowcase');
 const motionSelect=document.querySelector('#motionSelect');
 const motionPlay=document.querySelector('#motionPlay');
-if(actionmesh&&motionRow&&motionSelect&&motionPlay){
+if((actionmesh||turtleModel)&&motionRow&&motionSelect&&motionPlay){
   motionRow.hidden=false;
+  const label=`${heroName} ${activeMotionList.length}종 모션 선택 (실시간 조작)`;
   motionSelect.replaceChildren(
-    new Option('33종 모션 선택 (실시간 플레이)', ''),
-    ...ACTIONMESH_MOTIONS.map(([id,label])=>new Option(`${id} — ${label}`, id))
+    new Option(label, ''),
+    ...activeMotionList.map(([id,desc])=>new Option(`${id} — ${desc}`, id))
   );
   if(previewClip)motionSelect.value=previewClip;
   const syncShowcase=()=>{
@@ -440,9 +543,37 @@ if(actionmesh&&motionRow&&motionSelect&&motionPlay){
   };
   motionPlay.onclick=()=>{
     if(previewClip){previewClip=null;motionSelect.value='';tell('직접 조작 복귀');}
-    else{previewClip=motionSelect.value||'run';motionSelect.value=previewClip;freeze(false);tell('3D 모션 시연 · '+previewClip);}
+    else{previewClip=motionSelect.value||(turtleModel?'shell_01_sweep_retract':'run');motionSelect.value=previewClip;freeze(false);tell('3D 모션 시연 · '+previewClip);}
     syncShowcase();
     motionPlay.blur();
+  };
+}
+const bossRow=document.querySelector('#bossShowcase');
+const bossSelect=document.querySelector('#bossSelect');
+const bossPlay=document.querySelector('#bossPlay');
+if(encounter&&bossActionmesh&&bossRow&&bossSelect&&bossPlay){
+  bossRow.hidden=false;
+  bossSelect.replaceChildren(
+    new Option('거북왕 21종 모션 선택 (AI 패턴)', ''),
+    ...BLASTOISE_MOTIONS.map(([id,desc])=>new Option(`${id} — ${desc}`, id))
+  );
+  if(previewBossClip)bossSelect.value=previewBossClip;
+  const syncBossShowcase=()=>{
+    bossPlay.textContent=previewBossClip?'중지':'시연';
+    bossPlay.setAttribute('aria-pressed',String(!!previewBossClip));
+  };
+  syncBossShowcase();
+  bossSelect.onchange=()=>{
+    previewBossClip=bossSelect.value||null;
+    if(previewBossClip){freeze(false);tell('거북왕 3D 시연 · '+previewBossClip);}
+    syncBossShowcase();
+    bossSelect.blur();
+  };
+  bossPlay.onclick=()=>{
+    if(previewBossClip){previewBossClip=null;bossSelect.value='';tell('거북왕 AI 복귀');}
+    else{previewBossClip=bossSelect.value||'hammer_slam';bossSelect.value=previewBossClip;freeze(false);tell('거북왕 3D 시연 · '+previewBossClip);}
+    syncBossShowcase();
+    bossPlay.blur();
   };
 }
 if(!turtle&&/^(combo|heavy[1-5])$/.test(demo)){
@@ -459,6 +590,7 @@ function strike(){
   previewMotion=false;
   previewClip=null;
   if(motionSelect)motionSelect.value='';
+  if(heroTurtle){heroTurtle.lightAttack(keys,az);return;}
   player.lightAttack(keys,az);
 }
 // The browser hides and holds the pointer, so the mouse only looks around.
@@ -495,6 +627,24 @@ addEventListener('keydown',e=>{
     return;
   }
   if(frozen&&/^(Key[JUYN]|Space)$/.test(e.code))return;
+  // Playable 3D Blastoise (?hero=blastoise) direct combat & skill controls!
+  if(heroTurtle){
+    if(previewClip&&/^(Key[WASDJUERTGFKN]|Space|Arrow)/.test(e.code)){
+      previewClip=null;
+      if(motionSelect)motionSelect.value='';
+      if(motionPlay){motionPlay.textContent='시연';motionPlay.setAttribute('aria-pressed','false');}
+    }
+    if(e.code==='KeyQ'){if(!e.repeat)toggleLock();return;}
+    if(e.code==='KeyF'){if(!e.repeat&&!frozen)heroTurtle.startGuard(az);return;}
+    if(e.code==='KeyE'){if(!e.repeat&&!frozen)heroTurtle.startWater();return;}
+    if(e.code==='Space'){e.preventDefault();if(!e.repeat&&!frozen)heroTurtle.roll(keys,az);return;}
+    if(e.code==='KeyJ'){if(!e.repeat&&!frozen)heroTurtle.lightAttack(keys,az);return;}
+    if(e.code==='KeyU'){if(!e.repeat&&!frozen)heroTurtle.heavyAttack(keys,az);return;}
+    if(e.code==='KeyR'){if(!e.repeat&&!frozen)heroTurtle.triggerSkill('hydro',keys,az);return;}
+    if(e.code==='KeyT'){if(!e.repeat&&!frozen)heroTurtle.triggerSkill('surf',keys,az);return;}
+    if(e.code==='KeyG'){if(!e.repeat&&!frozen)heroTurtle.triggerSkill('shell',keys,az);return;}
+    if(e.code==='KeyK'){if(!e.repeat&&!frozen)heroTurtle.triggerSkill('stun',keys,az);return;}
+  }
   // One charge clock, two keys: E sits under the hand that moves.
   if(!turtle&&e.code==='KeyE'){
     previewMotion=false;
@@ -547,11 +697,15 @@ addEventListener('keydown',e=>{
       }else if(idleStudy){
         idleStudy.dots=!idleStudy.dots;
         tell(idleStudy.dots?'도트':'원본');
-      }else if(tripo||actionmesh){
+      }else if(tripo||actionmesh||turtleModel){
         if(style.dots)style.density=(style.density+1)%3;
         style.dots=true;
         syncFilters();
-        tell(['기본 도트 (144×104)','고밀도 도트 (216×156)','초고밀도 도트 (288×208)'][style.density]);
+        tell(useWorld3D
+          ?['기본 3D 도트 (300p)','고밀도 3D 도트 (400p)','초고밀도 3D 도트 (520p)'][style.density]
+          :turtleModel
+          ?['기본 도트 (288×300)','고밀도 도트 (384×400)','초고밀도 도트 (576×600)'][style.density]
+          :['기본 도트 (144×104)','고밀도 도트 (216×156)','초고밀도 도트 (288×208)'][style.density]);
       }else{mode=(mode+1)%output.levels;resize();tell(canvas.width+' × '+canvas.height);}
       break;
     case 'Space':player.dodge(keys,az);if(player.parrying)previewCombo=0;break;
@@ -569,16 +723,20 @@ addEventListener('keydown',e=>{
   }
 });
 addEventListener('keyup',e=>{
+  if(heroTurtle){
+    if(e.code==='KeyF')heroTurtle.endGuard();
+    if(e.code==='KeyE')heroTurtle.releaseWater(keys,az);
+  }
   if(e.code==='KeyF')player.endGuard();
   keys.delete(e.code==='KeyE'?'KeyY':e.code);
 });
-addEventListener('blur',()=>{player.endGuard();keys.clear();drag=null;canvas.classList.remove('moving');});
+addEventListener('blur',()=>{heroTurtle?.endGuard();player.endGuard();keys.clear();drag=null;canvas.classList.remove('moving');});
 canvas.addEventListener('pointerdown',e=>{
   sound.open();
   // Closing the panel is not an attack. Hold back the mousedown as well.
   if(!help.hidden){e.preventDefault();toggle(false);capture();return;}
   if(sheet) reset();
-  if(!turtle&&e.button===1){
+  if((!turtle||heroTurtle)&&e.button===1){
     e.preventDefault();
     toggleLock();
     return;
@@ -597,8 +755,12 @@ canvas.addEventListener('pointerdown',e=>{
 // A second button pressed during the first sends no pointerdown of its own.
 // Both attacks sit on the mouse, so read such presses here.
 canvas.addEventListener('mousedown',e=>{
-  if(turtle||frozen||!ruler.hidden)return;
-  if(e.button===2){previewMotion=false;player.heavyAttack(keys,az);}
+  if((turtle&&!heroTurtle)||frozen||!ruler.hidden)return;
+  if(e.button===2){
+    previewMotion=false;previewClip=null;if(motionSelect)motionSelect.value='';
+    if(heroTurtle)heroTurtle.heavyAttack(keys,az);
+    else player.heavyAttack(keys,az);
+  }
   else if(e.button===0&&e.buttons&2&&looking())strike();
 });
 canvas.addEventListener('pointermove',e=>{
@@ -613,7 +775,7 @@ canvas.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointerup',e=>{
   if(!drag||drag.id!==e.pointerId)return;
-  if(!frozen&&!turtle&&!drag.moved&&ruler.hidden&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=6&&drag.btn===0)strike();
+  if(!frozen&&(!turtle||heroTurtle)&&!drag.moved&&ruler.hidden&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=6&&drag.btn===0)strike();
   drag=null;canvas.classList.remove('moving');
 });
 canvas.addEventListener('lostpointercapture',()=>{drag=null;canvas.classList.remove('moving');});
@@ -658,7 +820,15 @@ function tick(now){
   }
   const wasRolling=player.strafe&&player.roll>0;
   if(boss)boss.water.disabled=sheet||!ruler.hidden;
-  const dt=frozen?0:player.advance(pace.advance(rawDt*timeScale),keys,az);
+  const moveKeys=heroTurtle?.busy?new Set():keys;
+  const dt=frozen?0:player.advance(pace.advance(rawDt*timeScale),moveKeys,az);
+  if(heroTurtle&&!frozen){
+    heroTurtle.advance(dt,keys,az);
+    if(heroTurtle.event){tell(heroTurtle.event);heroTurtle.event=null;}
+    // Respawn defeated training dummy automatically after 2s so combos never run dry
+    const t0=player.combat.targets[0];
+    if(t0&&t0.hp<=0&&t0.hitAge>1.8){t0.hp=t0.maxHp;t0.shock=t0.stun=0;}
+  }
   const events=observe(player,boss);
   const gapToBoss=boss?boss.position.distanceTo(player.position):Infinity;
   pace.react(events,1-T.MathUtils.smoothstep(gapToBoss,3,12));
@@ -732,11 +902,11 @@ function tick(now){
   const frameWide=strong>=2 && showTrails
     ? T.MathUtils.smoothstep(player.atkT,0,pilot.atk_heavy.impact)*
       (1-T.MathUtils.smoothstep(player.atkT,.64,1)):0;
-  eye.y=(turtle?1.92:.97)-.136*player.speed-.46*frameWide;
+  eye.y=(turtle?1.92:.97)-.136*player.speed-.46*frameWide+(heroTurtle?player.height*.55:0);
   const pullback=frameWide?(electric[strong].reach-1.8)*frameWide*(1.1+2.4*Math.max(0,Math.sin(elevation))):0;
   // Fall back a little at a run and close in again when the hero stops.
   dash=T.MathUtils.damp(dash,dueling&&player.runningForward?1:0,3.2,dt);
-  let distance=ruler.hidden?(range+pullback+.85*dash+training*1.25)*Math.max(1,(sheet?(turtle?2.26:1.78):tracking?1.16:framingWidth)/camera.aspect)
+  let distance=ruler.hidden?(range+pullback+.85*dash+training*1.25+(heroTurtle?player.height*1.35:0))*Math.max(1,(sheet?(turtle?2.26:1.78):tracking?1.16:framingWidth)/camera.aspect)
     :measureRange*Math.max(1,.6/camera.aspect,480/innerHeight);
   let cameraPitch=wantsModel?orbitPitch(elevation,eye.y,distance):elevation;
   const shell=target?.water?.shell?target.water:null;
@@ -772,7 +942,8 @@ function tick(now){
     canvas.dataset.bodyDir=canvas.dataset.headDir=state.dir;
   }
   const action=state.motion.clip;
-  const shownMotion=player.guarding?'guard':player.parrying?'parry':player.backstep?'backstep':preview?.motion??(spriteField&&action==='run'&&(studyMode?player.runBlend<.5:!player.runningForward)?'walk':drawModel && action==='run' && player.runBlend<.5?'walk':action);
+  const turtlePose=heroTurtle?heroTurtle.pose(t):null;
+  const shownMotion=heroTurtle?(preview?.clip??turtlePose.clip):player.guarding?'guard':player.parrying?'parry':player.backstep?'backstep':preview?.motion??(spriteField&&action==='run'&&(studyMode?player.runBlend<.5:!player.runningForward)?'walk':drawModel && action==='run' && player.runBlend<.5?'walk':action);
   if(canvas.dataset.motion!==shownMotion)canvas.dataset.motion=shownMotion;
   canvas.dataset.cel=state.motion.rearFrame??state.motion.index;
   const snapped=drawModel?modelPitchDegrees(actorPitch,viewPitch):elevations[state.pitch];
@@ -790,18 +961,19 @@ function tick(now){
     root.position.z+=state.motion.z;
   }
   root.rotation.y=player.yaw;
-  const useModel=drawModel&&(actionmesh||!action.startsWith('power')&&(tripo||!player.dead&&!player.drink&&!player.hit&&(action==='idle'||action==='run'||action==='roll'||action==='charge'||!!player.atk||action==='atk4')));
+  const useModel=drawModel&&(actionmesh||turtleModel||!action.startsWith('power')&&(tripo||!player.dead&&!player.drink&&!player.hit&&(action==='idle'||action==='run'||action==='roll'||action==='charge'||!!player.atk||action==='atk4')));
   const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?(designs&&!idleStudy.side?0:2):viewDir;
   if(turtle){
     headTurn=state.motion.index===0?lookStep(player,subject,headTurn):0;
     if(canvas.dataset.look!==String(headTurn))canvas.dataset.look=headTurn;
   }
   display(state,sheet?centers:null,glow,showTrails?player:null,useModel,headTurn,t,player);
+  if(heroTurtle)root.material.uniforms.steel.value=heroTurtle.steel;
   const screwHeight=action==='sideRoll'?screwLift(player.roll):0;
   root.position.y=player.height+(preview?.height??0)+screwHeight+(state.motion.lift??0);
   if(canvas.dataset.pitch!==String(shownPitch))canvas.dataset.pitch=shownPitch;
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
-  const source=tripo?'tripo':actionmesh?'actionmesh':useModel?'model':'sprite';
+  const source=tripo?'tripo':(actionmesh||turtleModel)?'actionmesh':useModel?'model':'sprite';
   if(canvas.dataset.source!==source)canvas.dataset.source=source;
   const dir=subject?facing(subject.yaw,az,subject.isBoss?bossDir:undefined):0;
   const gaze=subject?.isBoss?subject.gaze(subject,player,dt,az,dir):null;
@@ -872,6 +1044,13 @@ function tick(now){
     camera.position.add(push);
     look.add(push);
   }
+  if(heroTurtle&&heroTurtle.shake>0&&!sheet){
+    const u=heroTurtle.shakeTime/.20,amp=distance*2*tanHalfFov/180*heroTurtle.shake*u;
+    const dx=amp*Math.cos(u*24),dy=amp*Math.sin(u*28)*.75;
+    const push=new T.Vector3(Math.cos(az)*dx,dy,-Math.sin(az)*dx);
+    camera.position.add(push);
+    look.add(push);
+  }
   camera.lookAt(look);
   camera.updateMatrixWorld();
   if(!ruler.hidden){
@@ -887,9 +1066,31 @@ function tick(now){
   const tip=slash(state,player,showTrails&&!sheet&&!turtle);
   field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered,locked?target.position:null);
   // The live shadow uses the light directions just updated by the field.
-  if(useModel)drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing);
-  if(player.hit&&(target?.water?.outcome==='hit'||target?.water?.curtainResult==='hit'||target?.water?.slamResult==='hit'||player.hitVertical)){
-    root.material.uniforms.charge.value+=3.5*Math.max(0,1-player.hit/.35);
+  const heroHitGlow=(player.hit&&(target?.water?.outcome==='hit'||target?.water?.curtainResult==='hit'||target?.water?.slamResult==='hit'||player.hitVertical))
+    ?3.5*Math.max(0,1-player.hit/.35):0;
+  if(useModel){
+    const wHero={y:root.position.y,charge:glow+heroHitGlow,boost:combat.powered,steel:heroTurtle?heroTurtle.steel:-1,az};
+    drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing,turtlePose,wHero);
+  }
+  if(heroTurtle&&!sheet)heroTurtle.drawFX(stage);
+  if(!useWorld3D&&heroHitGlow>0)root.material.uniforms.charge.value+=heroHitGlow;
+  if(drawBoss&&subject?.isBoss){
+    const bossPitchDeg=T.MathUtils.clamp(T.MathUtils.radToDeg(cameraPitch),-25,60);
+    const du=dummy.material.uniforms;
+    const bossClip=drawBoss(subject,t,dir,bossPitchDeg,displayBossModel,previewBossClip,gaze?.degrees??0,{
+      steel:du.steel.value,charge:du.charge.value,cover,az
+    });
+    canvas.dataset.bossSource='actionmesh';
+    if(canvas.dataset.bossMotion!==bossClip)canvas.dataset.bossMotion=bossClip;
+  }else if(drawBoss&&useWorld3D){
+    drawBoss(null,t,0,0,displayBossModel,null,0,null);
+  }else if(subject?.isBoss){
+    canvas.dataset.bossSource='sprite';
+  }
+  if(useWorld3D){
+    scarecrow3d.update(subject,t,az);
+    setWorld3D(!!useModel,true);
+    canvas.dataset.world='3d';
   }
   if(showTrails&&!sheet)fx(t,dt,player,camera,screwHeight>.03);
   else fx(t,dt,{...player,atk:null,landing:null},camera);
@@ -924,13 +1125,15 @@ function tick(now){
   // Last, so that no effect on the body covers it.
   markLock(frozen?0:rawDt,!sheet&&!player.dead&&(locked||state.look)?target:null,dir,pitch);
   stage.end();
-  output.render(scene,camera);
+  if(world3d)world3d.render(camera);
+  else output.render(scene,camera);
   requestAnimationFrame(tick);
 }
-modelReady.then(draw=>{
+modelReady.then(({hero,boss:bossRenderer})=>{
   if(patternPreview&&!query.has('dir'))toggleLock();
-  drawModel=draw;
-  if(draw)player.strides=draw.strides??modelStrides;
+  drawModel=hero;
+  drawBoss=bossRenderer;
+  if(hero)player.strides=hero.strides??modelStrides;
   requestAnimationFrame(tick);
 },error=>{
   document.querySelector('#error').hidden=false;

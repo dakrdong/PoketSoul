@@ -651,12 +651,13 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
   });
   const history=[];
   let modelTarget,showTrail;
-  function displayModel(center,ground,front,back,trail){
+  function displayModel(center,ground,front,back,trail,cellW,cellH){
     modelTarget=center;
     function bind(node,frame){
       const u=node.material.uniforms;
       u.atlas.value=frame.texture;
       u.index.value.set(0,0,1,1);
+      if(cellW&&cellH)u.cellSize.value.set(cellW,cellH);
       // A higher resolution render still occupies the same field cell.
       u.padding.value=u.cellSize.value.y-7-(frame.texture.userData.contactRow??ground);
     }
@@ -670,6 +671,14 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
       node.position.copy(pos);
       node.visible=true;
     });
+  }
+  function displayBossModel(frame,cellW,cellH,groundRow){
+    const u=dummy.material.uniforms;
+    u.atlas.value=frame.texture;
+    u.index.value.set(0,0,1,1);
+    u.cellSize.value.set(cellW,cellH);
+    u.padding.value=cellH-7-(frame.texture.userData.contactRow??groundRow);
+    u.useRelief.value=0;
   }
   function display(state,centers,charge,player,live=false,headTurn=0,time=0,actor=null) {
     showEchoes?.(centers?null:player);
@@ -794,5 +803,9 @@ export function sprites(scene,canvas,night,castSheet=false,idleStudy=null) {
     if(!data.includes(1))return null;
     return {mask:{data,w:width,h:height},x:-width/2,y:7+padding-height,w:width,h:height,k:2,pixels};
   }
-  return {root,display,displayModel,silhouette,displayTarget,ready,caster};
+  function setWorld3D(hideHero,hideTarget){
+    if(hideHero)root.visible=left.visible=right.visible=false;
+    if(hideTarget)dummy.visible=shadow.visible=false;
+  }
+  return {root,dummy,shadow,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,ready,caster};
 }

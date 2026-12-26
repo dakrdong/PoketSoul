@@ -1,51 +1,33 @@
-import {Vector3,BufferGeometry,Float32BufferAttribute,LineSegments,LineBasicMaterial} from 'three';
+import {Vector3} from 'three';
+import {ice,gold,streak,star} from './pixel-stage.js';
 
-// World-space streaks and spark spokes share the scene depth buffer. The
-// shell, cannons, grass and opponent can all hide the far side of a stroke.
-function handEffects(scene){
-  const geometry=new BufferGeometry();
-  const positions=new Float32BufferAttribute(new Float32Array(384*3),3);
-  const colors=new Float32BufferAttribute(new Float32Array(384*3),3);
-  geometry.setAttribute('position',positions);
-  geometry.setAttribute('color',colors);
-  const lines=new LineSegments(geometry,new LineBasicMaterial({
-    vertexColors:true,depthTest:true,depthWrite:false,transparent:true
-  }));
-  lines.frustumCulled=lines.visible=false;
-  scene.add(lines);
-  let n=0;
-  function vertex(p,x,y,z,glint){
-    positions.setXYZ(n,p.x+x,p.y+y,p.z+z);
-    colors.setXYZ(n++,.43+.57*glint,.83+.17*glint,1);
-  }
-  function show(){
-    geometry.setDrawRange(0,n);
-    positions.needsUpdate=colors.needsUpdate=true;
-    lines.visible=n>0;
-  }
+function handEffects(stage){
   return {
-    clear(){n=0;lines.visible=false;},
     streak(trail){
       for(let i=1;i<trail.length;i++){
         const u=i/trail.length;
-        for(const offset of [-.045,0,.045]){
-          vertex(trail[i-1].p,0,offset*(u-.1),0,u*.5);
-          vertex(trail[i].p,0,offset*u,0,u);
+        for(const offset of [-.055,0,.055]){
+          const a=trail[i-1].p,b=trail[i].p;
+          const start=stage.project(a,a.y+offset*(u-.1)),end=stage.project(b,b.y+offset*u);
+          streak(stage.over(end.depth),start,end,Math.max(.6,end.scale*u*(offset?.026:.084)),ice);
         }
       }
-      show();
     },
     spark(p,yaw,u){
       if(u>=.58)return;
-      const c=Math.cos(yaw),s=Math.sin(yaw);
+      const c=Math.cos(yaw),s=Math.sin(yaw),at=stage.project(p);
+      if(at.depth<=.4)return;
+      stage.emit?.(p,'parry',1.32*(1-u/.58)**2,2.3);
+      if(u<.22)star(stage.skin(at),at.x,at.y,.24*at.scale*(1-u/.22),gold[7]);
       for(let i=0;i<12;i++){
         const a=i*Math.PI/6,r=(i%2?.43:.65)*(.6+1.5*u);
-        for(const d of [u*1.72,1]){
+        const tip=d=>{
           const x=Math.cos(a)*r*d,z=(i%3-1)*.24*d;
-          vertex(p,c*x+s*z,Math.sin(a)*r*d,c*z-s*x,1-d*.48);
-        }
+          return stage.project({x:p.x+c*x+s*z,y:p.y+Math.sin(a)*r*d,z:p.z+c*z-s*x});
+        };
+        const b=tip(1);
+        streak(stage.over(b.depth),tip(u*1.72),b,Math.max(.65,b.scale*.058),i%3?ice:gold);
       }
-      show();
     }
   };
 }
@@ -62,8 +44,8 @@ function fistSamples(mesh,side){
   return [.15,.5,.85].map(f=>ids[Math.floor(ids.length*f)]);
 }
 
-export function trackPunch(mesh,group,scene){
-  const fx=scene?handEffects(scene):null;
+export function trackPunch(mesh,group,stage){
+  const fx=stage?handEffects(stage):null;
   const left=fistSamples(mesh,1),right=fistSamples(mesh,-1);
   const pos=mesh.geometry.attributes.position;
   function cluster(test){
@@ -73,6 +55,12 @@ export function trackPunch(mesh,group,scene){
   }
   const guns=[-1,1].map(side=>cluster((x,y,z)=>x*side>.32&&y>.79&&z>.095));
   const jaw=cluster((x,y,z)=>y>.68&&z>.31&&Math.abs(x)<.15);
+  // Sample actual patches of the moving game mesh. In particular, the tail
+  // sweeps behind the body before crossing the player's azimuth.
+  const tailTip=cluster((x,y,z)=>z<-.52);
+  const upperArm=cluster((x,y,z)=>x<-.28&&y>.56&&y<.64&&z>.14);
+  const plates=cluster((x,y,z)=>z<-.38&&y>.37&&y<.56);
+  const tail=new Vector3(),shoulder=new Vector3(),back=new Vector3();
   const ports=[new Vector3(),new Vector3()],mouth=new Vector3(),palm=new Vector3(),claw=new Vector3();
   function sample(ids,v){
     v.setScalar(0);
@@ -81,8 +69,7 @@ export function trackPunch(mesh,group,scene){
   }
   const point=new Vector3(),tip=new Vector3(),trail=[];
   let event='';
-  return {tip,fx,ports,mouth,palm,claw,streak:()=>fx?.streak(trail),get event(){return event;},update({clip,u},time){
-    fx?.clear();
+  return {tip,fx,ports,mouth,palm,claw,tail,shoulder,back,streak:()=>fx?.streak(trail),get event(){return event;},update({clip,u},time){
     const next=clip==='iron_bash_slap'&&u>.5?'slap':clip==='shell_01_sweep_retract'?'shell':
       clip==='boxing_jab'?'jab':clip==='boxing_cross'?'cross':
       clip==='boxing_spin_combo'&&u>.27&&u<.49?'hook':'';
@@ -90,7 +77,10 @@ export function trackPunch(mesh,group,scene){
     event=next;
     if(!clip)return;
     group.updateMatrixWorld(true);
-    if(/^(water_|hydro_|barrage_|shell_)/.test(clip)){
+    if(clip==='boxing_spin_combo'||clip==='boxing_low_tail'||clip==='boxing_roll')sample(tailTip,tail);
+    if(clip==='boxing_spin_combo'||clip==='barrage_shoulder')sample(upperArm,shoulder);
+    if(clip==='iron_bash_slap'||clip==='boxing_roll')sample(plates,back);
+    if(/^(water_|hydro_|barrage_|shell_|surf_)/.test(clip)){
       guns.forEach((ids,i)=>sample(ids,ports[i]));
       sample(jaw,mouth);
     }

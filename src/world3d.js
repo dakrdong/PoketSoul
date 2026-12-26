@@ -1,5 +1,7 @@
 // Unified 3D World Lighting, Real ShadowMap, 2D-Authentic Character Shaders,
-// G-Buffer Normal+Depth Edge Detection, and Soft Painterly Colored-Ink Compositor.
+// G-buffer edges, handheld palette and depth-tested PixelFX.
+import {battleLight,radianceGLSL} from './battle-light.js';
+import {dotHeight,handheldGLSL} from './handheld.js';
 import * as T from 'three';
 import {shellShader} from './shell-sockets.js';
 import {spriteInkGLSL,spriteLightGLSL} from './sprite-ink.js';
@@ -19,8 +21,8 @@ export const WORLD_SHADOW_GLSL=`
     return sh;
   }`;
 
-// Warm late-afternoon directional sun vector (shared across all 3D world shaders & shadow map).
-export const WORLD_SUN_POS=new T.Vector3(-11,17,9.5);
+// Raking key from the eclipsed side of the court.
+export const WORLD_SUN_POS=new T.Vector3(-13,13,-15.2);
 export const WORLD_SUN_DIR=WORLD_SUN_POS.clone().normalize();
 
 // Quantize a 3D actor's camera-relative yaw to discrete N-degree steps (5 deg slider; 0 = smooth 360 deg).
@@ -115,7 +117,7 @@ const edgeDetectFragment=`
     float dc=abs(c.a);
     // The normal pass contains actors only. Keep their ink behind opaque
     // world surfaces, including when the camera crosses the arena boundary.
-    if(uCel && (pika||turtle)){
+    if(dc>.005){
       float z=texture2D(uSceneDepth,vUv).r;
       float surface=uNearFar.x*uNearFar.y/mix(uNearFar.y,uNearFar.x,z);
       if(dc>surface+.015){
@@ -211,19 +213,56 @@ const compositeFragment=`
   ${spriteInkGLSL}
   ${blastoiseInkGLSL}
   ${shellTags}
-  uniform sampler2D uColorTex;
+  uniform sampler2D uColorTex,uDepth;
+  uniform vec2 uPlanes;
+  uniform float uGlow;
   uniform sampler2D uMaskTex;
   uniform vec2 uTexel;
   uniform bool uToon;
   uniform bool uDots;
   uniform bool uCel;
   uniform float uExposure;
+  ${handheldGLSL}
   varying vec2 vUv;
+
+  float distanceAt(vec2 st){
+    return uPlanes.x*uPlanes.y/mix(uPlanes.y,uPlanes.x,texture2D(uDepth,st).r);
+  }
+  // Only visible emitters can scatter. Disallow HUD paint near the lens and
+  // reject taps behind the surface under this pixel, even around thin ears.
+  vec3 scatter(vec2 st,float here){
+    vec4 e=texture2D(uColorTex,st);
+    if(abs(e.a-.5)>.003)return vec3(0.);
+    float z=distanceAt(st);
+    if(z<.28||z>here+.24)return vec3(0.);
+    float power=smoothstep(.38,.91,max(e.g,e.r));
+    return power*e.rgb*e.rgb;
+  }
+  vec3 aura(vec2 st){
+    if(uGlow==0.)return vec3(0.);
+    float here=distanceAt(st);
+    vec2 s=uTexel*max(1.,floor(.005/uTexel.y));
+    vec3 light=vec3(0.);
+    mat2 turn=mat2(1.);
+    for(int i=0;i<4;i++){
+      light+=scatter(st+s*(turn*vec2(1.,0.)),here)*.052;
+      light+=scatter(st+s*(turn*vec2(2.,1.)),here)*.041;
+      light+=scatter(st+s*(turn*vec2(1.,3.)),here)*.028;
+      light+=scatter(st+s*(turn*vec2(5.,-1.)),here)*.017;
+      turn=turn*mat2(0.,1.,-1.,0.);
+    }
+    return light*uGlow;
+  }
 
   void main(){
     vec4 base=texture2D(uColorTex,vUv);
     vec3 col=base.rgb;
+    if(abs(base.a-.5)<.003){
+      gl_FragColor=vec4(fxInk(col),1.);
+      return;
+    }
 
+    vec3 bloom=aura(vUv);
     if(uToon){
       vec4 mC=texture2D(uMaskTex,vUv);
       if(uDots&&mC.a>.1){
@@ -252,7 +291,7 @@ const compositeFragment=`
           if(mC.g>.85 || max(side,vert)>.26)
             col=mC.g>.80 ? ink_dark : mC.g>.54 ? ink_seam : ink_ochre;
         }
-        gl_FragColor=vec4(col,1.);
+        gl_FragColor=vec4(pocket(col+bloom*.62,true,vUv),1.);
         return;
       }
       vec4 mL=texture2D(uMaskTex,vUv+vec2(-uTexel.x,0.));
@@ -300,8 +339,9 @@ const compositeFragment=`
       }
     }
 
-    // Balanced exposure for rich 2D-authentic colors
-    col=clamp(col*uExposure,0.,1.);
+    vec2 corners=2.*vUv-1.;
+    float vignette=1.-.16*smoothstep(.52,1.82,dot(corners,corners));
+    col=pocket(col*uExposure*vignette+bloom,false,vUv);
     gl_FragColor=vec4(col,1.);
   }`;
 
@@ -310,7 +350,7 @@ const pikachuPaletteGLSL=`
   ${spriteLightGLSL}
   uniform bool uSpriteInk;
   // Crisp Pikachu eyes, eye catchlights, inverted-triangle nose, and 'w' smile anchored in
-  // bind-pose local coordinates so they stay 1px-crisp at 300p and track all 33+ animations.
+  // bind-pose local coordinates so they stay crisp on the logical screen and track all 33+ animations.
   vec3 pikachuFaceDetail(vec3 c,vec3 bp,float pxW,out bool hit,out bool cleanYellow){
     hit=false;
     cleanYellow=false;
@@ -349,7 +389,7 @@ const pikachuPaletteGLSL=`
       cleanYellow=true;
     }
 
-    // 3. Crisp cute 'w' smile mouth (matches GLB texture curve to <1mm, continuous even at 300p!)
+    // 3. Crisp cute 'w' smile mouth (anchored to the muzzle)
     if(ax<.068&&bp.y>.510&&bp.y<.548&&bp.z>.105){
       float ang=min(ax,.058)/.058*4.55;
       float yM=.531+.007*cos(ang);
@@ -442,14 +482,15 @@ const blastoisePaletteGLSL=`
     return vec3(.615,.660,.670);
   }`;
 
-export function createWorld3D(scene,renderer,style){
+export function createWorld3D(scene,renderer,style,calm=false){
+  const light=battleLight(calm);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   // One shared uniform switches the shading, not the actors or camera.
   const cel={value:false};
 
-  // 1. Unified 3D Lighting Rig (calmer late-afternoon sunlight + cool sky/moss fill)
-  const sun=new T.DirectionalLight(0xffe6ba,1.38);
+  // Pale backlight, cool open shadows and a faint bronze bounce.
+  const sun=new T.DirectionalLight(0xfde2bb,1.46);
   sun.position.copy(WORLD_SUN_POS);
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
@@ -466,10 +507,10 @@ export function createWorld3D(scene,renderer,style){
   scene.add(sun);
   scene.add(sun.target);
 
-  const hemi=new T.HemisphereLight(0x7ca6be,0x274530,.68);
+  const hemi=new T.HemisphereLight(0x929fd6,0x47343a,.52);
   scene.add(hemi);
 
-  const rim=new T.DirectionalLight(0x88b2cc,.22);
+  const rim=new T.DirectionalLight(0x92b4eb,.34);
   rim.position.set(10,6,-11);
   scene.add(rim);
 
@@ -477,6 +518,7 @@ export function createWorld3D(scene,renderer,style){
   function createCharacterMaterial(kind,map){
     const mat=new T.MeshLambertMaterial({map});
     const extra={
+      ...light.uniforms,
       uSunDir:{value:WORLD_SUN_DIR.clone()},
       uToon:{value:true},
       uSpriteInk:{value:false},
@@ -493,12 +535,14 @@ export function createWorld3D(scene,renderer,style){
       Object.assign(shader.uniforms,extra);
       shader.vertexShader=shader.vertexShader
         .replace('#include <common>',`#include <common>
+          varying vec3 vLitPoint;
           varying vec3 vWorldNormal3D;
           varying vec3 vViewNormal3D;
           varying vec3 vLocalPos3D;
           varying vec3 vBindPos3D;
           ${kind==='blastoise'?'attribute vec3 shellDirection; varying vec3 vShellDirection;':''}`)
         .replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+          vLitPoint=(modelMatrix*vec4(transformed,1.)).xyz;
           vWorldNormal3D=normalize(mat3(modelMatrix)*objectNormal);
           vViewNormal3D=normalize(transformedNormal);
           vLocalPos3D=transformed;
@@ -516,6 +560,8 @@ export function createWorld3D(scene,renderer,style){
           varying vec3 vViewNormal3D;
           varying vec3 vLocalPos3D;
           varying vec3 vBindPos3D;
+          varying vec3 vLitPoint;
+          ${radianceGLSL}
           uniform vec3 uSunDir;
           uniform bool uToon;
           uniform bool uCel;
@@ -591,6 +637,22 @@ export function createWorld3D(scene,renderer,style){
 
           ${kind==='blastoise'?'col=shadeSockets(col,uCel||(uToon&&uSpriteInk));':''}
 
+          // Preserve the painted material steps, then shade on deformed
+          // world normals. Tiny dark facial features never pick up the rim.
+          float facing=dot(wn,normalize(cameraPosition-vLitPoint));
+          float sideKey=smoothstep(-.33,.54,ndl)*shMask;
+          float skyFill=smoothstep(-.84,.55,wn.y);
+          float keyLight=.68*sideKey+.32*skyFill;
+          if(uToon)keyLight=floor(keyLight*3.+.45)/3.;
+          vec3 ambient=mix(vec3(.71,.685,.75),vec3(1.03,.97,.89),keyLight);
+          vec3 bounce=courtLight(vLitPoint,wn);
+          float rimPower=pow(1.-clamp(facing,0.,1.),2.);
+          vec3 edgeLight=mix(vec3(.32,.55,.9),vec3(1.,.75,.38),sideKey);
+          float skin=smoothstep(.14,.44,max(col.r,max(col.g,col.b)));
+          float grazing=uToon?step(.26,rimPower)*.6:rimPower;
+          float fire=fireLight(vLitPoint);
+          col=col*ambient+skin*(vec3(.045,.039,.045)+edgeLight*grazing*(.17+.38*sideKey)
+            +bounce*(.69+.53*rimPower)+fire*vec3(.56,.21,.054));
           // Iron Defense animated steel glint on Blastoise brown shell scutes!
           float glint=0.;
           bool scute=rawAlbedo.r<.74&&rawAlbedo.r-rawAlbedo.g>.11&&rawAlbedo.g<rawAlbedo.r*.78&&rawAlbedo.r>rawAlbedo.b+.14;
@@ -604,11 +666,11 @@ export function createWorld3D(scene,renderer,style){
           // Powered-up Pikachu 3D Fresnel electric rim aura
           if(uBoost>0.){
             float f=pow(1.-max(0.,vn.z),2.1);
-            col+=vec3(.32,.88,1.)*f*uBoost*.65;
+            col+=vec3(1.,.64,.075)*f*uBoost*.65;
           }
 
           col=mix(col,vec3(.98,.80,.34),ember);
-          col+=uCharge*vec3(.074,.083,.18);
+          col+=uCharge*mix(vec3(.074,.083,.18),vec3(.18,.099,.009),uBoost);
           gl_FragColor=vec4(clamp(col,0.,1.),1.);`)
         .replace('#include <colorspace_fragment>','');
     };
@@ -660,11 +722,13 @@ export function createWorld3D(scene,renderer,style){
   const compMat=new T.ShaderMaterial({
     uniforms:{
       uColorTex:{value:colorRT.texture},
+      uDepth:{value:colorRT.depthTexture},uPlanes:detectMat.uniforms.uNearFar,
+      uGlow:{value:0},
       uMaskTex:{value:maskRT.texture},
       uTexel:{value:new T.Vector2(1/rtW,1/rtH)},
       uToon:{value:true},
       uDots:{value:true},
-      uExposure:{value:.94},
+      uHandheld:{value:true},uExposure:{value:.94},
       uCel:cel,
     },
     depthTest:false,depthWrite:false,
@@ -679,10 +743,10 @@ export function createWorld3D(scene,renderer,style){
 
   function ensureSize(canvasW,canvasH){
     // Unified 3D resolution:
-    // - 도트 ON: crisp HD-2D pixel grid across the ENTIRE 3D world ([300p, 400p, 520p] via KeyP!)
+    // - 도트 ON: crisp HD-2D pixel grid across the ENTIRE 3D world (same grid as PixelFX)
     // - 도트 OFF: crisp native HD (up to 1080p)
     const targetH=style.dots
-      ?[300,400,520][style.density]
+      ?dotHeight(style)
       :Math.min(1080,Math.max(480,canvasH));
     const aspect=canvasW/Math.max(1,canvasH);
     const w=Math.max(160,Math.round(targetH*aspect));
@@ -704,7 +768,8 @@ export function createWorld3D(scene,renderer,style){
     }
   }
 
-  function render(camera){
+  function render(camera,hasEffects=false){
+    compMat.uniforms.uGlow.value=hasEffects?(calm?.42:1.):0;
     const size=renderer.getSize(new T.Vector2());
     ensureSize(size.x,size.y);
     cel.value=!!(style.cel&&style.toon);
@@ -761,10 +826,11 @@ export function createWorld3D(scene,renderer,style){
     // 4. Pass B: Soft painterly brushed colored-ink + balanced exposure composite to screen
     compMat.uniforms.uToon.value=style.toon;
     compMat.uniforms.uDots.value=ink;
+    compMat.uniforms.uHandheld.value=style.dots;
     compMat.uniforms.uExposure.value=style.toon?.95:.90;
     renderer.setRenderTarget(null);
     renderer.render(compScene,quadCam);
   }
 
-  return {sun,hemi,rim,sunDir:WORLD_SUN_DIR,createCharacterMaterial,registerOutlined,render};
+  return {sun,hemi,rim,light,height:()=>rtH,sunDir:WORLD_SUN_DIR,createCharacterMaterial,registerOutlined,render};
 }

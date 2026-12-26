@@ -46,7 +46,7 @@ test('하이드로펌프는 깨진 배리어 위치를 남기고 맞은 몸 아�
     const foot=stage.project(boss.position,0);
     hydroEffects(stage,w,foot,1,0,1,player,false,{sockets:()=>Array(6).fill(stage.project(boss.position,1.5))});
   });
-  w.advance(player,3.2);
+  w.advance(player,5.45);
   player.startGuard(0);
   w.advance(player,.55);
   assert.equal(w.outcome,'hit');
@@ -67,7 +67,7 @@ test('거북왕 착지 때 균열·파편·물보라·섬광은 캐릭터 뒤에
   const boss=new Blastoise(player.position),w=boss.water;
   boss.position.set(0,0,-2);
   w.clock.openWithShell=true;
-  w.advance(player,6.8);
+  w.advance(player,9.55);
   const [floor,above]=scene.children;
   const ink=()=>floor.material.uniforms.ink.value.image;
   const drawImpact=()=>shellEffects(stage,w,0,1,origin=>Array(5).fill(origin));

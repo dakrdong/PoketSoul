@@ -37,7 +37,7 @@ export function lockMark(stage,calm=false){
     if(foot.depth<.5)return;
     const dot=stage.unit*6.32/Math.max(2,depth);
     const shift=shell?punchOffset(w,shellFrame(w,dir),pitch):{x:0,y:0};
-    const size=stage.height>=210?2:1,p=stage.stream;
+    const size=stage.height>=210?2:1,p=stage.hud??stage.stream;
     const x=Math.round(foot.x+shift.x*dot);
     const y=Math.round(Math.max(12*size,foot.y+(shift.y-height)*dot));
     const r=Math.round(5+15*(1-clamp(age/.2))**2)*size;

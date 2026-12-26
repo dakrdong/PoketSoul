@@ -25,7 +25,7 @@ function lowWake(stage,w,foot,dot){
 
 // Short, dry accents for ordinary strikes. The reflective cue only appears
 // at a dangerous joint when the player can actually answer the hit.
-export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist){
+export function boxingEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist){
   const k=boxingFrame(w);
   if(k<0)return;
   const {ground}=stage,{time:t}=w.clock;
@@ -34,10 +34,10 @@ export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist){
   const current=tips(k);
   if(w.boxing.low)lowWake(stage,w,foot,dot);
   const next=w.clock.move.markers[w.clock.cursor];
-  if(w.incoming(player)){
-    const a=fist?.event===next.event?stage.project(fist.tip):current[boxingSocket(next.event)];
-    stage.stream.ring(a.x,a.y,dot*18,1.5,gold[5]);
-    star(stage.stream,a.x,a.y,dot*12,gold[7]);
+  if(cue){
+    const socket=boxingSocket(next.event);
+    const at=fist?[fist.palm,fist.claw,fist.shoulder,fist.tail,fist.back][socket-4]:null;
+    cue(at?stage.project(at):current[socket]);
   }
   for(const {at:beat,event,i} of w.boxing.strikes){
     const age=t-(event==='low'?(w.lowHitAt??Infinity):beat);

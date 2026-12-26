@@ -1,25 +1,27 @@
 import hydroArt from '../sprites/companion/tripo/hydro.json' with {type:'json'};
+import {sheetTime} from './boss-patterns.js';
 export {hydroArt};
 export const jetRadius=.42,pumpRadius=1.18,jetEnd=12,jetStart=1.45;
 
 export function hydroFrame(w){
   const {at,turn}=hydroArt;
-  const {time:t,move:m}=w.clock;
-  if(t<0||t>=m.recover)return -1;
-  const reflected=w.outcome==='parry'&&t<m.hydro.stop;
+  const {time,move:m}=w.clock;
+  if(time<0||time>=m.recover)return -1;
+  const t=m.deluge?(time<10?Math.min(1,time)*1.4+.135*time:2.75+(time-10)*.8):sheetTime(m,time);
+  const reflected=w.outcome==='parry'&&time<m.hydro.stop;
   if(reflected&&t*1000>=at[turn]-1e-6)return at.findLastIndex(ms=>ms<=t*1000+1e-6);
   // Pulse through recoil and breathing without restarting the attack.
   let ms=t*1000;
-  if(!reflected&&t>=3.14&&t<m.hydro.stop)ms=Math.floor((t-3.14)/.14)%2?2990:2830;
+  if(!reflected&&t>=3.14&&time<(m.hydro?.stop??11))ms=Math.floor((t-3.14)/.14)%2?2990:2830;
   if(t>=4.2&&t<4.83)ms=Math.floor((t-4.2)/.24)%2?3980:3730;
   for(let i=turn-1;i>=0;i--)if(at[i]<=ms+1e-6)return i;
   return 0;
 }
 
 // In the original firing frame, not the direction to the moving player.
-export function curtainX(w,z){
+export function curtainX(w,z,time=w.clock.time){
   const {open,close}=w.hydro;
-  const u=Math.max(0,Math.min(1,(w.clock.time-open)/(close-open)));
+  const u=Math.max(0,Math.min(1,(time-open)/(close-open)));
   return 1.42+.66*(1-u*u*(3-2*u))*Math.max(0,z-jetStart);
 }
 export function hydroRange(w,player,side=false){
@@ -27,7 +29,25 @@ export function hydroRange(w,player,side=false){
   const c=Math.cos(w.boss.yaw),s=Math.sin(w.boss.yaw);
   const z=dx*s+dz*c,x=Math.abs(dx*c-dz*s);
   if(z<jetStart||z>jetEnd)return false;
-  return side?Math.abs(x-curtainX(w,z))<=jetRadius:x<=pumpRadius;
+  return side?!w.cutStreams.has(Math.sign(dx*c-dz*s))&&Math.abs(x-curtainX(w,z))<=jetRadius:x<=pumpRadius;
+}
+
+// Use exactly the same discrete samples as pressure(), including the very
+// first water from the muzzle. Never flash for a stream that passes outside.
+export function curtainContact(w,player,window){
+  const {time,move,cursor}=w.clock;
+  if(time<w.hydro.open-window||time>=w.hydro.close||w.curtainResult==='hit')return null;
+  const dx=player.position.x-w.origin.x,dz=player.position.z-w.origin.z;
+  const c=Math.cos(w.boss.yaw),s=Math.sin(w.boss.yaw);
+  const z=dx*s+dz*c,x=dx*c-dz*s,side=Math.sign(x);
+  if(z<jetStart||z>jetEnd||w.cutStreams.has(side))return null;
+  for(let i=cursor;i<move.markers.length;i++){
+    const m=move.markers[i];
+    if(m.at>time+window+1e-9)break;
+    if(m.event==='curtain'&&Math.abs(Math.abs(x)-curtainX(w,z,m.at))<=jetRadius)
+      return {at:m.at,side};
+  }
+  return null;
 }
 
 export function pressure(w,player,event,damage){

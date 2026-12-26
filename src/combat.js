@@ -39,7 +39,7 @@ export class Opponent{
     this.hits++;
     this.kick=angle;
     this.hitAge=0;
-    if(!volts)return;
+    if(!volts||this.water?.flood&&this.water.remaining>0)return;
     this.quiet=0;
     this.shock+=volts;
     if(this.shock>=100){
@@ -104,6 +104,7 @@ export class Combat{
   }
   // Called only when the simulation crosses the contact frame, before hitstop.
   powerImpact(player,spec,from,step=0,targets=this.targets){
+    player.water?.flood?.ignite(player.position,player.water.clock.time+step);
     const boost=this.powered,amount=spec.damage*(boost?1.5:1);
     const hits=targets.filter(target=>{
       if(target.hp<=0||target.water?.height>1.2)return false;
@@ -131,12 +132,13 @@ export class Combat{
     }else this.gain(spec.points);
   }
   impact(player,step=0,targets=this.targets){
+    if(!player.parrying)player.water?.flood?.ignite(player.position,player.water.clock.time+step);
     const heavy=player.atk==='atk_heavy',boost=this.powered;
     const amount=Math.round(damage[player.atk]*(boost?13:10))/10;
     const volts=heavy?(boost?15:10):(boost?5:0);
     // The redirected volley owns the one counter hit, even at point blank.
     const hits=targets.filter(target=>target.hp>0&&
-      !(player.parrying&&(target.water?.parry==='tail'||target.water?.slamParry==='tail'))&&
+      !(player.parrying&&target.water)&&
       connects(player,target)&&!catchesIron(target.water,step,player.position));
     for(const target of hits)target.receive(amount,volts,player.yaw);
     if(hits.length||!player.sweepConnected){

@@ -1,3 +1,4 @@
+import {cycloneYaw} from './iron.js';
 // Live 3D ActionMeshV2 Blastoise renderer for PoketSoul (21 refined motions).
 // Renders the 22K-tri, 192-bone Blastoise GLB with smooth crossfades, exact
 // boss pattern / combat landmark timing, PoketSoul 21-color HD-2D toon palette
@@ -198,7 +199,7 @@ export const BLASTOISE_MOTIONS=[
   ['shell_04_dive_slam','껍질 필살 4 · 역위 낙하→주먹 강타'],
 ];
 
-export async function blastoiseField(renderer,caster,style,worldScene=null,world3d=null){
+export async function blastoiseField(renderer,caster,style,worldScene=null,world3d=null,stage=null){
   const {scene,animations,parser}=await new GLTFLoader().parseAsync(await bytes(model),'');
   const extras=parser.json.extras||{};
   const clipMeta=extras.clips||{};
@@ -242,7 +243,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
   prepareSockets(mesh);
   mesh.skeleton.pose();
   const playback=createPosePlayer(scene,mesh,animations,style);
-  const fist=worldGroup?trackPunch(mesh,worldGroup,worldScene):null;
+  const fist=worldGroup?trackPunch(mesh,worldGroup,stage):null;
   const {blending,hasClip}=playback;
   function applyPose(pose,t){
     const retract=shellRetraction(pose);
@@ -312,6 +313,17 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
 
     if(clock && clock.time>=0){
       const ct=clock.time,m=clock.move;
+      // A high two-arm intake distinguishes this from the two side jets.
+      // Sink into a breathing brace, pitch the jaw up, then snap forward.
+      if(water.flood&&ct<m.recover){
+        if(ct<1.45)return {clip:'surf_slam_burst',u:piecewise(ct,[[0,0],[1.12,.24],[1.45,.32]]),blend:.12};
+        const hm=clipMeta.hydro_pump||{};
+        const brace=hm.brace??.24,roar=hm.roar??.44,blast=hm.blast??.53;
+        const u=piecewise(ct,[[1.45,.11],[2.1,brace],[5,brace+.055],[8,roar-.07],
+          [9.8,roar],[10,blast],[10.19,blast+.085],[10.92,blast+.06],[11.42,hm.pant??.76],[m.recover,1]]);
+        const inhale=T.MathUtils.smoothstep(ct,2,2.5)*(1-T.MathUtils.smoothstep(ct,9,9.84));
+        return {clip:'hydro_pump',u:u+inhale*.023*Math.sin(ct*3+ct*ct*.21),blend:.19};
+      }
 
       // 3. Boxing (shared jabs -> roll branch OR spin branch)
       if(water.boxing && ct<m.recover){
@@ -372,7 +384,10 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
             return {clip:'iron_guard',u:pulse,blend:.08};
           }
           const held=.85+.13*(.5-.5*Math.cos((m.signal-open)*5.2));
-          return {clip:'iron_guard',u:lerp(held,0,(ct-m.signal)/water.iron.unwind),blend:.08};
+          const {settle,unwind}=water.iron;
+          const wind=T.MathUtils.smoothstep(ct,m.signal,water.iron.cyclone);
+          return {clip:'iron_guard',u:lerp(held,.97,wind)*(1-clamp01((ct-settle)/unwind)),
+            spin:cycloneYaw(clock),blend:.08};
         }
         const im=clipMeta.iron_bash_slap||{};
         const u=piecewise(ct,[
@@ -416,15 +431,19 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
           const u=wrap((ct-sh.spin)/sh.turn);
           return {clip:'shell_02_belly_spin',u,blend:.03};
         }
-        if(ct<sh.lock){
+        // The dive clip starts inverted. Finish its turn on the rise,
+        // so the fist is already above the head at the instant of commitment.
+        const flip=sh.launch+(sh.lock-sh.launch)*.52;
+        if(ct<flip){
           const am=clipMeta.shell_03_inverted_ascent||{};
-          const u=piecewise(ct,[[sh.kick,0],[sh.launch,am.launch??.52],[sh.apex,.92],[sh.lock,1]]);
+          const u=piecewise(ct,[[sh.kick,0],[sh.launch-.42,am.kick??.36],
+            [sh.launch,am.launch??.52],[flip,1]]);
           return {clip:'shell_03_inverted_ascent',u,blend:.04};
         }
         const dm=clipMeta.shell_04_dive_slam||{};
         const u=piecewise(ct,[
-          [sh.lock,0],
-          [sh.crash-.18,dm.dive??.20],
+          [flip,0],
+          [sh.lock,dm.dive??.20],
           [sh.crash,dm.slam??.40],
           [sh.crash+fistHold,dm.holdEnd??.56],
           [m.recover,1],
@@ -524,8 +543,20 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
         const {x,z}=localOffset(boss,worldExtras.opponent.position);
         if(z>0&&Math.abs(x)<1)pose.nearTarget=z;
       }
-      applyPose(pose,t);
       const water=boss.water;
+      if(!previewClip&&water?.active&&!shellRetraction(pose)&&!pose.spin){
+        const target=worldExtras?.opponent;
+        pose.lookYaw=T.MathUtils.degToRad(gazeDeg);
+        if(target){
+          const {x,z}=localOffset(boss,target.position);
+          // Track in the shell's own frame, including when it exposes its
+          // back. Only the neck turns. No attack path follows a late dodge.
+          if(water.iron&&water.clock.time>=0)pose.lookYaw=Math.atan2(x,z);
+          if(pose.clip==='idle'||pose.clip==='walk')
+            pose.lookDown=T.MathUtils.clamp(Math.atan2(2.6-target.height,Math.hypot(x,z))*.43,0,.29);
+        }
+      }
+      applyPose(pose,t);
       const rattle=(boss.rattle??0)*.012;
       worldGroup.position.set(
         boss.position.x+rattle,
@@ -533,8 +564,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
         boss.position.z
       );
       // Smooth 360 deg real 3D boss yaw (or quantized to 5-deg slider steps relative to camera!)
-      const gazeRad=(pose.clip==='idle'&&!previewClip)?gazeDeg*Math.PI/180*.26:0;
-      worldGroup.rotation.y=water?.active?boss.yaw:snapCameraAngle(boss.yaw+gazeRad,worldExtras?.az,style.angleStep);
+      worldGroup.rotation.y=water?.active?boss.yaw+(pose.spin??0):snapCameraAngle(boss.yaw,worldExtras?.az,style.angleStep);
       const ex=worldMat.userData.extra;
       syncStyle(ex);
       ex.uSteel.value=worldExtras?.steel??-1;

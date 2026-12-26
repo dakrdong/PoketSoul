@@ -48,7 +48,8 @@ test('모든 방향에서 패링 우선, 제자리 1회 타격, 콤보 초기화
   for(const key of ['KeyA','KeyD','KeyW','KeyS','']){
     const p=practice();
     advance(p,5.35);
-    p.dodge(new Set([key]),0);
+    p.attemptParry();
+    p.advance(.01,new Set([key]),0);
     assert.ok(p.parrying&&!p.roll&&p.atk==='atk3');
     p.lightAttack(empty,0);
     advance(p,.75);
@@ -60,7 +61,7 @@ test('모든 방향에서 패링 우선, 제자리 1회 타격, 콤보 초기화
 test('먼 거리 반사, 판정 전 회피, 빗나가는 구체는 패링 불가',()=>{
   const p=practice(4);
   advance(p,6.35);
-  p.dodge(empty,0);
+  p.attemptParry();
   assert.ok(p.orbs.shots[0].returning);
   advance(p,.8);
   assert.equal(p.combat.targets[0].hits,1);
@@ -164,11 +165,11 @@ test('전방 지속 방어, 적시 반사, 후방 피격을 구분한다',()=>{
   }
 });
 
-test('근거리와 원거리 스페이스 패링 모두 전기 10만 얻고 스태미나는 유지한다',()=>{
+test('근거리와 원거리 전용 키 패링 모두 전기 10만 얻고 스태미나는 유지한다',()=>{
   for(const distance of [1.65,4]){
     const p=practice(distance);
     advance(p,distance===4?6.35:5.35);
-    p.dodge(empty,0);
+    p.attemptParry();
     assert.equal(p.combat.energy,10);
     assert.equal(p.stamina,100);
     advance(p,.9);
@@ -209,7 +210,7 @@ test('달리기와 회피 소모, 3초 지침 중 걷기 전용, 회복 속도 �
   assert.equal(p.stamina,100);
 });
 
-test('전력 해방 중 방어막으로 쓴 전기도 스페이스 패링으로 10 회복하고 해방은 연장하지 않는다',()=>{
+test('전력 해방 중 방어막으로 쓴 전기도 전용 키 패링으로 10 회복하고 해방은 연장하지 않는다',()=>{
   const p=practice();
   p.combat.gain(100);
   p.startGuard(0);
@@ -217,7 +218,7 @@ test('전력 해방 중 방어막으로 쓴 전기도 스페이스 패링으로 
   p.endGuard();
   advance(p,1.35);
   const before=p.combat.remaining;
-  p.dodge(empty,0);
+  p.attemptParry();
   assert.ok(p.parrying);
   assert.ok(Math.abs(p.combat.energy-98)<1e-7);
   assert.equal(p.combat.remaining,before);

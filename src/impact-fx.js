@@ -1,7 +1,8 @@
 // Contact effects for the duel, drawn with the same dot painter as the rest
 // of the field. Everything is anchored in world space and driven by events.
+import {spatialImpact} from './strike-geometry.js';
 import {Vector3} from 'three';
-import {gold,ice,water,earth,ramp,ripple,streak,star,tau,clamp} from './pixel-stage.js';
+import {gold,ice,fever,water,earth,ramp,ripple,streak,star,tau,clamp} from './pixel-stage.js';
 import {rng} from '../vendor/pixelfx/src/core/index.js';
 import {crackle,zigzag} from '../vendor/pixelfx/src/fx/lightning/_lib.js';
 
@@ -17,9 +18,9 @@ const easeOut=u=>1-(1-u)**3;
 
 export function impactEffects(stage){
   const live=[],motes=[],R=rng(9,41);
-  let seed=1;
+  let seed=1,yaw=0;
   // `skin` marks a blow on the boss itself. It has to show on the body.
-  const spawn=(type,at,life,more)=>{if(live.length<40)live.push({type,at:at.clone(),age:0,life,seed:seed++,...more});};
+  const spawn=(type,at,life,more)=>{if(live.length<40)live.push({type,at:at.clone(),age:0,life,yaw,seed:seed++,...more});};
   function shards(at,n,{speed=3,up=2.2,c=gold,size=.05,life=.42,gravity=9}={}){
     for(let i=0;i<n&&motes.length<190;i++){
       const a=(i+R.range(0,1))*tau/n,v=speed*R.range(.35,1);
@@ -111,12 +112,13 @@ export function impactEffects(stage){
   return {
     clear(){live.length=motes.length=0;},
     react(events,player,boss){
+      yaw=player.yaw;
       for(const e of events)switch(e.type){
         case 'strike':{
           // The boxing controller already spawns the burst at the knuckles.
           if(e.punch)break;
           const [y,size,angle]=blows[e.action]??blows.atk1,k=e.target.isBoss?1:.62;
-          const at=e.point??contact(player,e.target,y*k),c=e.boost?ice:gold,big=e.action==='atk5'||e.action==='power2'||e.action==='power3'||e.action==='atk_heavy';
+          const at=e.point??contact(player,e.target,y*k),c=e.boost?fever:gold,big=e.action==='atk5'||e.action==='power2'||e.action==='power3'||e.action==='atk_heavy';
           const grow=e.action==='atk_heavy'?.8+.12*e.level:1;
           if(e.action!=='atk_heavy'&&e.action!=='power3')spawn('slash',at,big?.30:.20,{skin:true,size:size*k*grow,angle,bend:e.action==='atk2'?-1:1,c});
           if(e.action==='power1')spawn('slash',at,.22,{skin:true,size:size*k*.8,angle:angle+.28,bend:-1,c});
@@ -129,10 +131,16 @@ export function impactEffects(stage){
           break;
         }
         case 'parry':{
-          const at=player.position.clone().lerp(boss?.position??player.position,.24).setY(1.0);
-          spawn('cross',at,.34,{size:1.25,c:gold});
-          spawn('ring',at,.36,{size:1.5,c:ice});
-          shards(at,16,{speed:5,up:2.6,c:ice,size:.05,life:.36});
+          const at=player.position.clone().setY(.67+player.height);
+          if(boss){
+            const delta=boss.position.clone().sub(player.position);
+            if(delta.lengthSq()>.01)at.add(delta.setLength(.55));
+          }
+          spawn('cross',at,.26,{size:1.48,c:gold});
+          spawn('arcs',at,.36,{size:1.45,count:3,c:gold});
+          spawn('shock',player.position,.31,{flat:true,size:1.48,c:gold});
+          spawn('ring',at,.36,{size:1.5,c:gold});
+          shards(at,22,{speed:6,up:2.6,c:gold,size:.05,life:.36});
           break;
         }
         case 'block':case 'clang':{
@@ -196,6 +204,14 @@ export function impactEffects(stage){
         if(u>=1){live.splice(i,1);continue;}
         const a=stage.project(e.at,e.flat?.04:e.at.y);
         if(a.depth<.4)continue;
+        if(stage.world){
+          if(e.type==='cross'||e.type==='flare'||e.type==='shock'){
+            const hue=e.c===leaf?'heal':e.c===ice||e.c===water?'water':e.c===blood?'wound':e.type==='cross'?'parry':'lightning';
+            const power=e.type==='cross'?2.8:e.type==='shock'?.62:1.83;
+            stage.emit?.(e.at,hue,power*(1-u)**2,2+e.size);
+          }
+          if(spatialImpact(stage,e,u))continue;
+        }
         if(e.flat)flat[e.type](stage.ground,Object.assign(e,{squeeze}),a.x,a.y,a.scale,u);
         else draw[e.type](stage.over(a.depth,e.skin?.9:-.35),e,a.x,a.y,a.scale,u);
       }

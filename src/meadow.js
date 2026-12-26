@@ -232,7 +232,7 @@ function terrain(scene,hero,night,caster) {
           c=mix(c,vec3(.151,.47,.346),.62*(1.-smoothstep(.55,.68,contact))*(1.-lift*.42));
           c=mix(c,vec3(.099,.319,.228),.78*(1.-smoothstep(.26,.485,contact))*(1.-lift));
         #endif
-        vec3 light=reflection.w>0.?vec3(.10,.54,.76):vec3(.52,.31,.045);
+        vec3 light=reflection.w>0.?vec3(.87,.43,.04):vec3(.52,.31,.045);
         float halo=1.-smoothstep(.08,1.95,contact);
         c+=charge*light*floor(halo*5.+.5)*.2;
         float spill=1.-smoothstep(.04,.94,length(v.xz-hero.xz-reflection.xy));
@@ -417,7 +417,7 @@ function terrain3D(scene,hero,world3d){
         // Combat attack flash & electric glow spill
         float falloff=1.-smoothstep(.15,1.85,length(p-hero.xz-flash.xy));
         c=mix(c,vec3(.96,.88,.44),flash.z*falloff*.75);
-        vec3 light=reflection.w>0.?vec3(.10,.48,.68):vec3(.48,.28,.05);
+        vec3 light=reflection.w>0.?vec3(.84,.38,.04):vec3(.48,.28,.05);
         float halo=1.-smoothstep(.08,1.95,length(p-hero.xz));
         c+=charge*light*floor(halo*5.+.5)*.18;
         float spill=1.-smoothstep(.04,.94,length(p-hero.xz-reflection.xy));

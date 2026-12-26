@@ -1,4 +1,6 @@
 import {boxingEffects} from './boxing-fx.js';
+import {parryGlint} from './parry-cue.js';
+import {delugeEffects} from './deluge-fx.js';
 import {shellEffects} from './shell-fx.js';
 import {hydroEffects} from './hydro-fx.js';
 import {ironEffects} from './iron-fx.js';
@@ -38,7 +40,8 @@ function globe(p,x,y,r,t,c=blue){
   p.arc(x,y,r*.65,u=>r*.21*(1-u),a,a+3.4,c[3]);
   p.dot(x+.48*r,y-.54*r,c[7]);
 }
-function gather(p,{x,y},r,t,bright,side=1){
+function gather(p,{x,y,world,scale},r,t,bright,side=1){
+  if(world)p.emit?.(world,'water',bright?1.55:.34+Math.min(.76,r/scale),2.66);
   p.glow(x,y,r*2.3,blue[4],.64);
   for(let j=0;j<11;j++){
     const u=(t*1.76+j*.38197)%1,a=j*2.4+side*(t*5+u*2);
@@ -77,8 +80,35 @@ function torrent(p,x,y,r,dx,dy,t){
     p.circle(x+.91*r*cos(a),y+.84*r*sin(a),r*(.13+.06*(i%3)),blue[5+i%3]);
   }
 }
+// A ring of independent ballistic spray columns. Each column has a foot,
+// a curled mid-point and a foam tip in world space. Re-project on orbit.
+function splashWorld(p,at,r,u,c){
+  const base=at.world,k=1-u,width=r/at.scale*(.38+u*(1.9-u));
+  p.emit?.({x:base.x,y:base.y+.34,z:base.z},c===gold?'parry':'water',k*k*1.38,2.48);
+  const point=(a,d,h)=>p.project({x:base.x+d*cos(a),z:base.z+d*sin(a)},base.y+h);
+  let prev;
+  for(let i=0;i<=40;i++){
+    const a=tau*i/40,q=point(a,width,.02);
+    if(i&&q.depth>.4&&prev.depth>.4&&i%5!==1)
+      p.along(prev,q).beam(prev.x,prev.y,q.x,q.y,Math.max(1,2.2*k),c[i%3?5:7]);
+    prev=q;
+  }
+  for(let i=0;i<19;i++){
+    const a=i*2.4,d=width*(.55+.34*sin(13*i)),h=r/at.scale*u*k*(1.28+2.1*sin(7*i)**2);
+    const foot=point(a,d*.68,0),mid=point(a+.09,d,h*.68),tip=point(a+.17,d+width*u*.61,h);
+    if(Math.min(foot.depth,mid.depth,tip.depth)<.4)continue;
+    const spritz=p.at(tip.depth),foam=Math.max(.64,r*k*(.034+.038*sin(17*i)**2)*tip.scale/at.scale);
+    if(u<.64){
+      p.along(foot,mid).beam(foot.x,foot.y,mid.x,mid.y,foam*2.1,c[3+i%2]);
+      p.along(mid,tip).beam(mid.x,mid.y,tip.x,tip.y,foam*1.25,c[5]);
+    }
+    spritz.circle(tip.x,tip.y,foam,c[5+i%3]);
+    spritz.dot(tip.x,tip.y-foam*.6,c[7]);
+  }
+}
 function splash(p,at,r,u,c){
   if(u<0||u>=1||at.depth<.25)return;
+  if(at.world&&p.project)return splashWorld(p,at,r,u,c);
   const {x,y}=at,s=1-u;
   const width=r*(.38+u*(1.9-u));
   ripple(p,x,y,width,.24,c[5],Math.max(1,2.4*s),u,u);
@@ -120,33 +150,53 @@ function targetRing(p,at,r,remaining,warn=false){
     p.line(x,at.y-2,x,at.y+2,c[7]);
   }
 }
-function jet(p,from,to,r,t,side,u,tail,c,warn){
+function jet(p,from,to,r,t,side,u,tail,c,cue){
   const high=clamp(u),low=clamp(tail);
   if(low>=high)return;
-  const path=[];
+  p=p.tube?.()??p;
+  const path=[],a=from.world,b=to.world;
+  const spatial=p.project&&a&&b;
+  const length=spatial?Math.hypot(b.x-a.x,b.z-a.z)||1:1;
+  const radius=spatial?2*r/(from.scale+to.scale):0;
   for(let i=0;i<=30;i++){
     const v=low+(high-low)*i/30,bow=v*(1-v)*r;
     const x=from.x+(to.x-from.x)*v+side*bow*7;
     const y=from.y+(to.y-from.y)*v-bow*4;
-    path.push({x,y,w:sin(t*34-v*23+side),foam:cos(t*21-v*19)});
+    const arc=v*(1-v)*radius;
+    const q=spatial?p.project({
+      x:a.x+(b.x-a.x)*v+(b.z-a.z)/length*side*arc*4,
+      y:a.y+(b.y-a.y)*v+arc*4,
+      z:a.z+(b.z-a.z)*v-(b.x-a.x)/length*side*arc*4
+    }):{x,y};
+    path.push({...q,w:sin(t*34-v*23+side),foam:cos(t*21-v*19)});
+  }
+  if(spatial){
+    const hue=c===gold?'parry':'water';
+    p.emit?.(path[0].world,hue,.54,2.6);
+    p.emit?.(path[15].world,hue,.66,2.7);
+    p.emit?.(path[30].world,hue,1.02,2.54);
   }
   // Keep all the overlapping round caps of one colour beneath the next band.
   for(const [size,shift,ink] of [[1.94,0,1],[1.67,0,3],[1.28,.06,4],[.79,.13,5],[.34,.21,7]]){
     for(let i=1;i<path.length;i++){
       const a=path[i-1],b=path[i];
-      p.beam(a.x+shift*r*a.w,a.y+shift*r*a.foam,b.x+shift*r*b.w,b.y+shift*r*b.foam,
-        Math.max(1,r*size*(1+.085*b.w)),c[ink]);
+      if(a.depth<.3||b.depth<.3)continue;
+      const stroke=p.along?.(a,b)??p;
+      stroke.beam(a.x+shift*r*a.w,a.y+shift*r*a.foam,b.x+shift*r*b.w,b.y+shift*r*b.foam,
+        Math.max(1,(spatial?radius*b.scale:r)*size*(1+.085*b.w)),c[ink]);
     }
   }
   for(let i=1;i<path.length;i+=3){
     const {x,y,w,foam}=path[i];
-    p.circle(x+side*r*(1+w*.4),y+r*foam,r*.21,c[4+i%4]);
-    p.dot(x-side*r*(1+foam*.28),y+r*w,c[6]);
+    const spray=p.at?.(path[i].depth)??p;
+    spray.circle(x+side*r*(1+w*.4),y+r*foam,r*.21,c[4+i%4]);
+    spray.dot(x-side*r*(1+foam*.28),y+r*w,c[6]);
   }
   const prev=path.at(-1);
   if(u<=1){
+    p=p.at?.(prev.depth)??p;
     globe(p,prev.x,prev.y,r,t,c);
-    if(warn)p.ring(prev.x,prev.y,r*1.48,1.5,gold[5]);
+    if(cue)cue(prev,.75);
   }
 }
 function socket(stage,foot,point){
@@ -154,14 +204,14 @@ function socket(stage,foot,point){
   return {...p,near:(foot.depth-p.depth)*45};
 }
 
-function hammer(stage,w,foot,dot,dir,pitch,fist){
+function hammer(stage,w,foot,dot,dir,pitch,fist,cue){
   const {project}=stage,t=w.slamTime,i=hammerFrame(w);
   if(i<0)return;
   const hand=fist?socket(stage,foot,fist.palm):sockets(foot,dot,i,dir,pitch,hammerArt)[0];
   if(t>=0&&t<.23)groundArc(stage,w.slamAim,slamRadius,blue[6],2);
   const at=project(w.slamAim,.03),r=at.scale*slamRadius;
   if(t<0){
-    if(t>-.58)targetRing(stage.ground,at,r,-t,t>=-.22);
+    if(t>-.58)targetRing(stage.ground,at,r,-t,!!cue);
     const p=stage.skin(hand);
     const charge=clamp((t+1.65)/1.4);
     const radius=dot*(9+charge*15);
@@ -169,14 +219,14 @@ function hammer(stage,w,foot,dot,dir,pitch,fist){
     p.glow(x,y,radius*1.72,blue[4],charge*.82);
     for(let j=0;j<3;j++){
       const a=t*7+j*tau/3;
-      p.arc(x,y,radius,u=>1+u*radius*.19,a,a+1.7,t<-.22?blue[j+4]:gold[j+4]);
+      p.arc(x,y,radius,u=>1+u*radius*.19,a,a+1.7,cue?gold[j+4]:blue[j+4]);
     }
     for(let j=0;j<14;j++){
       const u=(t*2.4+j*.382+5)%1,a=j*2.4+t*2;
       const d=radius*(2.3-u*1.68);
       p.circle(x+cos(a)*d,y+sin(a)*d,1+u*charge,blue[4+j%4]);
     }
-    if(t>=-.22)star(p,x,y,radius*.78,gold[6]);
+    cue?.(hand);
     if(t>-.17){
       const [last]=sockets(foot,dot,i-1,dir,pitch,hammerArt);
       for(const s of [-1,1]){
@@ -186,6 +236,21 @@ function hammer(stage,w,foot,dot,dir,pitch,fist){
     }
   }else if(t<.57){
     const u=t/.57,k=1-u;
+    if(stage.world){
+      const c=['parry','block'].includes(w.slamResult)?gold:blue;
+      splash(stage.over(at.depth),at,r,u,c);
+      for(let j=0;j<12;j++){
+        const a=tau*j/12,dist=slamRadius*(.26+u*1.27);
+        const d=project({x:w.slamAim.x+cos(a)*dist,z:w.slamAim.z+sin(a)*dist},.04+slamRadius*u*k*(1.64+sin(7*j)));
+        if(d.depth<.4)continue;
+        const size=k*(.035+.05*sin(j*5)**2)*slamRadius*d.scale;
+        const chip=stage.over(d.depth);
+        chip.circle(d.x,d.y,size,earth[2+j%2]);
+        chip.line(d.x-size,d.y,d.x,d.y-size,earth[5]);
+      }
+      if(t<.08)star(stage.skin(hand),hand.x,hand.y,13*(1-t/.08),c[7]);
+      return;
+    }
     // Match the first spark to the knuckles in the billboard, then let the
     // wave spread across the projected ground plane at the collision point.
     const pin=clamp(1-t/.145);
@@ -213,7 +278,7 @@ function hammer(stage,w,foot,dot,dir,pitch,fist){
     }
   }
 }
-function barrage(stage,w,foot,dot,dir,pitch,player,visible,az,fist){
+function barrage(stage,w,foot,dot,dir,pitch,cue,visible,az,fist){
   const {project,unit}=stage;
   const {time:t,phase,move}=w.clock;
   const pose=w.pose-1,impact=-w.remaining;
@@ -227,18 +292,24 @@ function barrage(stage,w,foot,dot,dir,pitch,player,visible,az,fist){
     }
   }
   const focus=project(w.aim,.57);
-  if(visible&&phase==='signal')star(stage.stream,foot.x-40*dot,foot.y-88*dot,dot*23,blue[7]);
+  const shoulder=phase==='rush'&&fist?project(fist.shoulder):
+    stage.world?stage.local(w.boss,-.82,1.76,1.12):{x:foot.x-40*dot,y:foot.y-88*dot};
+  if(visible&&phase==='signal')star(stage.world?stage.skin(shoulder):stage.stream,shoulder.x,shoulder.y,dot*23,blue[7]);
   if(visible&&phase==='rush'){
-    const warn=w.incoming(player);
+    const warn=!!cue;
     for(const s of [-1,1])for(let j=0;j<9;j++){
       const v=(j*.382+t*3)%1;
       const x=foot.x+s*dot*(79+v*32+8*sin(j*7)),y=foot.y-dot*(7+j*9+v*24);
-      stage.ground.beam(x,y,x-s*dot*9,y+dot*19,dot*(2+j%3),warn?gold[5]:blue[4+j%3]);
+      if(stage.world){
+        const a=stage.local(w.boss,s*(1.5+.4*v),.15+.19*j+v*.47,-v*1.1);
+        const b=stage.local(w.boss,s*(1.43+.4*v),.12+.19*j+v*.41,.34-v*1.1);
+        if(a.depth>.4&&b.depth>.4)stage.over(a.depth).along(a,b).beam(a.x,a.y,b.x,b.y,dot*(2+j%3),warn?gold[5]:blue[4+j%3]);
+      }else stage.ground.beam(x,y,x-s*dot*9,y+dot*19,dot*(2+j%3),warn?gold[5]:blue[4+j%3]);
     }
-    if(warn)star(stage.stream,foot.x-36*dot,foot.y-74*dot,25*dot,gold[6]);
+    cue?.(shoulder);
   }
   if(impact>=0)splash(stage.over(focus.depth),focus,unit*25,impact/.36,['block','parry'].includes(w.outcome)?gold:blue);
-  if(visible)hammer(stage,w,foot,dot,dir,pitch,fist);
+  if(visible)hammer(stage,w,foot,dot,dir,pitch,fist,phase==='slam'?cue:null);
   const marked=[];
   for(const shot of w.shells){
     const {aim,launch,landing,side,result}=shot;
@@ -256,50 +327,77 @@ function barrage(stage,w,foot,dot,dir,pitch,player,visible,az,fist){
       if(depth>.5){
         const size=unit*6.32/Math.max(2,depth),angle=facing(shot.yaw,az);
         if(fist&&!shot.port)shot.port=fist.ports[side].clone();
-      const port=shot.port?socket(stage,foot,shot.port):shot.marching?sockets(start,size,marchFrame(launch),angle,pitch,marchArt)[side]:
+        const port=shot.port?socket(stage,foot,shot.port):shot.marching?sockets(start,size,marchFrame(launch),angle,pitch,marchArt)[side]:
           sockets(start,size,2+side,angle,pitch,volleyArt)[side];
         const u=age/.45,dx=(at.x-port.x)*.16;
-        torrent(stage.skin(port),port.x+dx*u,port.y-size*198*u,17*size,-dx*.26,59*size*clamp(age/.12),t);
+        if(stage.world&&shot.port){
+          const point=v=>project({
+            x:shot.port.x+(aim.x-shot.port.x)*v*.16,
+            y:shot.port.y+4.4*v,
+            z:shot.port.z+(aim.z-shot.port.z)*v*.16
+          });
+          const head=point(u),wake=point(Math.max(0,u-.27));
+          if(head.depth>.4&&wake.depth>.4) torrent(stage.over(head.depth).along(head,wake),
+            head.x,head.y,.37*head.scale,wake.x-head.x,wake.y-head.y,t);
+        }else torrent(stage.skin(port),port.x+dx*u,port.y-size*198*u,17*size,-dx*.26,59*size*clamp(age/.12),t);
       }
     }
     if(left>0&&left<.56){
       const to=project(aim,.43),u=left/.45,s=side*2-1;
-      torrent(stage.over(at.depth),to.x+s*u*at.scale*.64,to.y-at.scale*4.32*u*(1.15-.15*u),at.scale*.323,
-        s*.24*at.scale,-1.18*at.scale,t);
+      const warned=phase==='rain'&&shot===w.shells[move.markers[w.clock.cursor].i];
+      if(stage.world){
+        const point=v=>project({x:aim.x+cos(shot.yaw)*s*v*.64,z:aim.z-sin(shot.yaw)*s*v*.64},
+          .43+4.32*v*(1.15-.15*v));
+        const head=point(u),wake=point(u+.27);
+        if(warned)cue?.(head);
+        if(head.depth>.4&&wake.depth>.4)torrent(stage.over(head.depth).along(head,wake),
+          head.x,head.y,head.scale*.323,wake.x-head.x,wake.y-head.y,t);
+      }else{
+        const x=to.x+s*u*at.scale*.64,y=to.y-at.scale*4.32*u*(1.15-.15*u);
+        if(warned)cue?.({x,y,depth:at.depth});
+        torrent(stage.over(at.depth),x,y,at.scale*.323,s*.24*at.scale,-1.18*at.scale,t);
+      }
     }
-    if(result)splash(stage.over(at.depth),result==='block'?project(aim,.73):at,r*.86,-left/.36,result==='block'?gold:blue);
+    if(result)splash(stage.over(at.depth),result==='block'?project(aim,.73):at,r*.86,-left/.36,
+      result==='block'||result==='parry'?gold:blue);
   }
 }
-export function waterEffects(stage){
-  return (w,az,dir,pitch,player,cover,fist)=>{
+export function waterEffects(stage,calm=false){
+  stage.calm=calm;
+  return (w,az,dir,pitch,player,cover,fist,lead)=>{
     if(!w||w.clock.time<0)return;
+    const cue=lead==null?null:(point,size)=>parryGlint(stage,point,lead,calm,size);
     const {project,unit}=stage;
     const {time:t,move,phase}=w.clock;
     const pos=w.boss.position,foot=project(pos,0),depth=project(pos,.97).depth;
-    const visible=depth>.5&&cover<=.7;
+    const visible=depth>.5&&(stage.world||cover<=.7);
     const dot=unit*6.32/Math.max(2,depth);
+    if(w.flood){
+      delugeEffects(stage,w,foot,dot,dir,pitch,player,{sockets,fist,gather});
+      return;
+    }
     if(w.boxing){
-      if(visible)boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist);
+      if(visible)boxingEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist);
       return;
     }
     if(w.surf){
-      surfEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,gather,jet,splash});
+      surfEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,gather,jet,splash,fist,cue});
       return;
     }
     if(w.iron){
-      if(visible)ironEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist);
+      if(visible)ironEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist);
       return;
     }
     if(w.shell){
-      if(visible||t>=move.shell.launch)shellEffects(stage,w,dir,pitch,sockets,player,fist);
+      if(visible||t>=move.shell.launch)shellEffects(stage,w,dir,pitch,sockets,player,fist,cue);
       return;
     }
     if(w.hydro){
-      hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,gather,jet,splash,fist});
+      hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,gather,jet,splash,fist,cue});
       return;
     }
     if(w.far){
-      if(t<=move.recover)barrage(stage,w,foot,dot,dir,pitch,player,visible,az,fist);
+      if(t<=move.recover)barrage(stage,w,foot,dot,dir,pitch,cue,visible,az,fist);
       return;
     }
     if(w.remaining<-.86||(!visible&&t<move.release))return;
@@ -313,16 +411,16 @@ export function waterEffects(stage){
     if(aim.depth<.35)return;
     const hit=-w.remaining,size=Math.max(4*unit,Math.min(9*unit,14*dot));
     const counter=w.outcome==='parry',shield=counter||w.outcome==='block';
-    if(hit<0)targetRing(stage.ground,ground,ground.scale*.94,-hit,w.incoming(player));
+    if(hit<0)targetRing(stage.ground,ground,ground.scale*.94,-hit,!!cue);
     if(visible&&(hit<0||(!counter&&hit<.15))){
       const u=(t-move.release)/(move.impact-move.release);
-      ports.forEach((port,i)=>jet(stage.over(aim.depth),port,aim,size,t,(i*2-1)*Math.sign(ports[1].x-ports[0].x),u,hit/.15,blue,w.incoming(player)));
+      ports.forEach((port,i)=>jet(stage.over(aim.depth),port,aim,size,t,(i*2-1)*(stage.world?1:Math.sign(ports[1].x-ports[0].x)),u,hit/.15,blue,cue));
     }
     if(counter&&visible){
-      const u=hit/returnTime,center={x:foot.x,y:foot.y-90*dot,depth};
+      const u=hit/returnTime,center=stage.world?project(pos,1.96):{x:foot.x,y:foot.y-90*dot,depth};
       if(u<1.24)for(const s of [-1,1])jet(stage.over(aim.depth),aim,center,size*.82,t,s,u,(u-.56)/.68,gold,false);
-      splash(stage.stream,center,size*4,(hit-returnTime)/.43,gold);
+      splash(stage.skin(center),center,size*4,(hit-returnTime)/.43,gold);
     }
-    splash(stage.over(aim.depth),shield?aim:ground,size*4,hit/.45,shield?gold:blue);
+    splash(stage.over(shield?aim.depth:ground.depth),shield?aim:ground,size*4,hit/.45,shield?gold:blue);
   };
 }

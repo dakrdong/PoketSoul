@@ -24,9 +24,11 @@ export function timeHold({calm=false,steady=false}={}){
           break;
         }
         case 'hurt':stop(e.heavy?.125:.062);jolt(e.heavy?.85:.48);break;
+        case 'rampart':jolt(.42);break;
+        case 'shelter':stop(.082);jolt(.64);break;
         case 'block':stop(.045);jolt(.3);break;
         case 'shatter':stop(.12);stretch(.30,.45);jolt(.7);break;
-        case 'parry':stop(.085);stretch(.26,.34);jolt(.42);break;
+        case 'parry':stop(.094);stretch(.24,.39);jolt(calm?.22:.64);break;
         case 'clang':stop(.08);jolt(.36);break;
         case 'stagger':stop(.14);stretch(.42,.38);jolt(.75);break;
         case 'death':stop(.16);stretch(.95,.30);jolt(.8);break;

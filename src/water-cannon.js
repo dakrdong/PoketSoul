@@ -2,9 +2,10 @@ import {MathUtils,Vector3} from 'three';
 import {blastoiseScore,compileScore,marchAt,PatternClock} from './boss-patterns.js';
 import {parryWindow} from './practice-orbs.js';
 import {landingStance} from './shell-motion.js';
-import {hydroRange,pressure} from './hydro.js';
+import {hydroRange,pressure,curtainContact} from './hydro.js';
+import {Deluge,delugeHit} from './deluge.js';
 import {ironRange,ironHit,moveIron,startCounter} from './iron.js';
-import {surfHit,surfThreat,deflectSurf} from './surf.js';
+import {surfHit,surfThreat,deflectSurf,waveArrival} from './surf.js';
 import {BossMind,bearing,duelHealth} from './boss-mind.js';
 import {boxingHit,boxingRange,moveBoxing,pivotBoxing,lowArrival,lowThreat} from './boxing.js';
 
@@ -49,6 +50,8 @@ export class WaterCannon{
   clearVolley(){
     this.outcome=this.parry=this.slamResult=this.slamParry='';
     this.curtainResult='';
+    this.cutStreams=new Set();
+    this.flood=null;
     this.pumpHit=null;
     this.boxTurn=null;
     this.lowLead=this.lowHitAt=this.lowParryAt=null;
@@ -116,9 +119,16 @@ export class WaterCannon{
     return x*Math.sin(player.yaw)+z*Math.cos(player.yaw)>=.5*Math.hypot(x,z);
   }
   incoming(player){
+    if(this.flood)return false;
     const phase=this.clock.phase;
     if(this.surf)return this.active&&surfThreat(this,player)>=0;
-    if(this.hydro)return this.active&&!this.parry&&phase==='signal'&&hydroRange(this,player);
+    if(this.hydro)return this.active&&(phase==='signal'?!this.parry&&hydroRange(this,player):
+      !!curtainContact(this,player,parryWindow));
+    if(phase==='rain'){
+      const mark=this.clock.move.markers[this.clock.cursor],shot=this.shells[mark.i];
+      return this.active&&!shot.countered&&mark.at-this.clock.time<=parryWindow+1e-9&&
+        shot.aim.distanceToSquared(player.position)<=rainRadius**2;
+    }
     if(this.shell||this.iron||this.boxing){
       const mark=this.clock.move.markers[this.clock.cursor];
       if(mark?.event==='low')return this.active&&lowThreat(this,player,mark.i,parryWindow);
@@ -131,6 +141,23 @@ export class WaterCannon{
     return this.active&&(phase==='flight'||phase==='rush')&&!this.parry&&
       this.remaining<=parryWindow+1e-9&&this.inRange(player);
   }
+  // Presentation only. A moving wave or low tail has many collision samples
+  // but just one arrival at this player. Never count down to the next sample.
+  parryLead(player){
+    if(!player.parryReady||!this.incoming(player))return null;
+    const {move,time,cursor,phase}=this.clock;
+    let at=move.impact;
+    if(this.surf){
+      const pass=surfThreat(this,player);
+      if(pass<2)at=waveArrival(this,pass,this.origin.distanceTo(player.position));
+    }else if(this.shell||this.iron||this.boxing){
+      const mark=move.markers[cursor];
+      at=mark.event==='low'?lowArrival(this,player):mark.at;
+    }else if(phase==='rain')at=move.markers[cursor].at;
+    else if(this.hydro&&phase!=='signal')at=curtainContact(this,player,parryWindow).at;
+    else if(phase==='slam')at=move.slam;
+    return Math.max(0,at-time);
+  }
   deflect(player,barrier=false){
     if(!this.incoming(player)||(barrier&&!this.frontal(player)))return false;
     const type=barrier?'guard':'tail';
@@ -142,6 +169,13 @@ export class WaterCannon{
       this.counter=mark.i;
       if(mark.event==='low')this.lowParryAt=lowArrival(this,player);
       this.parry=type;
+    }else if(this.hydro&&this.clock.time<this.hydro.close){
+      const {side}=curtainContact(this,player,parryWindow);
+      this.cutStreams.add(side);
+      this.curtainResult='parry';
+      this.boss.receive(returnDamage/4,0,this.boss.yaw+Math.PI);
+    }else if(this.clock.phase==='rain'){
+      this.shells[this.clock.move.markers[this.clock.cursor].i].countered=true;
     }else if(this.hydro){
       this.parry=type;
       this.aim.copy(player.position);
@@ -181,13 +215,13 @@ export class WaterCannon{
     this.slide+=distance;
   }
   aimDive(player){
-    const {apex,lock}=this.shell;
+    const {launch,lock}=this.shell;
     this.aim.copy(player.position);
-    if(this.clock.time<=apex)return;
+    if(this.clock.time<=launch)return;
     const yaw=this.origin.distanceToSquared(this.aim)<1e-8?this.launchYaw:facing(this.origin,this.aim);
     const arc=yaw-this.launchYaw;
     this.boss.yaw=this.launchYaw+Math.atan2(Math.sin(arc),Math.cos(arc))*
-      MathUtils.smoothstep(this.clock.time,apex,lock);
+      MathUtils.smoothstep(this.clock.time,launch,lock);
   }
   shellHit(player,i){
     if(this.counter===i){
@@ -217,7 +251,10 @@ export class WaterCannon{
     }
   }
   land(player,shell){
-    if(shell.aim.distanceToSquared(player.position)>rainRadius**2)shell.result='miss';
+    if(shell.countered){
+      shell.result='parry';
+      this.boss.receive(returnDamage/4,0,this.boss.yaw+Math.PI);
+    }else if(shell.aim.distanceToSquared(player.position)>rainRadius**2)shell.result='miss';
     else if(player.roll&&player.roll<.8)shell.result='evade';
     else if(player.blockImpact(.40,15))shell.result='block';
     else{
@@ -275,8 +312,17 @@ export class WaterCannon{
     clock.advance(dt,(event,move,i)=>{
       if(event==='tell'){
         this.clearVolley();
-        if(mind||this.far||this.shell||this.hydro||this.iron||this.surf||this.boxing)boss.yaw=facing(boss.position,player.position);
+        if(mind||move.deluge||this.far||this.shell||this.hydro||this.iron||this.surf||this.boxing)boss.yaw=facing(boss.position,player.position);
+        if(move.deluge){
+          this.flood=new Deluge(boss.position,player.position,move.impact);
+          if(mind)mind.deluges++;
+        }
         if(this.hydro||this.surf||this.boxing)this.origin.copy(boss.position);
+      }else if(move.deluge){
+        if(event==='impact'){
+          boss.yaw=facing(boss.position,player.position);
+          delugeHit(this,player);
+        }
       }else if(move.boxing){
         if(event==='pivot')pivotBoxing(this,player);
         else if(i!=null)boxingHit(this,player,i,returnDamage);
@@ -316,7 +362,12 @@ export class WaterCannon{
       }else if(event==='fall')this.land(player,this.shells[i]);
       else if(event==='slam')this.slam(player);
     },boss.position.distanceTo(player.position),mind?bearing(boss,player):0);
+    if(!clock.move.deluge)this.flood=null;
     if(this.roaming)mind.roam(boss,player,clock,dt);
+    else if(this.flood){
+      this.flood.trace(player.position,clock.time);
+      if(clock.time<clock.move.impact)boss.yaw=facing(boss.position,player.position);
+    }
     else if(this.boxing)moveBoxing(this);
     else if(this.iron){
       if(this.ironCaught&&clock.move.counter)startCounter(this,player);

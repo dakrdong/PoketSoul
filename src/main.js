@@ -1,4 +1,6 @@
+import {rimWarning} from './arena-rim.js';
 import {createMouseLook} from './mouse-look.js';
+import {frameProbe} from './frame-probe.js';
 import {landingAge} from './power.js';
 import {classicMotion,screwLift,sideHopClock} from './classic-motion.js';
 import * as T from 'three';
@@ -8,10 +10,11 @@ import {
   animation,elevations,elevationTier,facing,groundView,modelElevations,
   modelPitchDegrees,orbitPitch,cameraFloor
 } from './animation.js';
+import {worldAura} from './world-aura.js';
+import {worldPixelStage} from './world-pixels.js';
 import {pixelStage} from './pixel-stage.js';
 import {lockMark} from './lock-mark.js';
 import {pixelEffects} from './pixel-effects.js';
-import {barrierEffect} from './guard.js';
 import {orbEffects} from './orb-fx.js';
 import {waterEffects} from './water-fx.js';
 import {Opponent} from './combat.js';
@@ -33,6 +36,7 @@ import vitalsArt from '../sprites/hud/vitals.png';
 import gearArt from '../sprites/hud/gear.png';
 import currencyArt from '../sprites/hud/souls.png';
 import {pixelRenderer} from './pixel.js';
+import {ashenCourt} from './ashen-court.js';
 import {meadow} from './meadow.js';
 import {nightMeadow} from './night.js';
 import {particles,attackTrails} from './fx.js';
@@ -49,7 +53,7 @@ const motion=motionClock();
 const sideHop=sideHopClock();
 document.querySelectorAll('#switcher a')[turtle?1:0].setAttribute('aria-current','page');
 document.body.classList.add('demo',turtle?'turtle':'mouse');
-document.title=heroName+' · 초원';
+document.title=heroName+((actionmesh||turtle&&bossActionmesh)?' · 잿빛 성소':' · 초원');
 canvas.setAttribute('aria-label',document.title);
 startGame();
 function startGame(){
@@ -62,14 +66,22 @@ const renderModes=document.querySelector('#renderModes');
 let renderMode=query.get('render');
 if(!renderMode)try{renderMode=localStorage.getItem('poketsoul.render');}catch{}
 renderModes.hidden=!useWorld3D;
-const savedAnim=(()=>{try{return JSON.parse(localStorage.getItem('poketsoul.animStyle'))||{};}catch{return {};}})();
+const animDefaults={animFps:24,angleStep:10};
+const savedAnim=(()=>{
+  try{
+    const saved=JSON.parse(localStorage.getItem('poketsoul.animStyle'));
+    // The original page wrote both defaults on first load, even without input.
+    if(saved&&!saved.version&&saved.animFps===60&&saved.angleStep===0)return {};
+    return saved??{};
+  }catch{return {};}
+})();
 const qFps=Number(query.get('fps')),qAngle=Number(query.get('angleStep'));
 const style={toon:query.get('toon')!=='0',dots:query.get('dots')!=='0',density:0,
   cel:useWorld3D&&renderMode!=='classic'&&query.get('ink')!=='0',
   spriteInk:query.get('ink')!=='0',
   shoulderRoll:query.get('roll')==='shoulder',
-  animFps:Number.isFinite(qFps)&&query.has('fps')?Math.max(6,Math.min(60,Math.round(qFps))):(savedAnim.animFps??60),
-  angleStep:Number.isFinite(qAngle)&&query.has('angleStep')?Math.max(0,Math.min(90,Math.round(qAngle/5)*5)):(savedAnim.angleStep??0)};
+  animFps:Number.isFinite(qFps)&&query.has('fps')?Math.max(6,Math.min(60,Math.round(qFps))):(savedAnim.animFps??animDefaults.animFps),
+  angleStep:Number.isFinite(qAngle)&&query.has('angleStep')?Math.max(0,Math.min(90,Math.round(qAngle/5)*5)):(savedAnim.angleStep??animDefaults.angleStep)};
 function syncFilters(){
   document.getElementById('toon').setAttribute('aria-pressed',String(style.toon));
   document.getElementById('dots').setAttribute('aria-pressed',String(style.dots));
@@ -148,7 +160,7 @@ function syncAnimStyle(){
   if(angleStepVal)angleStepVal.textContent=style.angleStep<=0?'연속':style.angleStep+'°';
   canvas.dataset.animFps=String(style.animFps);
   canvas.dataset.angleStep=String(style.angleStep);
-  try{localStorage.setItem('poketsoul.animStyle',JSON.stringify({animFps:style.animFps,angleStep:style.angleStep}));}catch{}
+  try{localStorage.setItem('poketsoul.animStyle',JSON.stringify({version:2,animFps:style.animFps,angleStep:style.angleStep}));}catch{}
 }
 syncAnimStyle();
 for(const el of [animFpsInput,angleStepInput].filter(Boolean)){
@@ -160,12 +172,12 @@ if(animFpsInput)animFpsInput.addEventListener('input',()=>{
   style.animFps=Math.max(6,Math.min(60,Math.round(Number(animFpsInput.value))));
   syncAnimStyle();
 });
-if(animFpsLabel)animFpsLabel.onclick=()=>{style.animFps=60;syncAnimStyle();tell('초당 프레임 · 60 fps');};
+if(animFpsLabel)animFpsLabel.onclick=()=>{style.animFps=animDefaults.animFps;syncAnimStyle();tell('초당 프레임 · '+style.animFps+' fps');};
 if(angleStepInput)angleStepInput.addEventListener('input',()=>{
   style.angleStep=Math.max(0,Math.min(90,Math.round(Number(angleStepInput.value)/5)*5));
   syncAnimStyle();
 });
-if(angleStepLabel)angleStepLabel.onclick=()=>{style.angleStep=0;syncAnimStyle();tell('각도 끊기 · 연속');};
+if(angleStepLabel)angleStepLabel.onclick=()=>{style.angleStep=animDefaults.angleStep;syncAnimStyle();tell('각도 끊기 · '+style.angleStep+'°');};
 const speedInput=document.querySelector('#speed'), speedVal=document.querySelector('#speedVal');
 const speedLabel=document.querySelector('label[for="speed"]');
 const rateButtons=document.querySelectorAll('#rates button');
@@ -223,11 +235,10 @@ if(heroTurtle){
   player.yaw=Math.PI;
   player.combat.targets.push(new Opponent(0,-3.6,0));
 }
-const stage=pixelStage(scene,canvas,camera);
-const drawBarrier=player.strafe?barrierEffect(scene,spriteField):null;
+const stage=useWorld3D?worldPixelStage(scene,canvas,camera,style):pixelStage(scene,canvas,camera);
 const drawOrbs=player.orbs?orbEffects(stage):null;
 if(drawOrbs){
-  document.querySelector('#rollTip span').textContent='회피 · 패링';
+  document.querySelector('#rollTip span').textContent='회피';
   document.querySelector('#guardTip').hidden=false;
   document.querySelector('#resources').hidden=false;
 }
@@ -235,16 +246,18 @@ const night=isNight?nightMeadow(scene):null;
 // The lamp owns the centre. Leave both its base and the character visible.
 const shellPreview=query.get('pattern')==='shell';
 const hydroPreview=query.get('pattern')==='hydro';
+const delugePreview=query.get('pattern')==='deluge';
 const ironPreview=query.get('pattern')==='iron';
 const surfPreview=query.get('pattern')==='surf';
 const boxPreview=new Map([['boxroll','roll'],['boxspin','spin'],['boxing','mix']]).get(query.get('pattern'));
-const patternPreview=shellPreview||hydroPreview||ironPreview||surfPreview||boxPreview;
+const patternPreview=shellPreview||hydroPreview||delugePreview||ironPreview||surfPreview||boxPreview;
 // The real fight. Drills, model studies and ?mind=0 keep the written order.
 const dueling=!turtle&&!query.has('demo')&&!patternPreview&&query.get('mind')!=='0';
 const startPosition=night?new T.Vector3(patternPreview?-4.5:-1.36,0,1.32):new T.Vector3();
 player.position.copy(startPosition);
 const encounter=!turtle&&!query.has('demo');
-const drawWater=encounter?waterEffects(stage):null;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const drawWater=encounter?waterEffects(stage,calm):null;
 document.body.classList.toggle('duel',dueling);
 document.querySelector('#drill').open=!dueling;
 const framing=bossCamera();
@@ -252,7 +265,10 @@ let boss,bossDir;
 function placeBoss(){
   if(!encounter)return;
   boss=new Blastoise(startPosition);
-  if(boxPreview){
+  if(delugePreview){
+    boss.position.copy(startPosition).z-=5.5;
+    boss.water.clock.openWithDeluge=true;
+  }else if(boxPreview){
     boss.position.copy(startPosition).z-=2.15;
     boss.water.clock.openWithBox=boxPreview;
   }else if(surfPreview){
@@ -273,15 +289,14 @@ function placeBoss(){
   if(!dueling)return;
   boss.water.think();
   player.mortal=true;
-  // Enough current to raise the barrier for the first exchange.
+  // Keep the starting reserve for the first exchange.
   player.combat.energy=40;
   player.yaw=Math.atan2(boss.position.x-startPosition.x,boss.position.z-startPosition.z);
   player.followCamera=true;
 }
 placeBoss();
-const {root,dummy,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster}=sprites(scene,canvas,night,spriteField||wantsModel);
+const {root,dummy,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster}=sprites(scene,canvas,night,spriteField||wantsModel,useWorld3D);
 const updateHud=battleHud();
-const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impactEffects(stage),duel=new Duel();
 const markLock=lockMark(stage,calm);
 const veil=document.querySelector('#veil'),pain=document.querySelector('#pain'),flash=document.querySelector('#flash');
@@ -291,21 +306,23 @@ const plants=[];
 let output;
 try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
-// True Unified 3D World Mode when running 3D ActionMesh Pikachu or 3D Blastoise (daytime world).
-const world3d=useWorld3D?createWorld3D(scene,output.renderer,style):null;
+// True Unified 3D World Mode when running 3D ActionMesh Pikachu or 3D Blastoise (ruined court).
+const world3d=useWorld3D?createWorld3D(scene,output.renderer,style,calm):null;
 const scarecrow3d=useWorld3D?createScarecrow3D(scene,world3d,style):null;
-const field=meadow(scene,root,plants,night,caster,world3d),fx=particles(stage,plants,!night);
+const field=world3d?ashenCourt(scene,root,world3d):meadow(scene,root,plants,night,caster);
+if(world3d)stage.emit=world3d.light.emit;
+const fx=particles(stage,plants,!night&&!world3d);
 const slash=attackTrails(stage);
 const discharge=electricFX(stage);
 let previewCombo=0,previewStrong=false,previewLevel=0,showTrails=true;
 const impact=new T.Vector3();
-const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
+const pixels=useWorld3D?worldAura(stage):pixelEffects(scene,canvas,()=>silhouette(output.renderer));
 let drawModel,drawBoss,boxingHand;
 const heroReady=!wantsModel?Promise.resolve(null):
-  turtleModel?import('./blastoise-field.js').then(({blastoiseField})=>blastoiseField(output.renderer,{...caster,...night?.uniforms},style,useWorld3D?scene:null,world3d)):
+  turtleModel?import('./blastoise-field.js').then(({blastoiseField})=>blastoiseField(output.renderer,{...caster,...night?.uniforms},style,useWorld3D?scene:null,world3d,stage)):
   import('./actionmesh-field.js').then(({actionmeshField})=>actionmeshField(output.renderer,{...caster,...night?.uniforms},style,useWorld3D?scene:null,world3d));
 const bossReady=encounter&&bossActionmesh
-  ?import('./blastoise-field.js').then(({blastoiseField})=>blastoiseField(output.renderer,null,style,useWorld3D?scene:null,world3d))
+  ?import('./blastoise-field.js').then(({blastoiseField})=>blastoiseField(output.renderer,null,style,useWorld3D?scene:null,world3d,stage))
     .catch(error=>{console.warn('거북왕 3D 모델을 불러오지 못해 기존 시트를 사용합니다.',error);return null;})
   :Promise.resolve(null);
 const modelReady=Promise.all([heroReady,bossReady]).then(([hero,bossField])=>{
@@ -690,8 +707,8 @@ addEventListener('keydown',e=>{
   if(player.strafe&&e.code==='KeyF'){
     if(e.repeat||frozen||!ruler.hidden)return;
     if(sheet)reset();
-    if(!player.combat.energy&&!player.exhausted)tell('전기 부족');
-    player.startGuard(az);
+    if(previewClip){previewClip=null;if(motionSelect)motionSelect.value='';}
+    if(player.attemptParry())previewCombo=0;
     return;
   }
   if(/^Key[EFKLQTXZ]$/.test(e.code)||dueling&&e.code==='KeyR'&&frozen)return;
@@ -730,13 +747,13 @@ addEventListener('keydown',e=>{
         style.dots=true;
         syncFilters();
         tell(useWorld3D
-          ?['기본 3D 도트 (300p)','고밀도 3D 도트 (400p)','초고밀도 3D 도트 (520p)'][style.density]
+          ?['기본 3D 도트 (192p)','고밀도 3D 도트 (240p)','초고밀도 3D 도트 (320p)'][style.density]
           :turtleModel
           ?['기본 도트 (288×300)','고밀도 도트 (384×400)','초고밀도 도트 (576×600)'][style.density]
           :['기본 도트 (144×104)','고밀도 도트 (216×156)','초고밀도 도트 (288×208)'][style.density]);
       }else{mode=(mode+1)%output.levels;resize();tell(canvas.width+' × '+canvas.height);}
       break;
-    case 'Space':player.dodge(keys,az);if(player.parrying)previewCombo=0;break;
+    case 'Space':player.dodge(keys,az);break;
     case 'KeyZ':player.startDashSide(1);break;
     case 'KeyX':player.startDashSide(-1);break;
     case 'KeyI':playCombo();break;
@@ -845,7 +862,9 @@ function overlays(dt){
   sound.play(duel.state==='lost'?'defeat':duel.state==='won'?(duel.encore?'field':duel.age>1?'victory':null):
     player.combat.targets[0]===boss&&mind.awake?(mind.enraged?'fury':'battle'):'field',duel.state==='won'?.5:1.1);
 }
+const probe=query.has('profile')?frameProbe(canvas):null;
 function tick(now){
+  probe?.begin(now);
   const rawDt=Math.min(.05,(now-previous)/1000);
   previous=now;
   if(previewCombo&&!frozen){
@@ -869,7 +888,7 @@ function tick(now){
   pace.react(events,1-T.MathUtils.smoothstep(gapToBoss,3,12));
   impacts.react(events,player,boss);
   duel.react(events);
-  sound.react(events,player,boss,az);
+  sound.react(events,player,boss,az,heroTurtle);
   sound.advance(dt,player);
   for(const e of events){
     if(e.type==='hurt')ache=Math.max(ache,e.heavy?1:.62);
@@ -947,7 +966,7 @@ function tick(now){
   const shell=target?.water?.shell?target.water:null;
   const flight=shell?shellFraming(shell,true):0;
   if(flight){
-    distance+=Math.max(0,18-distance)*flight;
+    distance+=Math.max(0,20.5-distance)*flight;
     const pad=shell.clock.time>=shell.shell.launch?shell.origin:target.position;
     eye.lerp(pad.clone().setY(eye.y),.5*flight);
   }
@@ -959,8 +978,14 @@ function tick(now){
     eye.z=T.MathUtils.lerp(eye.z,frame.z,k);
     eye.y=T.MathUtils.lerp(eye.y,.97,k);
   }
-  // A grounded character cannot show its underside. Keep the contact point
-  // in the same plane as the field shadow, including during sprite attacks.
+  const flood=target?.water?.flood;
+  const wide=flood?T.MathUtils.smoothstep(flood.time,0,1)*(1-T.MathUtils.smoothstep(flood.time,11,12.35)):0;
+  if(wide){
+    const room=14.2/Math.min(1,camera.aspect)+Math.max(0,gapToBoss-6)*.84;
+    distance+=Math.max(0,room-distance)*wide;
+    cameraPitch+=Math.max(0,.46-cameraPitch)*wide;
+  }
+  // A grounded character cannot show its underside.
   const actorPitch=wantsModel?Math.max(0,cameraPitch):cameraPitch;
   // Snap only the actor. Camera orbit, steering and combat still use the continuous angles.
   const state=animation(player,t,az,cheer>.5,actorPitch,pitch,viewDir);
@@ -1001,7 +1026,7 @@ function tick(now){
     headTurn=state.motion.index===0?lookStep(player,subject,headTurn):0;
     if(canvas.dataset.look!==String(headTurn))canvas.dataset.look=headTurn;
   }
-  display(state,sheet?centers:null,glow,showTrails?player:null,useModel,headTurn,t,player);
+  if(!useWorld3D)display(state,sheet?centers:null,glow,showTrails?player:null,useModel,headTurn,t,player);
   if(heroTurtle)root.material.uniforms.steel.value=heroTurtle.steel;
   const screwHeight=action==='sideRoll'?screwLift(player.roll):0;
   root.position.y=player.height+(preview?.height??0)+screwHeight+(state.motion.lift??0);
@@ -1016,6 +1041,7 @@ function tick(now){
   displayTarget(subject,dir,pitch,locked||!!state.look,gaze?.step,cover);
   canvas.dataset.boss=String(!!subject?.isBoss);
   canvas.dataset.gaze=String(Math.round(gaze?.degrees??0));
+  canvas.dataset.turning=String(!!(boss?.water.roaming&&boss.water.mind.pivoting));
   canvas.dataset.bossDir=subject?.isBoss?String(dir):'';
   const rawY=eye.y+distance*Math.sin(cameraPitch);
   let camY=rawY, horiz=distance*Math.cos(cameraPitch);
@@ -1038,7 +1064,8 @@ function tick(now){
     const feet=turtle?Math.min(tracking?(camera.aspect<1?.57:.69):.91,.60+.235*homeRange/distance):Math.min(.86,.62+.15*6.32/distance)-.05*frameWide-.055*training;
     const inset=contactInset[pitch]*6.32/(180*(distance+(eye.y-.97)*Math.sin(cameraPitch)));
     const shift=projected-feet+inset-flight*.145;
-    const offset=frame?T.MathUtils.lerp(shift,lockOffset(frame,tanHalfFov),frame.weight):shift;
+    const base=frame?T.MathUtils.lerp(shift,lockOffset(frame,tanHalfFov),frame.weight):shift;
+    const offset=T.MathUtils.lerp(base,projected-.68,wide);
     camera.setViewOffset(innerWidth,innerHeight,0,Math.round(offset*innerHeight),innerWidth,innerHeight);
   }else if(camera.view?.enabled)camera.clearViewOffset();
   camera.position.set(eye.x+Math.sin(az)*horiz,camY,eye.z+Math.cos(az)*horiz);
@@ -1099,9 +1126,20 @@ function tick(now){
   if(contact&&combat.time-combat.strike.time<.165&&combat.strike.action===player.atk)
     impact.set(contact.x-player.position.x,contact.z-player.position.z,power);
   else impact.set(Math.sin(bearing)*offset,Math.cos(bearing)*offset,power);
+  world3d?.light.begin(t);
+  probe?.split(1);
   stage.begin(player.position,subject?.position);
+  if(!sheet)rimWarning(stage,player,t,calm);
   const tip=slash(state,player,showTrails&&!sheet&&!turtle);
-  field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered,locked?target.position:null);
+  if(world3d){
+    field(t,camera,player.wallContact);
+    if(!sheet&&showTrails){
+      const hue=combat.powered?'fever':'lightning';
+      if(glow>0)stage.emit(stage.local(player,0,player.height+.58,.42).world,
+        hue,.70*glow,2.36);
+      if(tip)stage.emit(stage.local(player,tip.x,tip.y+player.height,tip.z).world,hue,.84,2.25);
+    }
+  }else field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered,locked?target.position:null);
   // The live shadow uses the light directions just updated by the field.
   const heroHitGlow=(player.hit&&(target?.water?.outcome==='hit'||target?.water?.curtainResult==='hit'||target?.water?.slamResult==='hit'||player.hitVertical))
     ?3.5*Math.max(0,1-player.hit/.35):0;
@@ -1129,18 +1167,22 @@ function tick(now){
     setWorld3D(!!useModel,true);
     canvas.dataset.world='3d';
   }
+  probe?.split(2);
   if(showTrails&&!sheet)fx(t,dt,player,camera,screwHeight>.03);
   else fx(t,dt,{...player,atk:null,landing:null},camera);
   discharge(player,showTrails&&!sheet&&!turtle,tip);
   pixels(player,state,dt,showTrails&&!sheet&&!turtle,!cover&&stage.heroBehind);
-  drawBarrier?.(player,t);
   drawOrbs?.(player.orbs,player,t);
   if(!sheet)impacts.draw(frozen?0:rawDt*timeScale,boss,cameraPitch);
   if(drawWater){
     const water=target?.water?.active?target.water:null;
-    drawWater(water,az,dir,pitch,player,cover,boxingHand);
+    const lead=water?.parryLead(player)??null;
+    drawWater(water,az,dir,pitch,player,cover,boxingHand,lead);
     canvas.dataset.pattern=water?.clock.move.id??'';
     canvas.dataset.attack=water?.clock.phase??'';
+    const breaker=water?.clock.move.breaker;
+    const charging=breaker&&water.clock.time>=breaker.start&&water.clock.time<breaker.release;
+    canvas.dataset.breakerCharge=charging?(breaker.release-water.clock.time).toFixed(3):'';
     canvas.dataset.result=water?.outcome??'';
     canvas.dataset.curtain=water?.curtainResult??'';
     canvas.dataset.slam=water?.slamResult??'';
@@ -1156,14 +1198,18 @@ function tick(now){
     canvas.dataset.gap=gapToBoss.toFixed(2);
     canvas.dataset.duel=duel.state;
     canvas.dataset.phase=boss.water.mind?.phase??'';
-    canvas.dataset.blockDelay=player.blockDelay.toFixed(3);
-    canvas.dataset.parry=String(!!water?.incoming(player));
+    canvas.dataset.parryMiss=player.parryMiss.toFixed(3);
+    canvas.dataset.wall=String(player.wallContact>0);
+    canvas.dataset.parry=String(lead!==null);
+    canvas.dataset.parryMs=lead===null?'':String(Math.ceil(lead*1000-1e-6));
   }
   // Last, so that no effect on the body covers it.
   markLock(frozen?0:rawDt,!sheet&&!player.dead&&(locked||state.look)?target:null,dir,pitch);
   stage.end();
-  if(world3d)world3d.render(camera);
+  probe?.split(3);
+  if(world3d)world3d.render(camera,stage.active);
   else output.render(scene,camera);
+  probe?.end();
   requestAnimationFrame(tick);
 }
 modelReady.then(({hero,boss:bossRenderer})=>{

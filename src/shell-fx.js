@@ -9,26 +9,28 @@ const anchor=new Vector3();
 
 // Stepped bands, torn white edges and a separate sheet of fine droplets.
 function spray(p,points,t,size){
+  p=p.tube?.()??p;
   for(const [scale,ink] of [[1.15,0],[1,3],[.72,4],[.43,6],[.18,7]]){
     for(let j=1;j<points.length;j++){
       const a=points[j-1],b=points[j];
       if(b.hidden||a.hidden)continue;
       const w=size*b.w*scale;
-      p.beam(a.x,a.y,b.x,b.y,Math.max(.75,w),water[ink]);
+      (p.along?.(a,b)??p).beam(a.x,a.y,b.x,b.y,Math.max(.75,w),water[ink]);
     }
   }
   for(let j=2;j<points.length;j+=2){
     const {x,y,w,hidden}=points[j];
+    const mist=p.at?.(points[j].depth)??p;
     if(hidden)continue;
     const a=j*2.4+t*13,d=size*(w*.65+.26*sin(j+t*24));
-    p.circle(x+d*cos(a),y+d*sin(a),Math.max(1,size*(.07+.065*sin(a*3))),water[5+j%3]);
+    mist.circle(x+d*cos(a),y+d*sin(a),Math.max(1,size*(.07+.065*sin(a*3))),water[5+j%3]);
   }
 }
 
 function streams(p,w,pose,ports,foot,ground,dot,pitch,stage,fist){
   const t=w.clock.time,{spin,kick,launch,apex}=w.shell;
   const whirl=clamp((t-spin+.14)/.18)*clamp((kick+.15-t)/.15);
-  const boost=clamp((t-launch+.04)/.28)*clamp((apex-.06-t)/.28);
+  const boost=clamp((t-launch+.04)/.24)*clamp((launch+.56*(apex-launch)-t)/.26);
   const angle=shellArt.angles[pitch]*tau/360;
   const nozzles=shellArt.tips[pose.index];
   for(const side of [0,1]){
@@ -42,7 +44,7 @@ function streams(p,w,pose,ports,foot,ground,dot,pitch,stage,fist){
         const point=stage.project({x:x+sin(a)*radius,z:z+cos(a)*radius},nozzle.y*(1-v*v)+.06*v*v);
         points.push({...point,w:whirl*(1-.45*f),hidden:point.depth<.4});
       }
-      spray(tip.depth>foot.depth?stage.ground:p,points,t,16*dot);
+      spray(stage.world?p:tip.depth>foot.depth?stage.ground:p,points,t,16*dot);
       continue;
     }
     if(whirl){
@@ -65,15 +67,23 @@ function streams(p,w,pose,ports,foot,ground,dot,pitch,stage,fist){
       for(let j=0;j<=24;j++){
         const u=j/24,d=dot*u;
         const dx=(tip.x-base.x)*u*1.2+(side*2-1)*14*d*u+sin(22*u-31*t)*3*d;
-        points.push({x:tip.x+dx,y:tip.y+thrust*u*boost,w:boost*(1+u*.64+.23*sin(t*30-u*28))});
+        const radial=u*u*boost,axis=w.boss.position;
+        const projected=nozzle?stage.project({
+          x:nozzle.x+(nozzle.x-axis.x)*radial*.45,
+          z:nozzle.z+(nozzle.z-axis.z)*radial*.45
+        },nozzle.y*(1-u*boost)+.06):{x:tip.x+dx,y:tip.y+thrust*u*boost};
+        points.push({...projected,w:boost*(1+u*.64+.23*sin(t*30-u*28))});
       }
       spray(p,points,t,17*dot);
       if(boost>.74){
         const end=points.at(-1);
-        ripple(p,end.x,end.y,35*dot,.26,water[5],1.6,t*2,.4);
+        ripple(stage.ground,end.x,end.y,35*dot,.26,water[5],1.6,t*2,.4);
         for(let i=0;i<13;i++){
           const u=(t*4+i*.38)%1,a=i*2.4;
-          p.circle(end.x+cos(a)*u*dot*57,end.y-dot*(u*(1-u)*68+sin(a)*8),dot*(1-u)*5,water[4+i%4]);
+          if(end.world){
+            const q=stage.project({x:end.world.x+cos(a)*u*1.24,z:end.world.z+sin(a)*u*1.24},.04+u*(1-u)*1.5);
+            if(q.depth>.4)stage.over(q.depth).circle(q.x,q.y,q.scale*(1-u)*.11,water[4+i%4]);
+          }else p.circle(end.x+cos(a)*u*dot*57,end.y-dot*(u*(1-u)*68+sin(a)*8),dot*(1-u)*5,water[4+i%4]);
         }
       }
     }
@@ -89,6 +99,19 @@ function burst(p,ground,r,u,ink){
   for(let j=0;j<32;j++){
     const a=tau*j/32,reach=width*(.64+.34*sin(j*7)**2);
     const h=4*u*k*r*(.08+.4*sin(j*11)**2);
+    if(p.project&&ground.world){
+      const radial=reach/ground.scale,origin=ground.world;
+      const at={x:origin.x+cos(a)*radial,z:origin.z+sin(a)*radial};
+      const base=p.project(at,.04),tip=p.project(at,.04+h/ground.scale);
+      if(base.depth<.4||tip.depth<.4)continue;
+      const spray=p.along(base,tip),dx=r*.08*base.scale/ground.scale;
+      if(j%2===0&&u<.55){
+        spray.poly([[base.x-dx,base.y],[base.x+dx,base.y],[tip.x,tip.y]],ink[3+j%3],k);
+        spray.line(base.x,base.y,tip.x,tip.y,ink[6],k);
+      }
+      spray.circle(tip.x,tip.y,Math.max(.7,dx*.34*k),ink[4+j%4]);
+      continue;
+    }
     const ex=x+cos(a)*reach,ey=y+sin(a)*reach*.27;
     if(j%2===0&&u<.55){
       const dx=cos(a)*r*.08;
@@ -106,6 +129,23 @@ function crater(p,ground,r,u){
   const k=1-u;
   for(let j=0;j<13;j++){
     const a=j*tau/13+.24*sin(j*4),reach=r*(.55+.21*cos(j*7))*clamp(u*9);
+    if(p.project&&ground.world){
+      const at=(d,angle,lift)=>p.project({
+        x:ground.world.x+d*cos(angle)/ground.scale,z:ground.world.z+d*sin(angle)/ground.scale
+      },.045+lift/ground.scale);
+      const bend=at(reach*.62,a+.16,0),end=at(reach,a,0);
+      const chip=at(reach+u*r*.58,a,4*u*k*r*(.22+.25*sin(14*j)**2));
+      if(bend.depth>.45&&end.depth>.45){
+        p.beam(ground.x,ground.y,bend.x,bend.y,Math.max(1,3*k),earth[0],k);
+        p.line(bend.x,bend.y,end.x,end.y,earth[1],k);
+      }
+      if(chip.depth>.45){
+        const d=r*.043*k*chip.scale/ground.scale,t=p.at(chip.depth);
+        t.circle(chip.x,chip.y,d,earth[1]);
+        t.line(chip.x-d,chip.y,chip.x,chip.y-d,earth[5]);
+      }
+      continue;
+    }
     const x=ground.x+reach*cos(a),y=ground.y+reach*sin(a)*.31;
     const bx=ground.x+reach*.62*cos(a+.16),by=ground.y+reach*.19*sin(a+.16);
     p.beam(ground.x,ground.y,bx,by,Math.max(1,3*k),earth[0],k);
@@ -168,15 +208,17 @@ function landingMarker(stage,w){
   }
 }
 
-export function shellEffects(stage,w,dir,pitch,sockets,player,fist){
+export function shellEffects(stage,w,dir,pitch,sockets,player,fist,cue){
   const {project,unit}=stage,{time:t,move}=w.clock;
   const pos=shellAnchor(anchor,w),ground=project(t>=w.shell.crash?w.aim:w.boss.position,.02),foot=project(pos,w.height);
   if(foot.depth<.5||t>=move.recover)return;
   const dot=unit*6.32/Math.max(2,project(pos,w.height+.97).depth);
   const pose=shellFrame(w,dir);
-  const offset=punchOffset(w,pose,pitch);
-  foot.x+=offset.x*dot;
-  foot.y+=offset.y*dot;
+  if(!stage.world){
+    const offset=punchOffset(w,pose,pitch);
+    foot.x+=offset.x*dot;
+    foot.y+=offset.y*dot;
+  }
   const tips=i=>sockets(foot,dot,i,pose.dir,pitch,shellArt);
   const ports=tips(pose.index),hand=fist?project(w.airborne?fist.palm:fist.claw):ports[4];
   if(t>=move.impact&&t<move.impact+.2)
@@ -186,8 +228,7 @@ export function shellEffects(stage,w,dir,pitch,sockets,player,fist){
   const mark=move.markers[w.clock.cursor];
   if(t>=move.signal&&t<move.release){
     const p=stage.skin(hand);
-    star(p,hand.x,hand.y,12*dot,gold[6]);
-    p.glow(hand.x,hand.y,23*dot,gold[5],.6);
+    p.glow(hand.x,hand.y,23*dot,water[5],.6);
   }
   if(t>=move.release&&t<1.18){
     const trail=[],p=stage.skin(hand);
@@ -210,26 +251,30 @@ export function shellEffects(stage,w,dir,pitch,sockets,player,fist){
     if(beat.event==='whirl'&&t>=beat.at&&t<beat.at+.17)
       groundArc(stage,w.boss.position,shellRadii[beat.i],water[6],2);
   }
-  if(w.airborne){
-    landingMarker(stage,w);
-    if(t>=apex)guardBreak(stage,foot,dot,hand,crash-t,player&&w.incoming(player));
-  }
+  if(t>=kick&&t<crash){
+    if(w.airborne)landingMarker(stage,w);
+    const core=t<launch?stage.local(w.boss,0,1.5,.6):hand;
+    guardBreak(stage,foot,dot,core,w,cue);
+  }else if(mark?.event==='impact')cue?.(hand);
   else if(mark?.event==='whirl'){
-    const left=mark.at-t,warn=left<=.22;
+    const left=mark.at-t;
     if(left<.42){
       const r=shellRadii[mark.i]*ground.scale;
-      const c=warn?gold:water,sy=Math.max(.18,sin(shellArt.angles[pitch]*tau/360));
+      const c=cue?gold:water,sy=Math.max(.18,sin(shellArt.angles[pitch]*tau/360));
       const floor=stage.ground;
       groundArc(stage,w.boss.position,shellRadii[mark.i],c[4],2);
       ripple(floor,ground.x,ground.y,r*clamp(left/.42),sy,c[6],1,t,.43);
-      if(warn)star(floor,ground.x,ground.y,5*unit,c[7]);
+      if(cue){
+        const a=Math.atan2(player.position.x-pos.x,player.position.z-pos.z)-w.boss.yaw;
+        cue(stage.local(w.boss,1.64*sin(a),.92,1.64*cos(a)));
+      }
     }
   }
   if(t>lock&&t<crash){
     // Project the committed path, including depth, into this camera's view.
     const from=project(w.origin,shellPeak),to=project(w.aim,.02);
     const dx=from.x-to.x,dy=from.y-to.y,len=Math.max(1,Math.hypot(dx,dy));
-    const speed=Math.sqrt(w.diveProgress),behind=stage.ground;
+    const speed=Math.sqrt(w.diveProgress),behind=stage.world?stage.stream.along(from,to):stage.ground;
     for(let j=0;j<12;j++){
       const u=(t*3.2+j*.38)%1,x=foot.x+dot*(j%2?1:-1)*(77+17*sin(j*7));
       const y=foot.y-dot*(32+u*110),trail=dot*(14+64*u)*speed/len;

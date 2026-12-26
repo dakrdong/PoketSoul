@@ -48,7 +48,7 @@ test('일반 물대포 후 3.2m 이내면 잽과 회전을 교대로 넣고 다�
       assert.equal(c.index,1);
       c.advance(4,emit,1.5);
       assert.equal(c.move.id,'shell');
-      c.advance(7.5,emit,1.5);
+      c.advance(c.move.next,emit,1.5);
       assert.equal(c.move.id,'drawback');
       assert.equal(c.index,2);
     }
@@ -59,10 +59,10 @@ test('프레임 길이에 관계없이 오른손 한 번, 회전당 한 번, 착
   for(const hz of [1,10,30,60,144]){
     const c=new PatternClock(score),marks=[];
     c.openWithShell=true;
-    for(let i=0;i<8*hz;i++)c.advance(1/hz,(e,m,i)=>{
+    for(let i=0;i<10*hz;i++)c.advance(1/hz,(e,m,i)=>{
       if(i!=null)marks.push([e,c.time,i]);
     },2);
-    assert.deepEqual(marks,[['impact',1,0],['whirl',2.25,1],['whirl',3,2],['crash',5.75,3]]);
+    assert.deepEqual(marks,[['impact',1,0],['whirl',2.25,1],['whirl',3,2],['crash',8.5,3]]);
   }
   for(const change of [{turn:1},{contact:1.5},{apex:8},{lock:10},{lock:11.5},{crash:14}]){
     const edit=structuredClone(blastoiseScore);
@@ -86,7 +86,7 @@ test('손을 따라 왼쪽으로 미끄러져 감속하고 그 자리에서 두 
     near(w.slide,slideLength);
     near(boss.position.x,start.x+c*slideLength);
     near(boss.position.z,start.z-s*slideLength);
-    for(let i=0;i<3*hz;i++)w.advance(p,1/hz);
+    while(w.clock.time<w.shell.crash-1e-9)w.advance(p,Math.min(1/hz,w.shell.crash-w.clock.time));
     near(w.origin.x,start.x+c*slideLength);
     near(w.origin.z,start.z-s*slideLength);
     near(pivot(w).distanceTo(p.position),0);
@@ -154,13 +154,13 @@ test('네 타 모두 패링 가능하되, 유지한 배리어는 세 번만 막�
     const {p,w,boss,until}=setup(1.5);
     if(mode!=='tail')p.combat.energy=50;
     if(mode==='block'){until(1.2);p.startGuard(0);}
-    for(const [i,t] of [2,3.25,4,6.75].entries()){
+    for(const [i,t] of [2,3.25,4,9.5].entries()){
       if(mode!=='block'){
         until(t-.221);
         assert.equal(w.incoming(p),false);
         until(t-.21);
         assert.ok(w.incoming(p));
-        if(mode==='tail')p.dodge(none,0);
+        if(mode==='tail')p.attemptParry();
         else p.startGuard(0);
         assert.equal(w.incoming(p),false);
       }
@@ -172,7 +172,7 @@ test('네 타 모두 패링 가능하되, 유지한 배리어는 세 번만 막�
       }
       if(mode==='guard')p.endGuard();
     }
-    until(7.5);
+    until(10.25);
     assert.equal(boss.totalDamage,mode==='block'?0:returnDamage*4);
     if(mode==='tail')near(p.combat.energy,40);
   }
@@ -187,10 +187,10 @@ test('휘두르기 뒤쪽은 안전하고 회전은 전방위다. 일찍 구르�
   until(3.25);
   assert.equal(w.outcome,'hit');
   p.position.z=-8;
-  until(6.25);
+  until(9);
   assert.ok(w.aim.equals(p.position));
   p.position.z=-2;
-  until(6.75);
+  until(9.5);
   assert.deepEqual(w.contacts,['miss','hit','miss','miss']);
   const back=setup(1.5);
   back.until(1.7);
@@ -202,7 +202,7 @@ test('휘두르기 뒤쪽은 안전하고 회전은 전방위다. 일찍 구르�
 test('상승 중에는 조준점만 피카츄를 따라가고 착지 0.5초 전부터 같은 직선을 따라 가속한다',()=>{
   for(const hz of [1,10,30,60,144]){
     const {p,boss,w,until}=setup();
-    until(5);
+    until(7.5);
     const takeoff=boss.position.clone(),start=p.position.clone();
     const right=new Set(['KeyD']);
     // Cross the lock beat without ending a frame on it.
@@ -213,14 +213,17 @@ test('상승 중에는 조준점만 피카츄를 따라가고 착지 0.5초 전�
       assert.ok(w.height>previous);
       previous=w.height;
     }
-    near(w.height,4.2);
+    assert.ok(w.height>0&&w.height<4.2);
     assert.ok(w.aim.equals(p.position));
     assert.equal(boss.clearance,0);
+    p.advance(.25,none,0);
+    assert.ok(w.aim.equals(p.position));
     p.advance(.18,right,0);
-    assert.equal(w.clock.phase,'apex');
+    assert.equal(w.clock.phase,'rise');
     assert.ok(boss.position.equals(takeoff));
-    near(w.height,4.2);
+    assert.ok(w.height>previous&&w.height<4.2);
     p.advance(.18,right,0);
+    assert.equal(w.clock.phase,'dive');
     const mark=w.aim.clone();
     near(mark.x,start.x+1.25*2.55*.7);
     near(mark.z,start.z);
@@ -248,19 +251,19 @@ test('상승 중에는 조준점만 피카츄를 따라가고 착지 0.5초 전�
 test('정점에서 고정한 피카츄 방향으로만 급강하하며 바로 아래에 있어도 방향이 튀지 않는다',()=>{
   for(const [x,z] of [[4,2],[-3,4],[2,-5],[-2,-4],[0,0]]){
     const {p,boss,w,until}=setup();
-    until(5);
+    until(7.5);
     const pad=boss.position.clone(),yaw=boss.yaw;
     p.position.set(pad.x+x,0,pad.z+z);
-    until(6.25);
+    until(9);
     assert.ok(boss.position.equals(pad));
     const mark=p.position.clone();
     near(boss.yaw,x||z?Math.atan2(x,z):yaw);
     p.position.x+=5;
-    until(6.5);
+    until(9.25);
     near(w.height,3.15);
     near(pivot(w).x,pad.x+x/4);
     near(pivot(w).z,pad.z+z/4);
-    until(6.75);
+    until(9.5);
     near(pivot(w).distanceTo(mark),0);
     assert.equal(w.outcome,'miss');
   }
@@ -269,15 +272,15 @@ test('정점에서 고정한 피카츄 방향으로만 급강하하며 바로 �
 test('고정된 지점에 서 있으면 맞고, 0.3초 남았을 때 옆구르기로 피하면 착지점이 따라오지 않는다',()=>{
   for(const roll of [false,true]){
     const {p,boss,w,until}=setup();
-    until(6.25);
+    until(9);
     const mark=p.position.clone();
-    until(6.45);
+    until(9.2);
     if(roll)p.dodge(new Set(['KeyD']),0);
-    until(6.75);
+    until(9.5);
     near(pivot(w).distanceTo(mark),0);
     assert.equal(w.outcome,roll?'evade':'hit');
     if(roll)assert.ok(p.roll&&p.position.x>mark.x+1.5);
-    until(7);
+    until(9.75);
     assert.ok(p.position.distanceTo(boss.position)>=boss.clearance-1e-8);
     if(!roll)near(p.position.distanceTo(mark),0);
   }
@@ -287,22 +290,22 @@ test('이륙과 착지에서 지면 높이가 이어지며 공중 근접 공격�
   const {p,w,boss,until}=setup(1.5);
   p.combat.energy=50;
   until(1.1);p.startGuard(0);
-  until(5);near(w.height,0);
+  until(7.5);near(w.height,0);
   // Measure reach from the boss at each end of its flight.
   const probe={position:boss.position.clone(),yaw:Math.PI,atk:'atk1'};
   probe.position.z+=boss.clearance;
   assert.ok(connects(probe,boss));
-  until(6);near(w.height,4.2);
+  until(9);near(w.height,4.2);
   probe.position.copy(boss.position).z+=1.5;
   assert.ok(!connects(probe,boss));
-  until(6.75);near(w.height,0);
+  until(9.5);near(w.height,0);
   probe.position.copy(boss.position).z+=1.5;
   assert.ok(connects(probe,boss));
   const cancel=setup();
-  cancel.until(5.6);
+  cancel.until(8.1);
   assert.ok(cancel.w.height>0);
   cancel.boss.stun=5;
-  cancel.until(7.5);
+  cancel.until(9.8);
   assert.equal(cancel.w.height,0);
   assert.equal(cancel.w.contacts.length,0);
   assert.equal(cancel.w.clock.phase,'idle');
@@ -338,7 +341,7 @@ test('오른주먹을 위에서 아래로 찍고 팔과 무릎이 굽혀지는 �
   const tips=t=>shellArt.tips[shellArt.at.indexOf(t)];
   let height=Infinity;
   for(const t of [5440,5520,5600,5670,5720,5750]){
-    until(1+t/1000);
+    until(1+2.75+t/1000);
     const [right,left,,,hand]=tips(t);
     if(t>=5600)assert.ok(right[1]<left[1]&&right[2]>left[2]);
     // At 5720 the wrist is already extended, but the body is still airborne.
@@ -351,7 +354,7 @@ test('오른주먹을 위에서 아래로 찍고 팔과 무릎이 굽혀지는 �
   assert.ok(tips(5440)[4][1]>130&&height<15);
   assert.ok(tips(5750)[4][2]-tips(5970)[4][2]>30);
   for(let frame=0;frame<=37;frame++){
-    until(6.75+frame/60);
+    until(9.5+frame/60);
     near(pivot(w).distanceTo(mark),0);
     near(shellFraming(w,true),1);
     assert.ok(boss.position.equals(stop));
@@ -366,12 +369,12 @@ test('오른주먹을 위에서 아래로 찍고 팔과 무릎이 굽혀지는 �
       }
     }
   }
-  until(7.7);
+  until(10.45);
   assert.ok(shellFraming(w,true)>0&&shellFraming(w,true)<1);
   assert.ok(boss.position.equals(stop));
   near(pivot(w).distanceTo(stop),0);
   assert.deepEqual(punchOffset(w,shellFrame(w,2),1),{x:0,y:0});
-  until(7.9);
+  until(10.65);
   near(shellFraming(w,true),0);
 });
 

@@ -169,7 +169,7 @@ test('내려찍기는 마지막 낙탄 0.5초 뒤 한 번, 앞선 꼬리 패링�
   for(const key of ['KeyA','KeyD',null]){
     const {p,w,boss,run}=setup();
     run(3.85);
-    p.dodge(empty,0);
+    p.attemptParry();
     run(.25);
     const aim=w.slamAim.clone();
     if(key)p.dodge(new Set([key]),0);
@@ -194,7 +194,7 @@ test('내려찍기만 별도로 패링해도 반격 한 번, 시전 중 취소�
     assert.ok(w.incoming(p));
     if(skill==='cancel')boss.stun=1;
     else if(skill==='guard'){p.combat.energy=20;p.startGuard(0);}
-    else p.dodge(empty,0);
+    else p.attemptParry();
     run(.54);
     assert.equal(w.slamResult,skill==='cancel'?'':'parry');
     assert.equal(boss.totalDamage,skill==='cancel'?0:returnDamage);
@@ -224,7 +224,7 @@ test('어깨 패링은 한 번만 반격하며 낙탄을 지우지 않는다. �
     run(3.78);
     assert.ok(w.incoming(p));
     if(guard){p.combat.energy=30;p.startGuard(0);}
-    else p.dodge(right,0);
+    else p.attemptParry();
     run(.22);
     assert.equal(w.outcome,'parry');
     near(p.blockDelay,0);

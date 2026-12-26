@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>피카츄 · 초원</title>
+<title>피카츄 · 잿빛 성소</title>
 <style>
 *{box-sizing:border-box}
 :root{--edge:clamp(14px,3.1vmin,44px);--vitals:min(42vw,51vh,560px);--gear:min(21vw,25vh,286px);--coin:min(24vw,20vh,228px);--paper:#ffe5aa;--gold:#cca069;--ink:#1b1820}
-body{margin:0;overflow:hidden;background:#a9decf;font:600 14px/1.4 system-ui,sans-serif;color:#fff2cc;user-select:none}
+body{margin:0;overflow:hidden;background:#151520;font:600 14px/1.4 system-ui,sans-serif;color:#fff2cc;user-select:none}
 canvas{width:100vw;height:100dvh;display:block;image-rendering:pixelated;cursor:grab;touch-action:none}
 canvas.moving{cursor:grabbing}
 canvas.mousePlay{cursor:crosshair}
@@ -102,8 +102,10 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 .rail{height:10px;margin-top:6px;background:#100e18;position:relative;border:1px solid #684743}
 .rail:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#143436af calc(10% - 2px) 10%)}
 .rail b{display:block;height:100%;background:linear-gradient(#fff7b7 28%,#ffcf30 28% 73%,#f19624 73%)}
-#power.boost,#enemy.stun{border-color:#9cf5ff;color:#adf6ff}
-.boost #watts,.stun #shock{background:linear-gradient(#fff 26%,#50e3ff 26% 76%,#158edc 76%)}
+#power.boost{border-color:#ffc854;color:#ffda79}
+.boost #watts{background:linear-gradient(#fff8bc 26%,#ffb117 26% 76%,#ca4f12 76%)}
+#enemy.stun{border-color:#9cf5ff;color:#adf6ff}
+.stun #shock{background:linear-gradient(#fff 26%,#50e3ff 26% 76%,#158edc 76%)}
 #enemy .rail{height:7px}
 #hp{background:#ec5861}#enemy.struck #hp{background:white}
 #enemy .meterTitle:nth-of-type(3){margin-top:6px;color:#ffed9d;font-size:12px}
@@ -206,10 +208,23 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
 #inspection.compareIdle .angles button[aria-pressed=true]{background:#60422a;border-color:#ffdc75;color:#ffdc75}
 .compareIdle .angles canvas{height:auto;max-height:17vh;margin-bottom:6px}
 @media(max-width:650px){#idleFocus{gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}#idleFocus figcaption{padding:6px;font-size:12px}#idleFocus span{font-size:10px}}
+#slots #parryKey.cooling{color:#f39369;border-color:#c1573c;background:linear-gradient(to top,#883e29 var(--recovery),#211821 var(--recovery))}
+#parrySigil{position:absolute;left:4.8%;top:37.5%;width:24%;height:24%;background:#1c1926}
+#parryKey.cooling+#parrySigil{filter:brightness(.4)}
+canvas[data-parry=true]~#relics #parrySigil{filter:drop-shadow(0 0 5px #ffdc45) brightness(1.55)}
+#deluge{position:fixed;top:var(--edge);z-index:2;left:50%;transform:translateX(-50%);pointer-events:none;white-space:nowrap;display:flex;align-items:center;gap:.85em;color:#efb9ff;border:1px solid currentColor;background:#15121df2;padding:.5em .86em .65em;font:bold clamp(12px,1.62vmin,20px)/1.35 system-ui;box-shadow:0 0 0 2px #1a101d,0 3px 12px #110814a6;font-variant-numeric:tabular-nums}
+#deluge[hidden],body:has(#deluge:not([hidden])) #hints{display:none}
+#deluge[data-mode=cover]{color:#73ffda}
+#deluge b{color:#ffde87}
+#deluge[data-mode=cover] b{color:inherit}
+#deluge i{position:absolute;bottom:0;left:0;width:100%;height:3px;transform-origin:left;background:currentColor}
+@media(max-aspect-ratio:3/2){#deluge{top:calc(var(--edge) + var(--vitals)*.235 + 10px)}}
+body:has(#deluge:not([hidden])) #filters{display:none}
 </style>
 </head>
 <body>
-<canvas aria-label="초원의 피카츄"></canvas>
+<canvas aria-label="피카츄 · 잿빛 성소"></canvas>
+<div id="deluge" hidden><span>하이드로펌프</span><strong></strong><b></b><i></i></div>
 <div id="ruler" aria-label="대기 자세의 정수리 높이 기준 눈금" hidden>
   <div><span>1.6 m · 4×</span></div>
   <div><span>1.2 m</span></div>
@@ -233,7 +248,12 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
   </div><img id="gear" alt="">
   <div id="slots" hidden>
     <kbd style="left:35%;top:23%">E</kbd>
-    <kbd style="left:1%;top:56%">F</kbd>
+    <kbd style="left:1%;top:56%" id="parryKey">F</kbd>
+    <svg id="parrySigil" viewBox="0 0 22 22" aria-hidden="true" shape-rendering="crispEdges">
+      <path fill="none" stroke="#cc913e" stroke-width="1.5" d="M4 8V4H8 M14 4H18V8 M18 14V18H14 M8 18H4V14"/>
+      <path fill="#ffe88e" stroke="#b56826" d="M11 0L13 8 22 11 13 13 11 22 9 13 0 11 9 8Z"/>
+      <path fill="#fffbe3" d="M11 5L12 10 17 11 12 12 11 17 10 12 5 11 10 10Z"/>
+    </svg>
     <kbd style="left:67%;top:56%" aria-label="좌클릭"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseLeft"/></svg></kbd>
     <kbd style="left:32%;top:88%">R</kbd>
     <b id="flasks" aria-label="물약">5</b>
@@ -241,10 +261,10 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
   <div id="hints" aria-label="단축키">
     <div><span>이동</span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
     <div><span>달리기</span><kbd>Shift</kbd></div>
-    <div><span>회피 · 패링</span><kbd>Space</kbd></div>
+    <div><span>회피</span><kbd>Space</kbd></div>
     <div><span>공격</span><kbd aria-label="좌클릭"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseLeft"/></svg></kbd></div>
     <div><span>강공격</span><kbd aria-label="우클릭"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseRight"/></svg></kbd></div>
-    <div><span>방어막</span><small>길게</small><kbd>F</kbd></div>
+    <div><span>패링</span><kbd>F</kbd></div>
     <div><span>기 모으기</span><small>길게</small><kbd>E</kbd></div>
     <div><span>물약</span><kbd>R</kbd></div>
     <div><span>락온</span><kbd>Q</kbd></div>
@@ -293,8 +313,8 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
     <button type="button" data-speed="1">1×</button>
     <button type="button" data-speed="2">2×</button>
   </div>
-  <label for="animFps" id="animFpsLabel">초당 프레임</label><input id="animFps" type="range" min="6" max="60" step="1" value="60" aria-label="애니메이션 초당 프레임"><span id="animFpsVal">60 fps</span>
-  <label for="angleStep" id="angleStepLabel">각도 끊기</label><input id="angleStep" type="range" min="0" max="90" step="5" value="0" aria-label="각도별 끊기 (5도 간격)"><span id="angleStepVal">연속</span>
+  <label for="animFps" id="animFpsLabel">초당 프레임</label><input id="animFps" type="range" min="6" max="60" step="1" value="24" aria-label="애니메이션 초당 프레임"><span id="animFpsVal">24 fps</span>
+  <label for="angleStep" id="angleStepLabel">각도 끊기</label><input id="angleStep" type="range" min="0" max="90" step="5" value="10" aria-label="각도별 끊기 (5도 간격)"><span id="angleStepVal">10°</span>
 </div>
 <section id="keys">
   <h3>조작</h3>
@@ -303,7 +323,7 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
   <div id="rollTip"><span>앞구르기</span><span class="caps"><kbd>Space</kbd></span></div>
   <div class="combat"><span>기본 공격</span><span class="caps"><kbd aria-label="좌클릭"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseLeft"/></svg></kbd>/<kbd>J</kbd></span></div>
   <div class="combat"><span>강공격</span><span class="caps"><kbd aria-label="우클릭"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseRight"/></svg></kbd>/<kbd>U</kbd></span></div>
-  <div id="guardTip" hidden><span>방어막 · 패링</span><span class="caps"><kbd>F</kbd>길게</span></div>
+  <div id="guardTip" hidden><span>패링</span><span class="caps"><kbd>F</kbd></span></div>
   <div class="combat"><span>기 모으기</span><span class="caps"><kbd>E</kbd>길게</span></div>
   <div class="combat duelOnly"><span>물약</span><span class="caps"><kbd>R</kbd></span></div>
   <div class="combat"><span>락온</span><span class="caps"><kbd>Q</kbd>/<kbd aria-label="휠"><svg viewBox="0 0 12 16" aria-hidden="true"><use href="#mouseWheel"/></svg></kbd></span></div>

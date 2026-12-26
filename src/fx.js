@@ -1,14 +1,15 @@
+import {strokeRibbon} from './strike-geometry.js';
 import {landingAge} from './power.js';
 import * as T from 'three';
 import {seedRandom} from './meadow.js';
 import {pilot} from './attacks.js';
 
 import {strokePhase,strokePoint,landingRadius} from './contact.js';
-import {gold,earth,ice,ripple,streak,groundArc} from './pixel-stage.js';
+import {gold,earth,fever,ripple,streak,groundArc} from './pixel-stage.js';
 
 export function particles(stage,plants=[],pollen=true) {
   const rand=seedRandom(741);
-  const white=ice[7],yellow=gold[5],dust=earth[6];
+  const white=fever[7],yellow=gold[5],dust=earth[6];
   const motes=Array.from({length:pollen?86:0},()=>({x:rand()*27-13.5,y:rand()*2.2,z:rand()*27-13.5,phase:rand()*6.28}));
   const puffs=[];
   let lastStep=-1,discharged=false,lastStrike=null,lastLanding=null;
@@ -17,7 +18,7 @@ export function particles(stage,plants=[],pollen=true) {
     if(a.depth<.35)return;
     const layer=stage.over(a.depth,end?.9:-.35);
     const size=Math.max(1,Math.round(r*a.scale));
-    if(end)streak(layer,a,stage.project(end),size,color===white?ice:gold);
+    if(end)streak(layer,a,stage.project(end),size,color===white?fever:gold);
     else{
       if(color===dust&&size>1)layer.rect(a.x-size/2,a.y-size/2+1,size,size,earth[3]);
       layer.rect(a.x-size/2,a.y-size/2,size,size,color);
@@ -56,7 +57,7 @@ export function particles(stage,plants=[],pollen=true) {
         const speed=bolt?2+2.5*rand():3.2+2.8*rand();
         const velocity=new T.Vector3(Math.sin(a)*speed,(bolt?2.6:1.15)+rand(),Math.cos(a)*speed);
         const p=lastLanding.position.clone().add(v.set(.15*Math.sin(a),.06,.15*Math.cos(a)));
-        puffs.push({p,velocity,age:0,r:bolt?.075:.10+rand()*.08,life:bolt?.36:.25,bolt,ice:player.combat.powered});
+        puffs.push({p,velocity,age:0,r:bolt?.075:.10+rand()*.08,life:bolt?.36:.25,bolt,fever:player.combat.powered});
       }
     }
     const strike=player.combat?.strike;
@@ -77,7 +78,7 @@ export function particles(stage,plants=[],pollen=true) {
           const speed=(slam?2.9:1.4)*(.5+.85*rand());
           const velocity=new T.Vector3(Math.sin(a)*speed,(slam?2.35:1.05)+rand()*1.8,Math.cos(a)*speed);
           puffs.push({p:origin.clone(),velocity,age:0,r:(slam?.068:.04)+rand()*.043,
-            life:slam?.44:.19,bolt:j%3!==1,ice:strike.boost});
+            life:slam?.44:.19,bolt:j%3!==1,fever:strike.boost});
         }
       }
     }
@@ -103,7 +104,7 @@ export function particles(stage,plants=[],pollen=true) {
         f.velocity.y-=18*dt;
       }else f.p.y+=(f.vy-f.age*1.7)*dt;
       const tail=f.velocity&&f.bolt?v.copy(f.p).addScaledVector(f.velocity,-.034):null;
-      speck(f.p,f.r*(1-f.age/life),f.bolt?(f.ice?white:yellow):dust,tail);
+      speck(f.p,f.r*(1-f.age/life),f.bolt?(f.fever?white:yellow):dust,tail);
     }
     const s=player.spark;
     if(!s) return;
@@ -148,7 +149,7 @@ function groundWave(stage,player){
   if(a.depth<.5)return;
   const age=landed?landingAge(player)/.29:player.impactAge/.30;
   const r=a.scale*(.25+1.95*age*(2-age));
-  const c=player.combat.powered?ice:gold;
+  const c=player.combat.powered?fever:gold;
   if(!landed){
     groundArc(stage,player.position,landingRadius,c[5],stage.unit*(2.6-1.6*age));
     groundArc(stage,player.position,landingRadius*(.45+.53*age),c[7]);
@@ -175,18 +176,22 @@ export function attackTrails(stage){
     const spin=state.action==='atk3',upper=state.action==='atk4',dive=state.action==='atk5'
     const span=(spin?.58:upper?.68:.86)*(1-fade)
     const boosted=player.combat.powered||player.combat.strike?.boost&&Number.isFinite(player.impactAge)
-    const c=boosted?ice:gold
+    const c=boosted?fever:gold
     let previous
     for(let j=0;j<=steps;j++){
       const f=j/steps,u=head-Math.min(head,span)*(1-f)
       strokePoint(state.action,u,point)
       if(dive)point.y-=1.42*(1-head*head)
+      if(stage.world&&!dive){
+        previous=strokeRibbon(stage,player,point,previous,f,fade,c)
+        continue
+      }
       const at=stage.local(player,point.x,point.y+player.height,point.z)
       if(previous){
         const width=(spin||upper?.21:.15)*at.scale*Math.sqrt(f)*(1-.65*fade)*(1-.56*f**14)
         const layer=stage.over((previous.depth+at.depth)/2,.9)
         streak(layer,previous,at,width,c)
-        if(j%4!==0)layer.line(previous.x,previous.y+width,at.x,at.y+width,c[4],.85-fade*.75)
+        if(j%4!==0)(layer.along?.(previous,at)??layer).line(previous.x,previous.y+width,at.x,at.y+width,c[4],.85-fade*.75)
       }
       previous=at
     }

@@ -57,14 +57,26 @@ import wave from '../sounds/wave.mp3';
 import zap1 from '../sounds/zap1.mp3';
 import zap2 from '../sounds/zap2.mp3';
 import {bytes} from './asset.js';
+import undertow from '../sounds/undertow.mp3';
+import rampart from '../sounds/rampart.mp3';
+import torrent from '../sounds/torrent.mp3';
+import shelter from '../sounds/seal-stop.mp3';
 
 const music={field,battle,fury,victory,defeat};
-const effects={barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,cue,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
+const effects={undertow,rampart,torrent,shelter,barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,cue,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
   jab,jet,lob,lock,parry,roll,shatter,slam,spin,splash,stagger,step1,step2,step3,surge,swing1,swing2,swipe,tail,thud,thunder,tired,topple,warn,wave,zap1,zap2};
 // Loops carry this much periodic padding at both ends. Any point inside it
 // joins cleanly, whatever delay the decoder leaves in front.
 const padding=.12,bars={field:48,battle:64,fury:48},hum=2;
-const level={field:.34,battle:.40,fury:.44,victory:.62,defeat:.58};
+const level={field:.235,battle:.285,fury:.225,victory:.425,defeat:.39};
+// Playable boss contacts come from the move's fired markers. Misses still
+// displace air, but only a registered contact adds the body impact.
+const turtleBeats={
+  jab:['jab'],cross:['swipe'],lowTail:['swipe'],spinCombo:['thud','swipe','swipe'],
+  hammer:['slam'],shoulder:['thud'],roll:['roll'],ironCounter:['clang','swipe'],
+  waterTwin:['cannon'],waterDrawback:['cannon'],hydro:['cannon'],
+  surf:['wave','wave','surge'],shell:['swipe','splash','splash','slam']
+};
 
 const strikes={atk1:['hit1',.8,1.08],atk2:['hit1',.85,.98],atk3:['hit2',.7,1.15],atk4:['hit2',.75,1.05],atk5:['hit2',1,.86],
   power1:['hit1',.9,.92],power2:['hit2',1,.92],power3:['hit2',1.1,.78],counter:['hit2',.85,1],atk_heavy:['hit2',.8,1]};
@@ -76,6 +88,7 @@ const lead={atk5:.12,power1:.72,power2:.98,power3:.72,atk_heavy:.27};
 export function battleSound(settings){
   let ctx,master,tune,fx,duck,current,wanted='field',loops=new Map(),later=[],muted=false;
   const buffers=new Map(),recent=new Map();
+  let lastMove,lastBeat=0,braced=false;
   function open(){
     if(ctx){if(ctx.state==='suspended'&&!muted)ctx.resume();return;}
     ctx=new AudioContext({latencyHint:'interactive'});
@@ -174,8 +187,8 @@ export function battleSound(settings){
       muted=value;
       if(ctx)value?ctx.suspend():ctx.resume();
     },
-    clear(){later.length=0;for(const name of [...loops.keys()])loop(name,false);},
-    react(events,player,boss,az){
+    clear(){later.length=0;lastMove=null;lastBeat=0;braced=false;for(const name of [...loops.keys()])loop(name,false);},
+    react(events,player,boss,az,turtle){
       if(!ctx)return;
       const dx=boss?boss.position.x-player.position.x:0,dz=boss?boss.position.z-player.position.z:0,gap=Math.hypot(dx,dz);
       const pan=gap>.01?.55*(dx*Math.cos(az)-dz*Math.sin(az))/Math.max(2.5,gap):0,near=Math.min(1,1.25/(1+.08*gap));
@@ -188,13 +201,22 @@ export function battleSound(settings){
           break;
         }
         case 'strike':{
+          if(turtle){
+            const water=['waterTwin','waterDrawback','hydro','surf'].includes(e.action);
+            hit(water?'splash':e.boost?'hit2':'hit1',water?.55:.8,e.boost?.83:.97);
+            if(e.boost)dip(.58,.15);
+            break;
+          }
           const [name,gain,rate]=strikes[e.action]??strikes.atk1;
           hit(name,gain,rate);
           if(e.volts)hit(e.action==='power3'?'thunder':'zap1',e.action==='power3'?.8:.55);
           if(gain>=1)dip(.55,.12);
           break;
         }
-        case 'parry':hit('parry',1);dip(.35,.30);break;
+        case 'whiff':hit('swipe',.29,1.33);break;
+        case 'rampart':hit('rampart',1);break;
+        case 'shelter':hit('shelter',1);break;
+        case 'parry':hit('parry',1);hit('clang',.54,1.27,pan);hit('thud',.63,.79);dip(.28,.32);break;
         case 'hurt':hit(e.heavy?'crush':'hurt',1);if(e.heavy)dip(.4,.3);break;
         case 'block':hit('block',.95);break;
         case 'shatter':hit('shatter',1);dip(.4,.3);break;
@@ -204,7 +226,7 @@ export function battleSound(settings){
         case 'roll':hit('roll',.65);break;
         case 'hop':hit('hop',.65);break;
         case 'land':hit('thud',.55,1.3);break;
-        case 'step':hit('step'+(1+Math.floor(Math.random()*3)),e.run?.40:.22,e.run?1.1:1);break;
+        case 'step':if(turtle){hit('bstep',.48);break;}hit('step'+(1+Math.floor(Math.random()*3)),e.run?.40:.22,e.run?1.1:1);break;
         case 'drink':hit('drink',.8);break;
         case 'heal':hit('heal',.7);break;
         case 'burst':hit('burst',.85);break;
@@ -215,14 +237,36 @@ export function battleSound(settings){
         case 'enrage':hit('enrage',1,1,pan);dip(.1,1.2);break;
         case 'stagger':hit('stagger',1,1,pan);dip(.35,.7);break;
         case 'kill':hit('topple',1,1,pan);break;
-        case 'cue':hit('cue',.42,1,pan);break;
-        case 'beat':for(const [t,name,gain,rate] of cueSheet(e.move))if(t>e.from&&t<=e.to)hit(name,gain*(name==='warn'?1:near),rate,name==='warn'?0:pan);
+        case 'cue':dip(.68,.095);hit('cue',.51,1,pan);break;
+        case 'beat':for(const [t,name,gain,rate] of cueSheet(e.move))if(t>e.from&&t<=e.to){
+          if(name==='torrent')dip(.22,.74);
+          else if(name==='warn')dip(.51,.25);
+          hit(name,gain*(name==='warn'?1:near),rate,name==='warn'?0:pan);
+        }
+      }
+      if(turtle){
+        const {move,age,fired,guarding,chargeKey}=turtle;
+        if(lastMove!==move||fired.size<lastBeat){lastMove=move;lastBeat=0;}
+        while(lastBeat<fired.size){
+          const cue=turtleBeats[move]?.[lastBeat];
+          lastBeat++;
+          if(cue)hit(cue,.88,move==='waterDrawback'?.78:1);
+        }
+        if(guarding&&!braced)hit('brace',.85);
+        braced=guarding;
+        loop('jet',move==='hydro'&&fired.size>0&&age<1.84,.34);
+        loop('spin',move==='shell'&&age>.95&&age<2.1,.58);
+        loop('charge',chargeKey,.14);
+        return;
       }
       const w=boss?.water,phase=w?.active&&w.clock.time>=0?w.clock.phase:'';
-      loop('jet',phase==='curtain'||phase==='pump'||phase==='rise',(phase==='pump'?.8:.5)*near,pan);
-      loop('spin',phase==='spin'||phase==='vortex',.7*near,pan);
-      loop('charge',player.combat.charging,.5);
-      loop('barrier',player.guarding,.32);
+      const suction=phase==='deluge'?w.clock.time/w.clock.move.impact:0;
+      loop('undertow',phase==='deluge',(.22+.51*suction)*near,pan);
+      loops.get('undertow')?.source.playbackRate.setTargetAtTime(.68+.84*suction*suction,ctx.currentTime,.08);
+      loop('jet',phase==='curtain'||phase==='pump'||phase==='rise',(phase==='pump'?.49:.31)*near,pan);
+      loop('spin',phase==='spin'||phase==='vortex',.42*near,pan);
+      loop('charge',player.combat.charging,.17);
+      loop('barrier',player.guarding,.11);
     },
     // Swings are timed on the scene clock, so a hold delays them too.
     advance(dt,player){

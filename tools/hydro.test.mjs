@@ -59,12 +59,12 @@ test('좁아지는 두 줄기의 안팎과 중앙 공격은 최초 정면을 기
     assert.ok(hydroRange(w,p,true));
   }
   p.position.x=0;
-  until(3.35);
+  until(5.6);
   p.position.x=pumpRadius+.02;
-  until(3.68);
+  until(5.93);
   assert.ok(!w.incoming(p));
   near(boss.yaw,0);
-  until(4.56);
+  until(6.81);
   assert.equal(w.outcome,'miss');
   near(boss.position.z,-6.97);
 });
@@ -73,17 +73,17 @@ test('양옆에서 봉쇄를 뚫는 구르기와 중앙 구르기, 늦은 진입
   for(const hz of [10,30,60,144]){
     for(const dir of [right,new Set(['KeyA'])]){
       const {p,w,until}=setup(hz);
-      until(2.55);p.dodge(dir,0);until(4.6);
+      until(2.55);p.dodge(dir,0);until(6.85);
       assert.equal(w.curtainResult,'evade');
       assert.equal(w.outcome,'miss');
       assert.ok(Math.abs(p.position.x)>2.4);
     }
     const {p,w,until}=setup(hz);
-    until(3.44);p.dodge(right,0);until(3.95);
+    until(5.69);p.dodge(right,0);until(6.2);
     assert.ok(['miss','evade'].includes(w.outcome)&&!p.parrying);
     p.position.x=0;
-    until(4.04);assert.equal(w.outcome,'hit');
-    until(4.54);assert.ok(!p.hit);
+    until(6.29);assert.equal(w.outcome,'hit');
+    until(6.79);assert.ok(!p.hit);
   }
 });
 
@@ -97,7 +97,7 @@ test('양옆 물줄기는 가드 스태미나를 깎고 하이드로펌프는 �
   assert.ok(a.p.stamina<=76&&a.p.guarding);
   const {p,w,until}=setup();
   p.combat.energy=50;
-  until(3.35);p.startGuard(0);until(3.751);
+  until(5.6);p.startGuard(0);until(6.001);
   assert.equal(w.outcome,'hit');
   assert.ok(!p.guarding&&p.hit);
   near(p.stamina,100);
@@ -107,20 +107,20 @@ test('발사 직전 0.22초 꼬리와 배리어 패링은 한 번만 반사하�
   for(const guard of [true,false]){
     const {p,boss,w,until}=setup();
     if(guard)p.combat.energy=20;
-    until(3.529);assert.ok(!w.incoming(p));
-    until(3.53);assert.ok(w.incoming(p));
-    if(guard)p.startGuard(0);else p.dodge(right,0);
+    until(5.779);assert.ok(!w.incoming(p));
+    until(5.78);assert.ok(w.incoming(p));
+    if(guard)p.startGuard(0);else p.attemptParry();
     assert.ok(!w.incoming(p));
-    until(3.9);
+    until(6.15);
     assert.equal(w.outcome,'parry');
     assert.ok(hydroFrame(w)>=hydroArt.turn);
     if(!guard)near(p.combat.energy,10);
-    until(6.54);
+    until(8.79);
     assert.equal(boss.hits,1);
     near(boss.totalDamage,returnDamage);
     near(boss.position.z,-7.39);
     assert.ok(!p.hit);
-    until(6.55);assert.equal(w.clock.move.id,'twin');
+    until(8.8);assert.equal(w.clock.move.id,'twin');
   }
 });
 

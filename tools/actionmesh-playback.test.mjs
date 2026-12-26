@@ -1,7 +1,8 @@
+import {worldPixelStage} from '../src/world-pixels.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {DataTexture,Vector3,Scene} from 'three';
+import {DataTexture,Vector3,Scene,PerspectiveCamera} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createPosePlayer,groundGait} from '../src/actionmesh-playback.js';
 import {comboPhase,warpImpact,powerPhase,heroPhase,dashLanding,shellRetraction,forwardRollPhase,bossStraight} from '../src/actionmesh-timing.js';
@@ -69,7 +70,12 @@ test('게임 스킨의 실제 발톱과 포구가 근접 판정과 낙하지점�
 test('실제 거북왕 메시에서 잽·크로스의 최대 전진과 훅의 가로지르기가 판정에 맞는다',async()=>{
   const {scene,mesh,animations,clips}=await rig('blastoise');
   const world=new Scene();
-  const hand=trackPunch(mesh,scene,world);
+  const camera=new PerspectiveCamera(35,1.6,.08,155);
+  camera.position.set(0,1,6);
+  camera.updateMatrixWorld();
+  const stage=worldPixelStage(world,{width:576,height:360},camera,{dots:true,density:0});
+  stage.begin(new Vector3(),new Vector3());
+  const hand=trackPunch(mesh,scene,stage);
   const {applyPose}=createPosePlayer(scene,mesh,animations,{});
   let t=0;
   function sample(clip,u){
@@ -93,11 +99,15 @@ test('실제 거북왕 메시에서 잽·크로스의 최대 전진과 훅의 �
   assert.ok(arc[0].x>.5&&arc[2].x<-.2&&arc[1].z>2.38);
   hand.streak();
   hand.fx.spark(hand.tip,0,.1);
-  const lines=world.children[0];
-  assert.ok(lines.visible&&lines.material.depthTest&&!lines.material.depthWrite);
-  assert.ok(lines.geometry.drawRange.count>24);
+  stage.end();
+  const surface=world.children[0];
+  assert.ok(surface.visible&&surface.material.depthTest&&surface.material.depthWrite);
+  const depths=surface.material.uniforms.rangeMap.value.image.data.filter(Number.isFinite);
+  assert.ok(depths.length>24&&Math.max(...depths)-Math.min(...depths)>.1);
+  stage.begin(new Vector3(),new Vector3());
   sample('idle',0);
-  assert.equal(lines.visible,false);
+  stage.end();
+  assert.equal(surface.visible,false);
 });
 
 test('권투 명중은 주먹에만 한 번 표시하고 빗나가면 불꽃과 흔들림을 생략한다',()=>{
@@ -711,4 +721,23 @@ test('껍질 안으로 접힌 부위만 보정하며 포신과 원래 메시를 
     }
   }
   assert.ok(adjusted>500&&protectedCount>150);
+});
+
+test('실제 거북왕 스킨의 턱은 목표를 따라가고 포구는 고정되며 시선이 누적되지 않는다',async()=>{
+  const {scene,mesh,animations}=await rig('blastoise');
+  const {applyPose}=createPosePlayer(scene,mesh,animations,{});
+  const hand=trackPunch(mesh,scene);
+  let time=0;
+  function look(lookYaw){
+    applyPose({clip:'idle',u:.3,blend:0,lookYaw,lookDown:.15},++time);
+    hand.update({clip:'water_twin'},time);
+    return {jaw:hand.mouth.clone(),guns:hand.ports.map(v=>v.clone())};
+  }
+  const base=look(0);
+  for(const s of [-1,1]){
+    const aim=look(.8*s);
+    assert.ok(s*(aim.jaw.x-base.jaw.x)>.08);
+    assert.ok(aim.guns.every((v,i)=>v.distanceTo(base.guns[i])<.001));
+  }
+  assert.ok(look(0).jaw.distanceTo(base.jaw)<1e-6);
 });

@@ -29,7 +29,7 @@ function setup(hz=60){
 }
 test('중거리 물대포 세 번 뒤 쌍포 봉쇄와 파도타기를 번갈아 쓴다',()=>{
   const clock=new PatternClock(compileScore(blastoiseScore)),log=[];
-  clock.advance(38,(e,m)=>{if(e==='tell')log.push(m.id);},4);
+  clock.advance(42.5,(e,m)=>{if(e==='tell')log.push(m.id);},4);
   assert.deepEqual(log,['twin','twin','drawback','hydro','twin','twin','drawback','surf','twin']);
   for(const params of [{reverse:5.4},{gather:10},{outside:1},{blast:9}]){
     const s=structuredClone(blastoiseScore);
@@ -50,25 +50,25 @@ test('나가는 파도와 역류는 한 번씩 막지만 남은 스태미나와 
     assert.equal(p.stamina,80);
     until(4.86);assert.deepEqual(w.contacts,['block','block']);
     assert.equal(p.stamina,60);
-    until(5.999);assert.ok(p.guarding&&p.combat.energy>0&&!w.surfShield);
-    until(6);assert.deepEqual(w.contacts,['block','block','hit']);
+    until(8.249);assert.ok(p.guarding&&p.combat.energy>0&&!w.surfShield);
+    until(8.25);assert.deepEqual(w.contacts,['block','block','hit']);
     assert.ok(!p.guarding&&p.hit&&w.surfShield);
     assert.equal(boss.hp,2000);
-    until(7.95);assert.equal(surfFrame(w),-1);
-    until(8);assert.ok(!w.surfShield&&!w.surfContact&&!w.contacts.length);
+    until(10.2);assert.equal(surfFrame(w),-1);
+    until(10.25);assert.ok(!w.surfShield&&!w.surfContact&&!w.contacts.length);
   }
 });
 test('꼬리와 새로 켠 배리어는 세 타를 모두 한 번씩 반사한다',()=>{
   for(const guard of [false,true]){
     const {p,w,boss,until}=setup();
     if(guard)p.combat.energy=30;
-    for(const at of [2.7,4.7,5.85]){
+    for(const at of [2.7,4.7,8.1]){
       until(at);assert.ok(w.incoming(p));
-      if(guard)p.startGuard(0);else p.dodge(empty,0);
+      if(guard)p.startGuard(0);else p.attemptParry();
       assert.ok(!w.incoming(p));
       until(at+.32);p.endGuard();
     }
-    until(6.7);
+    until(8.95);
     assert.deepEqual(w.contacts,['parry','parry','parry']);
     assert.equal(boss.totalDamage,3*returnDamage);
     if(!guard)assert.equal(p.combat.energy,30);
@@ -80,17 +80,17 @@ test('폭발의 실제 반경과 마지막 0.22초 패링 범위가 일치한다
     p.combat.energy=50;
     until(2.05);p.startGuard(0);
     until(5.3);p.position.z=w.origin.z+r;
-    until(5.779);assert.ok(!w.incoming(p));
-    until(5.78);assert.equal(w.incoming(p),r<=4.8);
-    until(6);assert.equal(w.contacts[2],r<=4.8?'hit':'miss');
+    until(8.029);assert.ok(!w.incoming(p));
+    until(8.03);assert.equal(w.incoming(p),r<=4.8);
+    until(8.25);assert.equal(w.contacts[2],r<=4.8?'hit':'miss');
   }
 });
 test('세 타 모두 회피 가능하며 준비 중 마비되면 파도가 취소된다',()=>{
   const {p,w,until}=setup();
-  for(const [at,key] of [[2.5,'KeyW'],[4.85,'KeyS'],[5.65,'KeyD']]){
+  for(const [at,key] of [[2.5,'KeyW'],[4.85,'KeyS'],[7.9,'KeyD']]){
     until(at);p.dodge(new Set([key]),0);
   }
-  until(6.1);assert.deepEqual(w.contacts,['evade','evade','evade']);
+  until(8.35);assert.deepEqual(w.contacts,['evade','evade','evade']);
   const s=setup();
   s.until(3.2);s.boss.stun=4;
   s.until(6.1);assert.ok(!s.w.surf&&!s.w.contacts.length&&!s.w.surfContact);

@@ -61,6 +61,39 @@ export function createPosePlayer(scene,mesh,animations,style){
     }
   }
 
+  // The supplied skin has no neck node. Treat the facial patches as a
+  // rigid group, fading the rotation into the collar in bind space. Work
+  // on a newly sampled pose so head tracking never accumulates drift.
+  const neck=new Vector3(),up=new Vector3(),forward=new Vector3(),look=new Quaternion();
+  const nod=new Quaternion(),right=new Vector3();
+  const skull=bind?.map(({x,y,z},i)=>({i,weight:
+    MathUtils.smoothstep(y,.636,.748)*MathUtils.smoothstep(z,.064,.155)*
+    (1-MathUtils.smoothstep(Math.abs(x),.175,.237))})).filter(b=>b.weight>0);
+  const landmark=bind?.reduce((best,v,i)=>v.z>bind[best].z&&v.y>.78?i:best,0);
+  function faceTarget({lookYaw,lookDown=0,clip}){
+    if(lookYaw==null||!skull)return;
+    const anchor=bones[landmark];
+    neck.set(0,.754,.205).sub(bind[landmark]).applyQuaternion(anchor.quaternion).add(anchor.position);
+    up.set(0,1,0).applyQuaternion(anchor.quaternion);
+    if(up.y<.45)return;
+    // The guard, jabs and walk each have an authored turn inside the clip.
+    // Solve against the sampled nose, not the shell's world heading.
+    forward.set(0,0,1).applyQuaternion(anchor.quaternion);
+    right.set(1,0,0).applyQuaternion(anchor.quaternion);
+    const limit=clip==='idle'||clip==='walk'?.87:.53;
+    const delta=lookYaw-Math.atan2(forward.x,forward.z);
+    const error=Math.atan2(Math.sin(delta),Math.cos(delta));
+    const fade=1-MathUtils.smoothstep(Math.abs(error),2.55,Math.PI);
+    const turn=MathUtils.clamp(error,-limit,limit)*MathUtils.smoothstep(up.y,.45,.87)*fade;
+    for(const {i,weight} of skull){
+      const b=bones[i];
+      look.setFromAxisAngle(up,turn*weight);
+      if(lookDown)look.multiply(nod.setFromAxisAngle(right,lookDown*weight));
+      b.position.sub(neck).applyQuaternion(look).add(neck);
+      b.quaternion.premultiply(look);
+    }
+  }
+
   function sample({clip,u},weight=1){
     if(weight<=0)return;
     const animation=clips.get(clip);
@@ -141,6 +174,7 @@ export function createPosePlayer(scene,mesh,animations,style){
     sample(pose);
     if(bind)aimContact(pose);
     if(pose.layers)for(const layer of pose.layers)sample(layer,layer.weight);
+    faceTarget(pose);
     if(duration>0 && t-start<duration){
       const old=1-MathUtils.smoothstep(t-start,0,duration);
       blendPose(old);

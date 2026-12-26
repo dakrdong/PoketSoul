@@ -4,7 +4,7 @@ import {rng} from '../vendor/pixelfx/src/core/index.js';
 import {zigzag} from '../vendor/pixelfx/src/fx/lightning/_lib.js';
 import {electric,pilot} from './attacks.js';
 
-import {ice,gold,streak} from './pixel-stage.js';
+import {fever,gold,streak} from './pixel-stage.js';
 
 export function electricFX(stage){
   const origin=new T.Vector3();
@@ -34,7 +34,7 @@ export function electricFX(stage){
     const boosted=power?c.powered:Number.isFinite(player.impactAge)&&player.atk?c.strike?.boost:c.powered;
     if(!power&&!heavy&&!c.charging&&!boosted)return;
     actor=player;
-    palette=boosted?ice:gold;
+    palette=boosted?fever:gold;
     seed=13+Math.floor(c.time*22);
     count=0;
     if(boosted||c.charging){

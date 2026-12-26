@@ -2,8 +2,9 @@ import * as T from 'three';
 import {createFrame,clearFrame,composite,painterFor,hex} from '../vendor/pixelfx/src/core/index.js';
 
 export const ramp=colors=>colors.split(' ').map(s=>hex('#'+s));
-export const water=ramp('0a193d 153779 1666bf 169eeb 27dcf7 82fcff c9ffff ffffff');
-export const gold=ramp('391736 81321c c45109 f39411 ffcd25 fff253 fffcc0 ffffff');
+export const water=ramp('191934 253b70 295aab 298dde 45cbf2 8defff d6ffff fffff2');
+export const gold=ramp('281932 78311d b95011 ed8318 ffd529 fff37c ffffc0 fffff2');
+export const fever=ramp('3e1220 982b15 c94810 ff780b ffad18 ffe341 fff7a4 fffef1');
 export const ice=ramp('24224a 224184 155ea4 1699e8 28d4ff 97faff dcffff ffffff');
 export const earth=ramp('362038 663533 9e5432 d48038 f7ad4e ffdb8a fff3be ffffff');
 export const tau=Math.PI*2;
@@ -22,8 +23,7 @@ export function pixelTexture(w,h,draw){
   return {frame,map,rgba};
 }
 
-// Nearest-sampled PixelFX surfaces for effects. All of them lie beneath the
-// player. The 3D world still owns perspective, socket positions and collision.
+// Sprite edition only. The real-time game uses worldPixelStage instead.
 export function pixelStage(scene,canvas,camera){
   // Keep both passes in the opaque render queue between the meadow and the
   // player (order 4). Transparent objects render after every actor, so
@@ -131,6 +131,7 @@ export function groundArc(stage,origin,radius,color,width=1,heading=0,half=Math.
 }
 
 export function ripple(p,x,y,r,squeeze,c,width=1,phase=0,gaps=0){
+  if(p.ringAt)return p.ringAt(x,y,r,c,width,phase,gaps);
   let a=x+r,b=y;
   for(let i=1;i<=48;i++){
     const t=i*tau/48,dx=x+r*Math.cos(t),dy=y+r*squeeze*Math.sin(t);
@@ -143,6 +144,7 @@ export function ripple(p,x,y,r,squeeze,c,width=1,phase=0,gaps=0){
 }
 export function streak(p,a,b,width,c){
   if(a.depth<.3||b.depth<.3||width<=.05)return;
+  p=p.along?.(a,b)??p;
   if(width<1.3)p.line(a.x,a.y,b.x,b.y,c[width<.6?4:6]);
   else p.beam(a.x,a.y,b.x,b.y,width,(_,v)=>v<.36?c[7]:v<.73?c[5]:c[3]);
 }

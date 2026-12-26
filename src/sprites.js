@@ -25,7 +25,7 @@ import marchHigh from '../sprites/companion/tripo/march_60.png';
 import {marchArt,marchFrame} from './march.js';
 import {shellArt,shellFrame,punchOffset,shellAnchor} from './shell-motion.js';
 import {hydroArt,hydroFrame} from './hydro.js';
-import {ironArt,ironFrame} from './iron.js';
+import {ironArt,ironFrame,cycloneYaw} from './iron.js';
 import {surfArt,surfFrame} from './surf.js';
 import surfLow from '../sprites/companion/tripo/surf_-30.png';
 import surfEye from '../sprites/companion/tripo/surf_0.png';
@@ -83,7 +83,7 @@ import {nightLightGLSL} from './night.js';
 import {overheadPixels,fitRearBack} from './overhead.js';
 import {attackPixels} from './attack-fit.js';
 
-export function sprites(scene,canvas,night,castSheet=false) {
+export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
   const manager=new T.LoadingManager();
   const loader=new T.TextureLoader(manager);
   const cache=new Map();
@@ -97,8 +97,8 @@ export function sprites(scene,canvas,night,castSheet=false) {
     }
     return cache.get(url);
   };
-  const showEchoes=motionSheets.power1?powerEchoes(scene,load):null;
-  const sheets=Object.fromEntries(Object.entries(motionSheets).map(([clip,views])=>[clip,views.map(load)]));
+  const showEchoes=!live3D&&motionSheets.power1?powerEchoes(scene,load):null;
+  const sheets=live3D?{}:Object.fromEntries(Object.entries(motionSheets).map(([clip,views])=>[clip,views.map(load)]));
   const rearSheet=sheets.run?load(rearWalk):null;
   const sheetNormals=night&&castSheet&&query.get('normals')!=='0'
     ?normalLibrary(frameSize[0],frameSize[1]):null;
@@ -273,12 +273,12 @@ export function sprites(scene,canvas,night,castSheet=false) {
     inkScale:root.material.uniforms.artScale,ink:{value:blank},inkCells:{value:Array.from({length:8},()=>new T.Vector2())},
     inkGrid:{value:new T.Vector2()},inkGround:{value:frameSize[2]},inkYaw:{value:0}
   }:null;
-  const dummy=create(),straw=[strawLow,strawEye,strawMid,strawHigh].map(load);
+  const dummy=create(),straw=live3D?[]:[strawLow,strawEye,strawMid,strawHigh].map(load);
   const shadow=new T.Mesh(new T.CircleGeometry(.51,20),
     new T.MeshBasicMaterial({color:0x1a281f,transparent:true,opacity:.38,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;
   scene.add(shadow);
-  const bossViews=!turtle?[bossLow,bossEye,bossMid,bossHigh].map(load):null;
+  const bossViews=!live3D&&!turtle?[bossLow,bossEye,bossMid,bossHigh].map(load):null;
   // Two full steps cover this many metres in the original walk.
   const strollViews=[strollLow,strollEye,strollMid,strollHigh],strollLength=2.32;
   const waterViews=[waterLow,waterEye,waterMid,waterHigh];
@@ -339,6 +339,12 @@ export function sprites(scene,canvas,night,castSheet=false) {
     u.boss.value=!!target.isBoss;
     u.poseOffset.value.set(0,0);
     u.useRelief.value=0;
+    if(live3D){
+      const w=target.water,clock=w?.clock;
+      if(w?.iron&&['brace','coil','bash'].includes(clock.phase))u.steel.value=clock.time-w.iron.open;
+      u.charge.value=Math.max(0,1-target.hitAge/.105)*(w?.mind?1.9:3.6);
+      return;
+    }
     if(target.isBoss){
       shadow.scale.set(2.8,2.05,1);
       u.cellSize.value.set(companion.w,companion.h);
@@ -346,7 +352,7 @@ export function sprites(scene,canvas,night,castSheet=false) {
       u.padding.value=companion.h-7-companion.ground+companion.contactInset[pitch];
       u.atlas.value=bossViews[pitch];
       const {water}=target,pose=water?.pose;
-      const pressure=water?.hydro?hydroFrame(water):-1;
+      const pressure=water?.hydro||water?.flood?hydroFrame(water):-1;
       const clock=water?.clock;
       const box=water?.boxing?boxingFrame(water):-1;
       const mind=water?.mind,soon=mind&&clock.time<0?mind.plan?.id:null;
@@ -354,7 +360,7 @@ export function sprites(scene,canvas,night,castSheet=false) {
       if(soon){
         // The mind settles on an attack before the pause ends. Decode its
         // sheet now, for this view and for the lock camera's usual one.
-        const page={boxing:boxingViews[0],shell:shellViews[0],iron:ironViews,surf:surfViews,hydro:hydroViews,
+        const page={boxing:boxingViews[0],shell:shellViews[0],iron:ironViews,surf:surfViews,hydro:hydroViews,deluge:hydroViews,
           barrage:volleyViews,twin:waterViews,drawback:waterViews}[soon];
         load(page[pitch]);
         if(locked)load(page[1]);
@@ -376,7 +382,7 @@ export function sprites(scene,canvas,night,castSheet=false) {
       const wave=surf>=0||prepareJets&&clock.surfNext?load(surfViews[pitch]):null;
       if(locked&&surf>=0&&clock.time<clock.move.release)load(surfMid);
       const stream=pressure>=0||prepareJets&&!clock.surfNext?load(hydroViews[pitch]):null;
-      if(locked&&pressure>=0&&clock.time<water.hydro.open)load(hydroMid);
+      if(locked&&pressure>=0&&clock.time<water.hydro?.open)load(hydroMid);
       // Decode in advance of the close-range branch and its overhead cut.
       // The lock camera changes tier twice during the same attack.
       if(water&&!water.shell&&(water.clock.openWithShell&&water.clock.time<0||
@@ -427,7 +433,7 @@ export function sprites(scene,canvas,night,castSheet=false) {
         u.padding.value-=insets[pitch][surf];
         u.atlas.value=wave;
       }else if(iron>=0&&plating?.image?.width){
-        const {cols,rows,insets}=ironArt,cell=iron*8+dir;
+        const {cols,rows,insets}=ironArt,cell=iron*8+(dir+Math.round(cycloneYaw(clock)*4/Math.PI)+8)%8;
         u.index.value.set(cell%cols,Math.floor(cell/cols),cols,rows);
         u.padding.value-=insets[pitch][iron];
         u.atlas.value=plating;
@@ -706,7 +712,10 @@ export function sprites(scene,canvas,night,castSheet=false) {
     return {mask:{data,w:width,h:height},x:-width/2,y:7+padding-height,w:width,h:height,k:2,pixels};
   }
   function setWorld3D(hideHero,hideTarget){
-    if(hideHero)root.visible=left.visible=right.visible=false;
+    if(hideHero){
+      root.visible=left.visible=right.visible=false;
+      for(const g of ghosts)g.visible=false;
+    }
     if(hideTarget)dummy.visible=shadow.visible=false;
   }
   return {root,dummy,shadow,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster};

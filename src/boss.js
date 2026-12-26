@@ -59,7 +59,7 @@ export function bossCamera(){
       const flight=s?shellFraming(w):0;
       const jets=w?.hydro?MathUtils.smoothstep(age,0,w.hydro.open)*(1-MathUtils.smoothstep(age,w.hydro.stop,w.hydro.stop+.7)):0;
       const tide=w?.surf?MathUtils.smoothstep(age,0,.95)*(1-MathUtils.smoothstep(age,w.clock.move.impact+.45,w.clock.move.recover)):0;
-      const distance=Math.max(7.05+near*1.85,8.6/aspect-gap*.96)+raise*1.85+overhead*1.5+flight*7.4+jets*2.8+tide*3.1;
+      const distance=Math.max(7.05+near*1.85,8.6/aspect-gap*.96)+raise*1.85+overhead*1.5+flight*10+jets*2.8+tide*3.1;
       const pitch=.025+.29/(1+Math.max(gap,1.5)*.4)+near*.055+.25*overhead-.09*flight+.19*jets+.33*tide;
       // On a close pass the player can cross the boss faster than the
       // camera turns. Orbit the boss until the player comes back in line.

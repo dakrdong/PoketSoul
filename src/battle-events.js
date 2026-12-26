@@ -4,23 +4,24 @@
 import {heavyBlow} from './vitals.js';
 
 const treadLength=1.16;
-export const isBreaker=(move,at)=>!!move&&(move.hydro||move.surf||move.iron&&!move.counter?Math.abs(at-move.impact)<1e-6:
-  !!move.shell&&Math.abs(at-move.shell.crash)<1e-6);
+export const isBreaker=(move,at)=>!!move?.breaker&&Math.abs(at-move.breaker.hit)<1e-6;
 
 function read(p,boss){
   const c=p.combat,w=boss?.water,k=w?.clock,m=w?.mind;
   const running=!!w?.active&&k.time>=0;
   return {combat:c,boss,strike:c.strike,powered:c.powered,charging:c.charging,
-    hp:p.hp,hit:p.hit,flasks:p.flasks,dead:!!p.dead,drink:!!p.drink,roll:p.roll,guarding:p.guarding,blockDelay:p.blockDelay,
+    hp:p.hp,miss:p.parryMiss,hit:p.hit,flasks:p.flasks,dead:!!p.dead,drink:!!p.drink,roll:p.roll,guarding:p.guarding,blockDelay:p.blockDelay,
     exhausted:!!p.exhausted,landing:p.landing,foot:Math.floor(p.step/Math.PI),locked:!!p.lockTarget,
     bossHp:boss?.hp??0,bossHits:boss?.hits??0,stun:!!boss?.stun,awake:!!m?.awake,enraged:!!m?.enraged,
     tread:Math.floor((m?.stride??0)/treadLength),move:running?k.move:null,time:running?k.time:0,
-    ready:running&&!!w.incoming(p)};
+    wall:running&&w.flood?.wall,sheltered:running&&w.flood?.covered,
+    ready:running&&w.parryLead(p)!==null};
 }
 
 // Contacts heavy enough to be felt through the ground, whoever they hit.
-const heft={curtain:0,pump:0,wave:0,whirl:.12,fall:.22,slam:.62,crash:.85,slap:.45,jab:0,cross:.3,tumble:.5,shoulder:.25,hook:.12,tail:.3};
+const heft={cyclone:.56,curtain:0,pump:0,wave:0,whirl:.12,fall:.22,slam:.62,crash:.85,slap:.45,jab:0,cross:.3,tumble:.5,shoulder:.25,hook:.12,tail:.3};
 function weigh(move,event){
+  if(move.deluge&&event==='impact')return .94;
   if(event==='impact')return move.surf?.95:move.hydro?.55:move.iron?.6:move.shell?.3:move.effect==='barrage'?.5:.28;
   return heft[event]??0;
 }
@@ -33,6 +34,7 @@ export function battleEvents(){
     // A reset swaps the combat state or the boss. Start over in silence.
     if(!was||was.combat!==now.combat||was.boss!==now.boss)return list;
     const add=(type,more)=>list.push({type,...more});
+    if(now.miss>was.miss)add('whiff');
     if(p.atkEvent==='패링')add('parry',{tail:p.parrying});
     else if(p.atkEvent&&p.atk)add('swing',{action:p.atk,level:p._atkChainFrom||1});
     if(now.strike!==was.strike&&now.strike.hits.length)
@@ -60,6 +62,8 @@ export function battleEvents(){
       if(fresh&&was.move?.counter===now.move)add('clang');
       else if(fresh)add('tell',{move:now.move});
       const from=fresh?-1:was.time;
+      if(now.wall&&!was.wall)add('rampart');
+      if(now.move.deluge&&now.sheltered&&from<now.move.impact&&now.time>=now.move.impact)add('shelter');
       add('beat',{move:now.move,from,to:now.time});
       for(const {at,event} of now.move.markers){
         const force=at>from&&at<=now.time?weigh(now.move,event):0;

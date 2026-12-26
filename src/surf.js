@@ -1,10 +1,12 @@
 import surfArt from '../sprites/companion/tripo/surf.json' with {type:'json'};
+import {sheetTime} from './boss-patterns.js';
 import {parryWindow} from './practice-orbs.js';
 export {surfArt};
 
 export function surfFrame(w){
   const {time:t,move:m}=w.clock;
-  return t<0||t>=m.recover?-1:surfArt.at.findLastIndex(ms=>ms<=t*1000+1e-6);
+  const frameTime=sheetTime(m,t);
+  return t<0||t>=m.recover?-1:surfArt.at.findLastIndex(ms=>ms<=frameTime*1000+1e-6);
 }
 
 // One radial path for the visual crest, crossing test and warning time.
@@ -14,7 +16,7 @@ export function waveRadius(w,t=w.clock.time){
   const f=t<peak?(t-start)/(peak-start):t<reverse?1:(gather-t)/(gather-reverse);
   return inside+(outside-inside)*Math.max(0,Math.min(1,f));
 }
-function arrival(w,pass,gap){
+export function waveArrival(w,pass,gap){
   const m=w.clock.move,{inside,outside,peak,reverse,gather}=w.surf;
   const u=(gap-inside)/(outside-inside);
   return pass===0?m.release+(peak-m.release)*u:reverse+(gather-reverse)*(1-u);
@@ -26,7 +28,7 @@ export function surfThreat(w,player){
   if(w.contacts[i]||w.counter===i)return -1;
   if(i===2)return gap<=blast&&m.impact-t<=parryWindow+1e-9&&t<m.impact?i:-1;
   if(gap<inside||gap>outside||i===1&&t<reverse-parryWindow)return -1;
-  const lead=arrival(w,i,gap)-t;
+  const lead=waveArrival(w,i,gap)-t;
   return lead>=-1e-9&&lead<=parryWindow+1e-9?i:-1;
 }
 
@@ -71,5 +73,5 @@ export function surfHit(w,player,i,damage){
 export function deflectSurf(w,player){
   const i=surfThreat(w,player);
   w.counter=i;
-  w.surfParryAt=i===2?w.clock.move.impact:arrival(w,i,w.origin.distanceTo(player.position));
+  w.surfParryAt=i===2?w.clock.move.impact:waveArrival(w,i,w.origin.distanceTo(player.position));
 }

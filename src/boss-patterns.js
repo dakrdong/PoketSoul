@@ -4,6 +4,11 @@ export const blastoiseScore={
   bpm:120,leadIn:2,order:['twin','twin','drawback'],range:{min:9,id:'barrage'},
   close:{max:3.2,id:'shell',alternate:'iron',basic:'boxing'},middle:'hydro',tide:'surf',
   moves:{
+    deluge:{
+      tell:'두 팔로 물을 끌어올려 양 포신과 입에 압축',effect:'deluge',
+      poses:[[0,1],[1.8,4],[3,2],[8,3],[16,4]],
+      signal:18,release:20,impact:20,recover:27,next:28
+    },
     twin:{
       tell:'양 포신을 함께 내려 조준',effect:'water',
       poses:[[0,1],[.65,2],[1.4,3],[2.2,4]],
@@ -17,13 +22,13 @@ export const blastoiseScore={
     hydro:{
       tell:'두 손을 짚고 양 포신을 바깥으로 벌림',effect:'hydro',
       poses:[[0,1],[.28,2],[.56,3],[.84,4],[1.18,5],[1.48,6]],
-      signal:5.06,release:5.5,impact:5.5,recover:10.7,next:11.1,
-      hydro:{open:1.6,close:4,stop:7.1}
+      signal:9.56,release:10,impact:10,recover:15.2,next:15.6,
+      hydro:{open:1.6,close:4,stop:11.6}
     },
     surf:{
       tell:'양손을 머리 위로 들고 포구를 땅으로 기울임',effect:'surf',
       poses:[[0,1],[.28,2],[.6,3],[.94,4],[1.3,5],[1.68,6]],
-      signal:2,release:2.5,impact:10,recover:13.5,next:14,
+      signal:2,release:2.5,impact:14.5,recover:18,next:18.5,
       surf:{peak:5.5,reverse:6.3,gather:8.5,inside:1,outside:9,blast:4.8}
     },
     boxing:{
@@ -36,14 +41,14 @@ export const blastoiseScore={
     iron:{
       tell:'발을 벌리고 돌아서며 등껍질을 세움',effect:'iron',
       poses:[[0,1],[.3,2],[.54,3],[.86,4],[1,5]],
-      signal:4,release:5,impact:5.5,recover:10,next:11,
-      iron:{open:1,slap:7.5,unwind:1.1}
+      signal:4,release:10,impact:10.5,recover:15,next:16,
+      iron:{open:1,slap:12.5,wind:1.6,spin:1.36,unwind:1.1,radius:3.7}
     },
     shell:{
       tell:'오른팔을 뒤로 크게 빼고 반대쪽으로 체중 이동',effect:'shell',
       poses:[[0,1],[.24,2],[.52,3],[.86,4],[1.2,5]],
-      signal:1.2,release:1.56,impact:2,recover:13.8,next:15,
-      shell:{settle:3.44,spin:4,turn:1.5,contact:.5,kick:7,launch:8,apex:10,lock:10.5,crash:11.5}
+      signal:1.2,release:1.56,impact:2,recover:19.3,next:20.5,
+      shell:{settle:3.44,spin:4,turn:1.5,contact:.5,kick:7,launch:13,apex:16,lock:16,crash:17}
     },
     barrage:{
       tell:'양 포신을 위로 세운 뒤 걸어오며 교대로 발사',effect:'barrage',
@@ -53,6 +58,31 @@ export const blastoiseScore={
     }
   }
 };
+
+// Count only dedicated charging time, excluding approach, travel and recovery.
+export const minBreakerCharge=3;
+function breaker(move){
+  const start=move.hydro?.close??move.surf?.gather??move.shell?.kick??(move.iron?move.signal:null);
+  if(start==null)return null;
+  const release=move.shell?.launch??(move.surf?move.impact:move.release);
+  if(release-start<minBreakerCharge-1e-9)throw Error(move.id+'의 가드 불능 공격은 3초 이상 충전해야 합니다.');
+  return {start,release,hit:move.shell?.crash??move.impact};
+}
+
+// The legacy sprite sheets keep their baked timing. Only stretch the windup,
+// keeping the launch, hit and recovery cels at their original speed.
+export function sheetTime(move,t){
+  const b=move.breaker;
+  if(!b||t<=b.start)return t;
+  if(move.shell){
+    const {kick,launch,lock,crash}=move.shell;
+    if(t<launch)return kick+.5*(t-kick)/(launch-kick);
+    if(t<lock)return 4+1.44*(t-launch)/(lock-launch);
+    return t<crash?5.44+.31*(t-lock)/(crash-lock):5.75+t-crash;
+  }
+  const span=move.iron ? .5 : .75;
+  return b.start+span*Math.min(1,(t-b.start)/(b.release-b.start))+Math.max(0,t-b.release);
+}
 
 export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
   if(!(bpm>0&&Number.isFinite(bpm)&&leadIn>=0&&Number.isFinite(leadIn)&&order.length))
@@ -87,10 +117,11 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
       markers[1].i=2;
     }
     if(move.iron){
-      const {open,slap,unwind}=move.iron;
-      if(!(open>0&&open<signal&&signal<release&&release<impact&&impact<slap&&slap<recover&&unwind>0))
+      const {open,slap,wind,spin,unwind,radius}=move.iron;
+      if(!(open>0&&open<signal&&signal<release&&release<impact&&impact<slap&&slap<recover&&unwind>0&&wind>.44&&spin>0&&radius>0))
         throw Error(id+'의 철벽·들이받기·후속타 순서를 확인하세요.');
-      iron={open:open*beat,slap:slap*beat,unwind:unwind*beat};
+      const cyclone=(signal+wind)*beat;
+      iron={open:open*beat,slap:slap*beat,unwind:unwind*beat,cyclone,settle:cyclone+spin*beat,radius};
       markers[1].i=0;
       markers.push({at:iron.slap,event:'slap',i:1});
     }
@@ -110,7 +141,7 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
     if(move.shell){
       const {settle,spin,turn,contact,kick,launch,apex,lock,crash}=move.shell;
       if(!(impact<settle&&settle<spin&&contact>0&&contact<turn&&spin+2*turn===kick&&
-        kick<launch&&launch<apex&&apex<lock&&lock<crash&&crash<recover))
+        kick<launch&&launch<apex&&apex===lock&&lock<crash&&crash<recover))
         throw Error(id+'의 두 바퀴와 이륙·착지 순서를 확인하세요.');
       shell=Object.fromEntries(Object.entries(move.shell).map(([key,value])=>[key,value*beat]));
       markers[1].i=0;
@@ -139,6 +170,12 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
     markers.sort((a,b)=>a.at-b.at);
     const action={id,tell,effect:move.effect,markers,march,shell,hydro,iron,surf,slam:markers.find(m=>m.event==='slam')?.at,draw:move.draw*beat||0,poses:poses.map(([at,pose])=>[at*beat,pose]),
       signal:signal*beat,release:release*beat,impact:impact*beat,recover:recover*beat,next:next*beat};
+    if(move.effect==='deluge'){
+      if(Math.abs(action.impact-10)>1e-6||action.release!==action.impact)
+        throw Error('전역기는 정확히 10초 충전한 뒤 즉시 발사합니다.');
+      action.deluge=true;
+    }
+    action.breaker=breaker(action);
     // One tell and one pair of jabs. Pick a complete continuation once,
     // before the first frame. Neither player input nor distance can reroll it.
     if(move.boxing){
@@ -171,10 +208,12 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
       catalog.set(id,{roll:branch('roll',roll,['cross','tumble']),spin:branch('spin',spin,['shoulder','hook','tail'])});
       continue;
     }
-    // The waiting form has no damage markers. Only an intercepted contact
-    // can switch to the counter, starting at the first warning frame.
-    catalog.set(id,iron?{...action,counter:action,next:action.signal+iron.unwind,
-      markers:[{at:iron.open,event:'brace'},{at:action.signal,event:'unwind'}]}:action);
+    // Waiting out the shell gets a different, interruptible radial punish.
+    // A shell contact switches scores, so the two branches never hit together.
+    catalog.set(id,iron?{...action,counter:action,breaker:null,
+      recover:iron.settle+iron.unwind,next:iron.settle+iron.unwind+.36,
+      markers:[{at:iron.open,event:'brace'},{at:action.signal,event:'wind'},
+        {at:iron.cyclone,event:'cyclone',i:0}]}:action);
   }
   const sequence=order.map(id=>{
     if(!catalog.has(id))throw Error('등록되지 않은 공격 '+id);
@@ -220,6 +259,7 @@ export class PatternClock{
   get phase(){
     const t=this.time,m=this.move;
     if(t<0)return 'idle';
+    if(m.deluge)return t<m.impact?'deluge':t<m.impact+1?'torrent':'recover';
     if(m.boxing){
       const {kind,split,strikes}=m.boxing;
       if(t<m.release)return 'gloves';
@@ -247,7 +287,8 @@ export class PatternClock{
       return t<m.impact+.55?'blast':t<m.recover?'recover':'rest';
     }
     if(m.iron){
-      if(m.counter)return t<m.iron.open?'turn':t<m.signal?'brace':'unwind';
+      if(m.counter)return t<m.iron.open?'turn':t<m.signal?'brace':
+        t<m.iron.cyclone?'wind':t<m.iron.settle?'cyclone':'unwind';
       if(t<m.release)return 'coil';
       if(t<m.impact)return 'bash';
       if(t<m.iron.slap)return 'slap';
@@ -256,7 +297,7 @@ export class PatternClock{
     if(m.hydro){
       if(t<m.hydro.open)return 'tell';
       if(t<m.hydro.close)return 'curtain';
-      if(t<m.signal)return 'charge';
+      if(t+1e-9<m.signal)return 'charge';
       if(t<m.impact)return 'signal';
       if(t<m.hydro.stop)return 'pump';
       return t<m.recover?'recover':'rest';
@@ -269,7 +310,6 @@ export class PatternClock{
       if(t<m.shell.kick)return 'spin';
       if(t<m.shell.launch)return 'kick';
       if(t<m.shell.apex)return 'rise';
-      if(t<m.shell.lock)return 'apex';
       if(t<m.shell.crash)return 'dive';
     }
     if(t<m.impact)return m.effect==='barrage'?'rush':'flight';
@@ -322,7 +362,9 @@ export class PatternClock{
         const iron=melee&&!basic&&close.alternate&&(regular?this.ironNext:this.openWithIron);
         if(melee)this.boxNext=!basic;
         if(melee&&!basic)this.ironNext=!iron;
-        if(basic){
+        if(this.time<0&&this.openWithDeluge){
+          this.selected=this.score.catalog.get('deluge');
+        }else if(basic){
           const kind=regular||this.openWithBox==='mix'?(this.random()<.5?'roll':'spin'):this.openWithBox;
           this.selected=close.basic[kind];
         }else this.selected=range&&distance>=range.min?range.move:melee?(iron?close.alternate:close.move):pincer?(surf?tide:middle):null;

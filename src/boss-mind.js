@@ -5,6 +5,7 @@
 // near/far is the gap in metres at which the opening hit can connect.
 // breaker attacks go through a held guard, wide ones cover the back.
 export const menu={
+  deluge:  {near:0,far:Infinity,grand:true,scripted:true},
   boxing:  {near:0,far:2.35,weight:3.2},
   shell:   {near:0,far:3.0,weight:2.0,breaker:true,wide:true},
   iron:    {near:0,far:2.6,weight:1.1,breaker:true,wide:true},
@@ -18,6 +19,7 @@ export const wakeRange=6.4,enrageAt=.5;
 // Health for a full duel, and how much harder the second half hits.
 export const duelHealth=3200,enragedHarm=1.25;
 const arena=8.4,lampRadius=1.25;
+const floodThresholds=[.70,.30];
 const tempo=[
   null,
   {rest:[.75,1.35],speed:1.5,turn:2.1,patience:2.6,read:.62,chain:0},
@@ -44,6 +46,9 @@ export class BossMind{
     this.noticed=false;
     this.speed=0;
     this.stride=0;
+    this.pivoting=false;
+    this.deluges=0;
+    this.pendingFlood=false;
     this.chained=false;
   }
   get tempo(){return tempo[this.phase];}
@@ -56,6 +61,8 @@ export class BossMind{
     this.hits=boss.hits;
     if(!this.awake&&(boss.hp<boss.maxHp||boss.position.distanceTo(player.position)<=wakeRange))this.awake=true;
     if(this.phase===1&&boss.hp>0&&boss.hp<=boss.maxHp*enrageAt)this.phase=2;
+    this.pendingFlood=boss.hp>0&&this.deluges<floodThresholds.length&&
+      boss.hp<=boss.maxHp*floodThresholds[this.deluges];
   }
   weigh(id,gap,behind){
     const m=menu[id];
@@ -74,7 +81,7 @@ export class BossMind{
     return w;
   }
   choose(gap,behind=false,only=null){
-    const ids=Object.keys(menu).filter(id=>this.moves[id]&&(!only||only(menu[id])));
+    const ids=Object.keys(menu).filter(id=>!menu[id].scripted&&this.moves[id]&&(!only||only(menu[id])));
     const weights=ids.map(id=>this.weigh(id,gap,behind));
     let roll=this.random()*weights.reduce((a,b)=>a+b,0);
     const i=weights.findIndex(w=>(roll-=w)<0);
@@ -94,6 +101,10 @@ export class BossMind{
       this.take('surf');
       return 1.5;
     }
+    if(this.pendingFlood&&this.moves.deluge&&this.recent[0]!=='deluge'){
+      this.take('deluge');
+      return .88;
+    }
     // Open with the plainest question in the book.
     this.take(this.recent.length?this.choose(gap,behind):'twin');
     this.chained=!this.chained&&this.recent.length>0&&this.random()<chain;
@@ -104,15 +115,15 @@ export class BossMind{
   ready(gap,angle){
     if(!this.awake)return null;
     if(!this.plan)this.rest(gap,Math.abs(angle)>2);
-    const {far,wide}=this.plan;
+    const {far}=this.plan;
     const late=this.waited>this.tempo.patience;
-    const reachable=gap<=far,facing=wide||Math.abs(angle)<.62;
+    const reachable=gap<=far,facing=Math.abs(angle)<.38;
     if(!reachable&&late){
       // They keep running. Answer with something that crosses the field.
       this.take(this.choose(gap,false,m=>gap<=m.far&&gap>=m.near));
       return null;
     }
-    if(!reachable||!facing&&!late)return null;
+    if(!reachable||!facing)return null;
     const {id}=this.plan;
     this.recent.unshift(id);
     this.recent.length=Math.min(this.recent.length,3);
@@ -121,14 +132,26 @@ export class BossMind{
   }
   // Footwork while no attack is running. The caller owns the clock.
   roam(boss,player,clock,dt){
-    if(!this.awake){this.speed=0;return;}
-    this.waited+=dt;
+    this.waited+=this.awake?dt:0;
     const dx=player.position.x-boss.position.x,dz=player.position.z-boss.position.z;
     const gap=Math.hypot(dx,dz);
     const angle=gap>1e-6?wrap(Math.atan2(dx,dz)-boss.yaw):0;
     const {speed,turn,read}=this.tempo;
+    // Take short in-place steps to reacquire the player. Never rotate
+    // a committed hitbox. This path only runs outside authored attacks.
+    const off=Math.abs(angle);
+    this.pivoting=off>(this.pivoting?.19:1.12);
+    if(!this.awake&&!this.pivoting){this.speed=0;return;}
+    const rate=this.pivoting?5.7:turn;
+    const rotation=Math.max(-rate*dt,Math.min(rate*dt,angle));
+    boss.yaw+=rotation;
+    if(this.pivoting){
+      this.stride+=Math.abs(rotation)*.93;
+      this.speed=0;
+      return;
+    }
     // An open bottle is an invitation. Decide once per swallow.
-    if(player.drink&&!this.noticed){
+    if(player.drink&&!this.noticed&&!this.plan?.scripted){
       this.noticed=true;
       if(this.random()<read){
         const id=gap<3.2?'boxing':'twin';
@@ -137,7 +160,6 @@ export class BossMind{
         clock.time=Math.max(clock.time,-.2);
       }
     }else if(!player.drink)this.noticed=false;
-    boss.yaw+=Math.max(-turn*dt,Math.min(turn*dt,angle));
     const plan=this.plan??menu.twin;
     const close=Math.max(boss.clearance+.12,plan.far===Infinity?0:plan.far-.35);
     let want=0;
@@ -158,7 +180,7 @@ export class BossMind{
     else if(r<lampRadius&&r>1e-6)boss.position.multiplyScalar(Math.min(lampRadius,r+ease+Math.abs(d))/r);
     this.stride+=Math.sign(d)*Math.hypot(boss.position.x-x,boss.position.z-z);
   }
-  get walking(){return Math.abs(this.speed)>.12;}
+  get walking(){return this.pivoting||Math.abs(this.speed)>.12;}
 }
 
 export function gapTo(boss,player){return boss.position.distanceTo(player.position);}

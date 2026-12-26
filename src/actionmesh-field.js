@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {pilot} from './attacks.js';
 import {powers,landingAge,landingDuration} from './power.js';
 import {warpImpact,comboPhase,powerPhase,dashLanding,forwardRollPhase} from './actionmesh-timing.js';
-import {rollDuration} from './movement.js';
+import {parryRecovery,rollDuration} from './movement.js';
 import {swallowAt} from './vitals.js';
 import {diveHistory} from './tripo-motion.js';
 import {bytes} from './asset.js';
@@ -284,7 +284,7 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
       return {clip:'drink',u:warpImpact(player.drink,swallowAt,m?.impactPhase??.55),blend:.09};
     }
 
-    // 5. Spacebar Parry -> parry
+    // 5. Timed parry -> parry
     if(player.parrying && player.atk){
       const m=clipMeta.parry;
       return {clip:'parry',u:warpImpact(player.atkT,pilot.atk3.impact,m?.impactPhase??.48),blend:.04};
@@ -300,6 +300,10 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
       return {clip:'power3',u:dashLanding+(1-dashLanding)*age,blend:.05};
     }
 
+    if(player.parryMiss>parryRecovery-.27&&!player.busy()&&!player.jump&&player.speed<.2){
+      const u=(parryRecovery-player.parryMiss)/.27;
+      return {clip:'guard',u:.62*Math.sin(Math.PI*u),blend:.045};
+    }
     // 7. Basic 5-hit combo (atk1~atk5) & 5 Heavy finishers (heavy1~heavy5)
     if(player.atk){
       const cname=player.atk==='atk_heavy'?'heavy'+(player._atkChainFrom||1):player.atk;

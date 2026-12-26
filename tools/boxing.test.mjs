@@ -94,7 +94,7 @@ test('잽부터 꼬리까지 0.22초 동안만 꼬리 또는 배리어로 연속
     for(const {at} of strikes){
       until(1+at-.221);assert.ok(!w.incoming(p));
       until(1+at-.22);assert.ok(w.incoming(p));
-      if(guard)p.startGuard(0);else p.dodge(empty,0);
+      if(guard)p.startGuard(0);else p.attemptParry();
       assert.ok(!w.incoming(p));
       until(1+at+.07);p.endGuard();
     }

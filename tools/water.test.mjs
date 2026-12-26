@@ -95,7 +95,8 @@ test('0.22초 경계에서 방향과 거리에 무관하게 꼬리 패링 우선
     assert.ok(!water.incoming(p));
     advance(.001);
     assert.ok(water.incoming(p));
-    p.dodge(new Set([direction]),0);
+    p.yaw={KeyA:-1.57,KeyD:1.57,KeyW:3.14,KeyS:0}[direction];
+    p.attemptParry();
     assert.ok(p.parrying&&!p.roll&&!water.incoming(p));
     assert.equal(p.combat.energy,10);
     advance(1);
@@ -115,7 +116,7 @@ test('빗나간 조준, 지침 상태에서는 패링이 발생하지 않는다'
   const tired=setup();
   tired.advance(2.85);
   tired.p.spendStamina(100);
-  tired.p.dodge(empty,0);
+  tired.p.attemptParry();
   tired.advance(.16);
   assert.ok(tired.p.hit&&!tired.p.parrying);
 });
@@ -180,7 +181,7 @@ test('물대포 시트의 네 고도, 여섯 자세, 다섯 시선, 여덟 방�
 
 test('첫 패링의 타격 정지가 다음 정박과 엇박을 밀지 않는다',()=>{
   const {p,water,advance}=setup();
-  advance(2.85);p.dodge(empty,0);advance(.15);
+  advance(2.85);p.attemptParry();advance(.15);
   assert.equal(water.outcome,'parry');
   advance(3.99);
   near(water.remaining,.01);

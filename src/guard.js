@@ -83,9 +83,20 @@ export function guardPose(scene){
 export const shieldReach=.48,shieldHeight=.56;
 export function barrierEffect(scene,sprite=false){
   const {frame,map,rgba}=pixelTexture(64,64);
-  const shield=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({
-    map,side:T.DoubleSide,transparent:true,depthWrite:false
+  const shape=new T.PlaneGeometry(2,2,sprite?1:20,sprite?1:20);
+  if(!sprite){
+    // Keep the centre at shieldReach. The rim curves back towards the wrists.
+    const v=shape.attributes.position;
+    for(let i=0;i<v.count;i++)v.setZ(i,-.24*(v.getX(i)**2+v.getY(i)**2));
+  }
+  const shield=new T.Mesh(shape,new T.MeshBasicMaterial({
+    map,side:T.DoubleSide,transparent:sprite,alphaTest:sprite?0:.48,depthWrite:!sprite
   }));
+  if(!sprite)shield.material.onBeforeCompile=shader=>{
+    // Use the same emissive tag as the other depth-tested PixelFX surfaces.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+      'gl_FragColor=vec4(outgoingLight,.5);');
+  };
   shield.visible=false;
   scene.add(shield);
   let last=-1;
@@ -97,6 +108,7 @@ export function barrierEffect(scene,sprite=false){
     shield.translateZ(shieldReach);
     shield.position.y=sprite?shieldHeight:.62;
     shield.scale.setScalar(.83*(.72+.28*T.MathUtils.smoothstep(player.guardAge,0,.09)));
+    if(!sprite)shield.scale.y*=.80;
     const tick=Math.floor(t*22);
     if(tick===last)return;
     last=tick;
@@ -104,6 +116,14 @@ export function barrierEffect(scene,sprite=false){
     const p=painterFor(clearFrame(frame));
     p.disc(32,32,27,c[3],r=>r>.89?.38:r>.7?.19:.08);
     p.ring(32,32,28,2,c[4]);
+    if(!sprite){
+      for(let i=0;i<12;i++){
+        const a=i*tau/12-tick*.014,x=Math.cos(a),y=Math.sin(a);
+        p.arc(32,32,22,1,a+.055,a+.39,c[4]);
+        const length=i%3?2:5;
+        p.line(32+(22-length)*x,32+(22-length)*y,32+24*x,32+24*y,c[6]);
+      }
+    }
     for(let i=0;i<6;i++){
       const a=i*tau/6+tick*.04;
       p.arc(32,32,28,u=>1+u*2,a,a+.75,c[6]);

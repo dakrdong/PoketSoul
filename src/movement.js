@@ -9,7 +9,7 @@ import {Combat} from './combat.js';
 import {airWindows,fourthLanding} from './animation.js';
 import {pilot,attackTravel,electric,inElectricRange} from './attacks.js';
 
-export const maxRadius=9.5;
+export const maxRadius=9.5,parryRecovery=.55;
 // World distance per complete cycle. The sprite sheets retain their own cadence.
 export {strides as modelStrides} from './field-clips.js';
 export const sheetStrides={walk:1.16,run:1.16};
@@ -49,7 +49,7 @@ export class Player {
     this.reset();
   }
   // When lockStrafe is enabled, strafe-facing (looking at the boss/camera front)
-  // applies only while locked on (Q) or holding guard (F); unlocked walking faces
+  // applies only while locked on (Q) or in the legacy guard study. Unlocked walking faces
   // the walking direction freely.
   get strafing(){
     return this.strafe && (!this.lockStrafe || !!this.lockTarget || this.guarding);
@@ -66,7 +66,8 @@ export class Player {
     }
     this.drink=0;
     this.staminaPause=0;
-    this.hitForce=0;
+    this.hitForce=this.hitLaunch=this.hitDistance=this.hitStartHeight=0;
+    this.parryMiss=this.wallContact=0;
     this.lastHurt=0;
     this.guarding=false;
     this.blockDelay=0;
@@ -173,6 +174,7 @@ export class Player {
     const nx=this.position.x+dx, nz=this.position.z+dz;
     const r=Math.hypot(nx,nz);
     if(r>maxRadius){
+      this.wallContact=.22;
       const s=maxRadius/r;
       this.position.x=nx*s;
       this.position.z=nz*s;
@@ -190,6 +192,17 @@ export class Player {
     const yaw=distance>1e-6?Math.atan2(x,z):this.yaw+Math.PI;
     this.position.x=boss.position.x+boss.clearance*Math.sin(yaw);
     this.position.z=boss.position.z+boss.clearance*Math.cos(yaw);
+    // At the rim, use the intersection of the two circles. A second
+    // radial clamp alone could leave the player inside the boss.
+    if(this.position.lengthSq()>maxRadius**2){
+      const d=boss.position.length();
+      if(d>0&&d<maxRadius+boss.clearance){
+        const a=Math.acos(MathUtils.clamp((maxRadius**2+d*d-boss.clearance**2)/(2*maxRadius*d),-1,1));
+        const side=boss.position.z*Math.sin(yaw)-boss.position.x*Math.cos(yaw);
+        const theta=Math.atan2(boss.position.x,boss.position.z)+(side<0?-a:a);
+        this.position.set(maxRadius*Math.sin(theta),0,maxRadius*Math.cos(theta));
+      }else this.position.setLength(maxRadius);
+    }
   }
   _snapInputDir(keys,azimuth){
     if(!keys) return;
@@ -273,28 +286,38 @@ export class Player {
     if(this.atk)this.queuedAtk='heavy';
     else if(this.comboWindow>0)this._launchAtk('atk_heavy',keys,azimuth,from);
   }
+  get canAttemptDodge(){
+    return !this.helpless&&!powers[this.atk]&&!this.blockDelay&&!this.exhausted;
+  }
+  get parryReady(){
+    return !this.parryMiss&&this.canAttemptDodge&&this.strafe&&!this.guarding&&
+      !this.hit&&!this.knockdown&&!this.roll&&!this.jump&&!this.dashSide&&!this.dashFwd&&!this.spark;
+  }
+  // Only an edge on the parry binding can consume a live contact.
+  attemptParry(){
+    if(!this.parryReady)return false;
+    if(!this.water?.deflect(this)&&!this.orbs?.deflect(this)){
+      this.parryMiss=parryRecovery;
+      return false;
+    }
+    this._clearCombat();
+    this.combat.endCharge();
+    this.height=this.lock=0;
+    this._launchAtk('atk3');
+    this.combat.rewardParry();
+    this.parrying=true;
+    this.comboStep=0;
+    this.atkEvent='패링';
+    return true;
+  }
   dodge(keys,azimuth){
-    if(this.helpless||powers[this.atk])return;
-    if(this.blockDelay||this.exhausted)return;
+    if(!this.canAttemptDodge)return;
     if(this.water?.canRollOut&&(this.parrying||this.guarding)){
       this._clearCombat();
       this.endGuard();
       this.lock=0;
     }
-    // A new jab or the quick tail follow-up can arrive before the
-    // previous spin has settled. Only a fresh parry can cancel that spin.
-    if(this.guarding||this.parrying&&!(this.water?.boxing&&this.water.incoming(this)))return;
-    if(this.strafe&&!this.hit&&!this.knockdown&&!this.roll&&!this.jump&&!this.dashSide&&!this.dashFwd&&!this.spark&&
-      (this.water?.deflect(this)||this.orbs.deflect(this))){
-      this._clearCombat();
-      this.height=this.lock=0;
-      this._launchAtk('atk3');
-      this.combat.rewardParry();
-      this.parrying=true;
-      this.comboStep=0;
-      this.atkEvent='패링';
-      return;
-    }
+    if(this.guarding||this.parrying)return;
     if(this.hit||this.knockdown||this.spark||this.dashFwd||this.dashSide||this.roll||this.jump) return;
     if(this.atk && this.atkT<.55) return;
     if(this.lock<=0 || this.atk){
@@ -364,14 +387,17 @@ export class Player {
       this.stance=this.speed=0;
     }
   }
-  startHit(vertical=false,amount=0){
+  startHit(vertical=false,amount=0,launch=false){
     if(this.knockdown||shielded(this)) return;
     this.hurt(amount);
     if(this.dead)return;
     this._clearCombat();
     this.endGuard();
     // The long tumble belongs to a real fight. Drills keep their spacing.
-    this.hitForce=Number(!!this.mortal&&amount>=heavyBlow);
+    this.hitForce=Number(launch||!!this.mortal&&amount>=heavyBlow);
+    this.hitStartHeight=this.height;
+    this.hitLaunch=launch?.94:this.hitForce?.61:vertical?.09:.18;
+    this.hitDistance=launch?3.4:this.hitForce?2.12:vertical?0:.65;
     this.drink=this.roll=this.spark=this.jump=this.dashFwd=this.dashSide=0;
     this.hitVertical=vertical;
     this.hit=.001;
@@ -444,6 +470,9 @@ export class Player {
     }
   }
   advance(dt,keys,azimuth){
+    this.wallContact=Math.max(0,this.wallContact-dt);
+    this.parryMiss=Math.max(0,this.parryMiss-dt);
+    if(this.parryMiss<1e-8)this.parryMiss=0;
     const origin=this.orbs&&this.position.clone();
     // Split at contact, even when a slow render frame crosses it at 2x.
     // Input is still accepted while the pose and combo timers are frozen.
@@ -616,10 +645,12 @@ export class Player {
     } else if(this.hit){
       const start=this.hit;
       this.hit=Math.min(1,this.hit+dt/(this.hitForce?heavyHitTime:hitTime));
-      const s0=Math.min(1,start/.55), s1=Math.min(1,this.hit/.55);
-      const dist=this.hitVertical?0:(this.hitForce?1.7:.65)*((1-(1-s1)**2)-(1-(1-s0)**2));
+      const land=this.hitForce?.69:.52;
+      const shift=t=>1-(1-Math.min(1,t/(land+.12)))**2;
+      const dist=this.hitDistance*(shift(this.hit)-shift(start));
       this._clampStep(-dist*Math.sin(this.yaw),-dist*Math.cos(this.yaw));
-      this.height=0;
+      const u=Math.min(1,this.hit/land);
+      this.height=(1-u)*(this.hitStartHeight+4*u*this.hitLaunch);
       if(this.hit>=1) this.hit=0;
     } else if(this.dashFwd){
       const start=this.dashFwd;
@@ -721,11 +752,9 @@ export class Player {
       }
     } else {
       if(speed>0){
-        // 한계선에서 미끄러지며 중간 방향으로 진행하지 않도록 이동 거리를 자른다.
-        const along=this.position.dot(this.velocity)/speed;
-        const room=Math.sqrt(Math.max(0,along*along+maxRadius**2-this.position.lengthSq()))-along;
+        // Project only the outward component away. Preserve tangent input.
         const x=this.position.x,z=this.position.z;
-        const move=Math.min(speed*dt,Math.max(0,room));
+        const move=speed*dt;
         if(this.lockTarget?.hp&&!this.lockTarget.water?.airborne&&horizontal&&!vertical){
           // Follow the arc itself. A tangent step drifts outward at low FPS.
           const center=this.lockTarget.position;
@@ -733,7 +762,7 @@ export class Player {
           const arc=horizontal*move/Math.max(.01,Math.hypot(dx,dz));
           const s=Math.sin(arc),c=Math.cos(arc)-1;
           this._clampStep(dx*c+dz*s,dz*c-dx*s);
-        }else this.position.addScaledVector(this.velocity,move/speed);
+        }else this._clampStep(this.velocity.x*dt,this.velocity.z*dt);
         this._clearBoss();
         const travel=Math.hypot(this.position.x-x,this.position.z-z);
         if(!this.jump && travel>=1e-6){

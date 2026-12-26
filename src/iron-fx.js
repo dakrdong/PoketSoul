@@ -1,6 +1,7 @@
-import {clamp,earth,gold,ice,star,ripple,streak} from './pixel-stage.js';
+import {tau,water,groundArc,clamp,earth,gold,ice,star,ripple,streak} from './pixel-stage.js';
 import {guardBreak,danger,brokenRim} from './guard-break.js';
-import {ironArt,ironFrame,bellyYaw} from './iron.js';
+import {ironArt,ironFrame,bellyYaw,cycloneYaw} from './iron.js';
+import {sheetTime} from './boss-patterns.js';
 
 function shards(p,at,r,u,c){
   if(u<0||u>=1)return;
@@ -13,13 +14,35 @@ function shards(p,at,r,u,c){
   if(u<.4)star(p,at.x,at.y,r*.44*(1-u*2.5),c[7]);
 }
 
-export function ironEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist){
+export function ironEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist){
   const k=ironFrame(w);
   if(k<0)return;
   const {time:t,move:m}=w.clock;
   const tip=i=>sockets(foot,dot,i,dir,pitch,ironArt);
-  const ports=tip(k),back=ports[5],hand=fist?stage.project(fist.palm):ports[4],shell=stage.skin(back);
+  const ports=tip(k),back=stage.world?stage.local(w.boss,0,1.65,-1.14):ports[5],hand=fist?stage.project(fist.palm):ports[4],shell=stage.skin(back);
   if(m.counter){
+    const {radius,cyclone,settle}=m.iron;
+    if(t>=m.signal&&t<settle){
+      const spin=cycloneYaw(w.clock),u=clamp((t-m.signal)/(cyclone-m.signal));
+      if(t<cyclone)groundArc(stage,w.boss.position,radius,water[5],2);
+      // Helical spray builds up before a single radial contact.
+      const strength=clamp((settle-t)/.26);
+      for(let j=0;j<5;j++){
+        let last;
+        for(let n=0;n<=20;n++){
+          const f=n/20,a=spin+j*tau/5+u*3-f*2.5;
+          const r=(1.48+(radius-1.48)*u*u)*(1-.48*f);
+          const q=stage.local(w.boss,Math.sin(a)*r,.10+f*(.94+u*1.24),Math.cos(a)*r);
+          if(last?.depth>.5&&q.depth>.5){
+            const line=stage.world?stage.stream.along(last,q):stage.stream;
+            line.beam(last.x,last.y,q.x,q.y,Math.max(1,dot*(2+5*u)*(1-f)*strength),water[3],strength);
+            line.line(last.x,last.y,q.x,q.y,water[n%5?5:7],strength);
+          }
+          last=q;
+        }
+      }
+      if(cue)cue(stage.local(w.boss,0,1.65,1.3));
+    }
     if(w.clock.phase==='brace'&&Math.cos(bellyYaw(w)-w.boss.yaw+dir*Math.PI/4)<.2){
       const age=t-m.iron.open;
       shards(shell,back,55*dot,age/.26,ice);
@@ -34,7 +57,7 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist){
   const first=t-m.impact,second=t-m.iron.slap,ground=stage.ground;
   if(first<0){
     shards(shell,back,65*dot,(t-m.signal)/.25,ice);
-    guardBreak(stage,foot,dot,back,-first,w.incoming(player));
+    guardBreak(stage,foot,dot,fist?stage.project(fist.back):back,w,cue);
     const axis={position:w.end,yaw:w.boss.yaw};
     for(const side of [-1,1]){
       const a=stage.local(axis,side*1.02,.04,0),b=stage.local(axis,side*1.02,.04,2.35);
@@ -46,7 +69,7 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist){
     for(let i=0;i<22;i++){
       const f=(i*.38+u)%1;
       const q=stage.local(w.boss,(i%2?1:-1)*(.81+f*.71),.05+.88*f*(1-f),-.2-1.7*f);
-      if(q.depth>.5)ground.circle(q.x,q.y,dot*(6-4*f),earth[i%3+2],1-u*.85);
+      if(q.depth>.5)(ground.at?.(q.depth)??ground).circle(q.x,q.y,dot*(6-4*f),earth[i%3+2],1-u*.85);
     }
   }
   if(first>=0&&first<.32){
@@ -57,16 +80,13 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist){
     if(w.contacts[0]!=='miss'&&w.contacts[0]!=='evade'&&a.depth>0)
       shards(stage.over(a.depth),a,71*dot,u,w.contacts[0]==='parry'?gold:ice);
   }
-  if(first>=0&&second<0&&w.incoming(player)){
-    stage.stream.ring(hand.x,hand.y,dot*23,2,gold[5]);
-    star(stage.stream,hand.x,hand.y,dot*15,gold[7]);
-  }
+  if(first>=0&&second<0)cue?.(hand);
   // Join consecutive palm sockets, so the slash follows the original hand
   // in all eight views and never runs ahead of its contact pose.
   if(fist&&second>=-.17&&second<.08)fist.streak();
   else if(!fist&&second>=-.17&&second<.23){
     for(let i=k;i>0&&ironArt.at[i]>=3650;i--){
-      const age=(t-ironArt.at[i]/1000)/.16;
+      const age=(sheetTime(m,t)-ironArt.at[i]/1000)/.16;
       if(age>=1)break;
       const a=tip(i-1)[4],b=tip(i)[4],p=stage.skin(b);
       for(let n=-1;n<=1;n++){

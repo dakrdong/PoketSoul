@@ -104,8 +104,16 @@ S['~spin'] = loopable((band(noise(2.25), 180, 1300) * 1.6 + low(noise(2.25), 150
 
 if __name__ == '__main__':
     from concurrent.futures import ThreadPoolExecutor
+    import sys
+    from handheld import chip_effect
+    from sanctuary import court_effect, foley
+    handheld = '--handheld' in sys.argv
+    if not handheld:
+        foley()
+        # Synthesize in cue order to keep the random reflections repeatable.
+        S = {key:court_effect(key,x) for key,x in S.items()}
     def out(item):
         name, x = item; loop = name[0] == '~'
-        save(name.strip('~'), x, OUT, -1.5, '80k', .12 if loop else 0)
+        save(name.strip('~'), chip_effect(name,x) if handheld else x, OUT, -2.7, '80k' if handheld else '112k', .12 if loop else 0)
     with ThreadPoolExecutor(6) as pool: list(pool.map(out, S.items()))
     print(len(S), 'effects', round(sum(len(x) for x in S.values()) / SR, 1), 's')

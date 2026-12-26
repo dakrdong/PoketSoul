@@ -31,35 +31,53 @@ function lane(stage,axis,w,side){
 function stream(stage,axis,w,port,side){
   const t=w.clock.time,points=[],power=!side,r=side?jetRadius:pumpRadius;
   const start=side?1.68:2.6;
+  stage.emit?.(port.world,'water',power?1.18:.93,3.2);
   const floor=stage.ground;
   const forward=stage.local(axis,0,0,3).depth<stage.local(axis,0,0,0).depth;
-  const painter=forward?stage.stream:floor;
+  const painter=stage.world?stage.stream.tube():forward?stage.stream:floor;
   for(let j=0;j<=32;j++){
     const u=j/32,z=start+(jetEnd-start)*u;
     const x=side?side*curtainX(w,z):0;
     const a=stage.local(axis,x,.54+(power?.74:1.36)*(1-clamp(u*4))**2,z);
+    if(j===10||j===19||power&&j%8===0)stage.emit?.(a.world,'water',power?1.02:.81,power?3.45:2.95);
     const join=clamp(1-u*5);
-    a.x+=(port.x-a.x)*join;
-    a.y+=(port.y-a.y)*join;
+    if(join&&port.world&&a.world){
+      const p=a.world,b=port.world;
+      Object.assign(a,stage.project({x:p.x+(b.x-p.x)*join,y:p.y+(b.y-p.y)*join,z:p.z+(b.z-p.z)*join}));
+    }else{
+      if(port.depth)a.depth+=(port.depth-a.depth)*join;
+      a.x+=(port.x-a.x)*join;
+      a.y+=(port.y-a.y)*join;
+    }
     const phase=t*24-j*1.5+side;
     a.r=Math.min(48,r*a.scale*(.82+.055*sin(phase))*(1-.65*join));
     a.f=sin(phase);
     if(a.depth<1)break;
     points.push(a);
+    if(stage.world&&j>1){
+      // Detach sheets of spray from the jet, on ballistic paths that
+      // travel with the flow instead of bright bands glued to the camera.
+      const phase=(t*2.38+j*.38197)%1,k=1-phase;
+      const wind=(j%2?1:-1)*(r+.12+phase*(.25+r*.47));
+      const point=v=>stage.local(axis,x+wind,.5+4*v*(1-v)*r*1.32-.32*v,z+v*1.7);
+      const cap=point(phase),tail=point(Math.max(0,phase-.086));
+      if(cap.depth>.65&&tail.depth>.65)
+        stage.over(cap.depth).along(tail,cap).beam(cap.x,cap.y,tail.x,tail.y,Math.max(1,.058*cap.scale*k),water[j%3+4]);
+    }
     if(j>3&&j%3===0){
       const q=stage.local(axis,x,.03,z);
       ripple(floor,q.x,q.y,a.r*1.48,.22,water[5],1,t+j,.53);
     }
   }
-  for(const [size,ink,shift] of [[2.1,0,0],[1.93,2,0],[1.66,3,0],[1.31,4,.1],[.85,5,.14],[.34,7,.18]]){
+  for(const [size,ink,shift] of [[2.04,1,0],[1.94,2,0],[1.67,3,0],[1.09,4,.1],[.61,5,.14],[.21,7,.18]]){
     for(let j=1;j<points.length;j++){
       const a=points[j-1],b=points[j];
-      painter.beam(a.x+a.f*a.r*shift,a.y-a.r*shift,b.x+b.f*b.r*shift,b.y-b.r*shift,
-        Math.max(1,(a.r+b.r)*.5*size),water[ink]);
+      (painter.along?.(a,b)??painter).beam(a.x+a.f*a.r*shift,a.y-a.r*shift,b.x+b.f*b.r*shift,b.y-b.r*shift,
+        Math.max(1,(a.r+b.r)*.5*size*(1+.11*b.f)),water[ink]);
     }
   }
   for(let j=1;j<points.length-1;j++){
-    const a=points[j],b=points[j+1],p=painter;
+    const a=points[j],b=points[j+1],p=painter.along?.(a,b)??painter;
     const k=j%2?1:-1,x=k*a.r*(1.17+.31*a.f),y=.5*a.r*cos(t*19-j*2);
     p.beam(a.x+x,a.y+y,b.x+x,b.y+y,Math.max(1,a.r*.15),water[4+j%4]);
     if(j%4===0)star(p,a.x+x*1.25,a.y-y,a.r*.26,water[6]);
@@ -90,7 +108,7 @@ function pumpContact(stage,w,player){
   }
 }
 
-export function hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,gather,jet,splash,fist}){
+export function hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,gather,jet,splash,fist,cue}){
   const {time:t,move}=w.clock,{open,close,stop}=w.hydro;
   const index=hydroFrame(w);
   if(index<0)return;
@@ -100,7 +118,9 @@ export function hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,
   const mouth=fist?stage.project(fist.mouth):ports[5];
   const burst=t-move.impact,parried=w.outcome==='parry';
   if(t<close){
+    if(cue)cue(project(player.position,.94));
     for(const s of [-1,1]){
+      if(w.cutStreams.has(s))continue;
       const port=ports[s<0?0:1];
       if(t>open-.2)lane(stage,axis,w,s);
       if(t<open){
@@ -115,13 +135,13 @@ export function hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,
     if(visible){
       const u=(t-close)/(move.impact-close);
       gather(stage.skin(mouth),mouth,dot*(6+22*u),t,false);
-      guardBreak(stage,foot,dot,mouth,-burst,w.incoming(player));
+      guardBreak(stage,foot,dot,mouth,w,cue);
     }
   }else if(parried){
     if(!visible||burst>.76)return;
     const source=project(w.aim,.72),u=burst/.24;
     if(source.depth>1)jet(stage.over(source.depth),source,mouth,12*dot,t,1,u,(u-.5)/.8,gold,false);
-    splash(stage.stream,{...mouth,depth:foot.depth},dot*55,(burst-.15)/.54,gold);
+    splash(stage.skin(mouth),mouth,dot*55,(burst-.15)/.54,gold);
   }else if(t<stop){
     lane(stage,axis,w,0);
     stream(stage,axis,w,mouth,0);
@@ -137,14 +157,17 @@ export function hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,
     for(const s of [-1,1])for(let i=0;i<12;i++){
       const u=(burst*1.8+i*.38197)%1;
       const q=stage.local(w.boss,s*(1.1+u*.55),.04+.52*u*(1-u),-u*1.35);
-      if(q.depth>1)ground.circle(q.x,q.y,1+2*(1-u),earth[2+i%3]);
+      if(q.depth>1)(ground.at?.(q.depth)??ground).circle(q.x,q.y,1+2*(1-u),earth[2+i%3]);
     }
   }
   if(t>=stop&&t<stop+1.65){
     for(const port of ports.slice(0,2))for(let i=0;i<12;i++){
       const u=((t-stop)*1.35+i*.382)%1;
       const fade=clamp((stop+1.65-t)*2)*(1-u);
-      stage.stream.circle(port.x+sin(i*4+t*6)*dot*(5+u*12),port.y-u*dot*65,dot*(4+u*8),water[6+i%2],.6*fade);
+      if(port.world){
+        const vapor=stage.project({x:port.world.x+sin(i*4+t*6)*(.1+u*.25),z:port.world.z+u*.25*cos(i*14)},port.world.y+u*1.44);
+        if(vapor.depth>.4)stage.over(vapor.depth).circle(vapor.x,vapor.y,vapor.scale*(.09+u*.17),water[6+i%2],.6*fade);
+      }else stage.skin(port).circle(port.x+sin(i*4+t*6)*dot*(5+u*12),port.y-u*dot*65,dot*(4+u*8),water[6+i%2],.6*fade);
     }
   }
 }

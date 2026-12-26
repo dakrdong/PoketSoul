@@ -1,4 +1,5 @@
 import shellArt from '../sprites/companion/tripo/shell.json' with {type:'json'};
+import {sheetTime} from './boss-patterns.js';
 export {shellArt};
 
 const spinPose=shellArt.at.indexOf(2000);
@@ -37,7 +38,7 @@ export function punchOffset(w,pose,pitch){
 // One turn has three sub-angles per octant. Both emitters and the body use
 // the same snapped orientation even when the player orbits during the spin.
 export function shellFrame(w,dir){
-  const {spin,turn,kick}=w.shell,t=w.clock.time;
+  const {spin,turn,kick}=w.shell,t=sheetTime(w.clock.move,w.clock.time);
   let index=shellArt.at.findLastIndex(at=>at<=t*1000+1e-6);
   if(t>=spin&&t<shellArt.at[spinPose+3]/1000){
     const step=Math.floor((Math.min(t,kick)-spin)*24/turn+1e-8);

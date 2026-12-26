@@ -16,10 +16,13 @@ const lerp=(a,b,u)=>a+(b-a)*clamp(u);
 // Render a projected water path one colour band at a time so the seams
 // between segments never become a second series of impact flashes.
 function waterPath(stream,points,width){
+  stream=stream.tube?.()??stream;
+  for(const i of [0,Math.floor(points.length/2),points.length-1])
+    stream.emit?.(points[i].world,'water',.68,2.9);
   for(const [band,ink] of [[1.94,1],[1.65,3],[1.1,4],[.58,6],[.23,7]]){
     for(let i=1;i<points.length;i++){
       const a=points[i-1],b=points[i];
-      if(a.depth>.4&&b.depth>.4)stream.beam(a.x,a.y,b.x,b.y,Math.max(1,(a.scale+b.scale)*.5*width*band),blue[ink]);
+      if(a.depth>.4&&b.depth>.4)(stream.along?.(a,b)??stream).beam(a.x,a.y,b.x,b.y,Math.max(1,(a.scale+b.scale)*.5*width*band),blue[ink]);
     }
   }
 }
@@ -424,7 +427,7 @@ export class BlastoiseHero{
       const at=project(p.position,1.15);
       if(at.depth>.4){
         const pulse=Math.sin(this.guardTime*14);
-        if(pulse>0)star(stream,at.x+Math.cos(this.guardTime*7)*14,at.y-6,6+pulse*5,blue[7]);
+        if(pulse>0)star(stream.at?.(at.depth)??stream,at.x+Math.cos(this.guardTime*7)*14,at.y-6,6+pulse*5,blue[7]);
       }
     }
     if(this.move==='hydro'&&this.fronts[0]){
@@ -441,7 +444,7 @@ export class BlastoiseHero{
           path.push(project(point));
         }
         waterPath(stream,path,h.width);
-        star(stream,from.x,from.y,r*1.2,blue[7]);
+        star(stream.at?.(from.depth)??stream,from.x,from.y,r*1.2,blue[7]);
         ripple(ground,to.x,to.y,r*2.4,.26,blue[5],2,this.age*12,.25);
       }
     }
@@ -480,6 +483,7 @@ export class BlastoiseHero{
         }
       }else if(b.kind==='slam'||b.kind==='meteor'||b.kind==='surfBurst'){
         const at=project(b.origin,.03);
+        stage.emit?.({x:b.origin.x,y:.46,z:b.origin.z},b.kind==='surfBurst'?'water':'parry',2.2*k**3,4.6);
         if(at.depth>.4){
           const maxR=at.scale*b.reach;
           const col=b.kind==='surfBurst'?blue:earth;
@@ -488,9 +492,11 @@ export class BlastoiseHero{
           for(let j=0;j<10;j++){
             const ang=j*tau/10+u*.5;
             const px=at.x+Math.cos(ang)*maxR*(.2+u*.75),py=at.y+Math.sin(ang)*maxR*(.2+u*.75)*.24-maxR*.35*u*k;
-            stream.circle(px,py,Math.max(1,4.5*k),blue[5+j%3]);
+            const dist=b.reach*(.2+u*.75);
+            const drop=stage.world?project({x:b.origin.x+Math.cos(ang)*dist,z:b.origin.z+Math.sin(ang)*dist},.05+b.reach*.35*u*k):{x:px,y:py};
+            if(!(drop.depth<.4))(stream.at?.(drop.depth)??stream).circle(drop.x,drop.y,Math.max(1,4.5*k),blue[5+j%3]);
           }
-          if(u<.25)star(stream,at.x,at.y,maxR*.32*(1-u/.25),gold[7]);
+          if(u<.25)star(stream.at?.(at.depth)??stream,at.x,at.y,maxR*.32*(1-u/.25),gold[7]);
         }
       }else if(b.kind==='ring'){
         const half=b.arc*Math.PI/180;
@@ -501,8 +507,8 @@ export class BlastoiseHero{
         if(b.tip){fist.fx.spark(b.tip,b.yaw,u);continue;}
         const at=project(worldPoint(b.area,0,1,2.1));
         if(at.depth>.4){
-          star(stream,at.x,at.y,Math.max(3,at.scale*.65*k),gold[7]);
-          stream.ring(at.x,at.y,at.scale*(.35+u*.75),Math.max(1,2*k),blue[6]);
+          star(stream.at?.(at.depth)??stream,at.x,at.y,Math.max(3,at.scale*.65*k),gold[7]);
+          (stream.at?.(at.depth)??stream).ring(at.x,at.y,at.scale*(.35+u*.75),Math.max(1,2*k),blue[6]);
         }
       }
     }

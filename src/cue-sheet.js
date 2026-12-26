@@ -8,7 +8,13 @@ export function cueSheet(move){
   list=[];
   const at=(t,name,gain=1,rate=1)=>list.push([t,name,gain,rate]);
   const m=move,hits=event=>m.markers.filter(k=>k.event===event);
-  if(m.surf){
+  if(m.deluge){
+    at(0,'growl',.9,.72);at(.82,'wave',.71,.65);
+    for(const t of [3,5,6,7,8,8.5,9,9.5])at(t,'brace',.36+t*.041,.72+t*.039);
+    at(9.72,'swipe',.9,.58);
+    at(m.impact,'torrent',1.28);at(m.impact+.86,'splash',.88,.76);
+    at(m.impact+1.12,'crush',.58,.71);
+  }else if(m.surf){
     at(.05,'growl',.7,.9);at(m.release-.2,'wave',.8);at(m.surf.reverse-.2,'wave',.9,.86);
     at(m.impact,'surge',1);at(m.impact,'slam',.7);
   }else if(m.hydro){
@@ -16,7 +22,9 @@ export function cueSheet(move){
     at(m.impact,'cannon',1,.85);at(m.impact,'surge',.55,1.15);
   }else if(m.iron){
     at(.12,'bstep',.6);at(m.iron.open,'brace',.9);
-    if(!m.counter){at(m.release-.05,'swipe',1,.8);at(m.impact,'thud',1);at(m.iron.slap-.16,'swipe',.8);at(m.iron.slap,'thud',.8,1.15);}
+    if(m.counter){
+      at(m.signal,'wave',.77,1.3);at(m.iron.cyclone-.12,'spin',.95);at(m.iron.cyclone,'surge',.82);
+    }else{at(m.release-.05,'swipe',1,.8);at(m.impact,'thud',1);at(m.iron.slap-.16,'swipe',.8);at(m.iron.slap,'thud',.8,1.15);}
   }else if(m.boxing){
     const {strikes,low,kind}=m.boxing;
     for(const {at:t,event} of strikes){

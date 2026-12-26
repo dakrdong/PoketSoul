@@ -9,13 +9,14 @@ export function orbEffects(stage){
       if(at.depth>.25)ripple(stage.over(at.depth),at.x,at.y,(.18+u*.76)*at.scale,.75,gold[6],2,3*u,u);
     }
     function draw(pos,size,shot){
-      const {x,y,depth,scale}=project(pos,.79);
+      const {x,y,depth,scale,world}=project(pos,.79);
+      stage.emit?.(world,shot?.returning?'guard':'lightning',.68*size/.15,2.0);
       if(depth<.45)return;
       const r=Math.max(2,size*scale*1.3),p=stage.over(depth);
-      const c=shot?.returning?ice:shot&&orbs.incoming(player)===shot?gold:fire;
+      const c=shot?.returning?ice:shot&&player.parryReady&&orbs.incoming(player)===shot?gold:fire;
       if(shot)for(let i=5;i>0;i--){
         const b=project(pos.clone().addScaledVector(shot.velocity,-.038*i),.79);
-        p.circle(b.x,b.y,r*(1-.15*i),c[6-i]);
+        if(b.depth>.35)(p.at?.(b.depth)??p).circle(b.x,b.y,r*(1-.15*i),c[6-i]);
       }
       p.glow(x,y,2*r,c[3],.62);
       p.circle(x,y,r,v=>c[v>.83?1:v>.66?3:v>.42?5:7]);

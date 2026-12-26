@@ -1,4 +1,5 @@
 import {boxingContains} from './turtle-contact.js';
+import {sheetTime} from './boss-patterns.js';
 import {MathUtils} from 'three';
 import ironArt from '../sprites/companion/tripo/iron.json' with {type:'json'};
 export {ironArt};
@@ -26,9 +27,10 @@ export function catchesIron(w,step,source){
 export function ironFrame(w,t=w.clock.time){
   const m=w.clock.move;
   if(t<0||t>=m.recover)return -1;
-  let ms=t*1000;
+  let ms=sheetTime(m,t)*1000;
   if(m.counter){
-    if(t>=m.signal)ms=500*(1-(t-m.signal)/m.iron.unwind);
+    if(t>=m.iron.settle)ms=500*Math.max(0,1-(t-m.iron.settle)/m.iron.unwind);
+    else if(t>=m.signal)ms=740;
     else if(t>=m.iron.open)ms=Math.floor((t-m.iron.open)/.25)%2?740:500;
   }
   return ironArt.at.findLastIndex(at=>at<=ms+1e-6);
@@ -65,6 +67,7 @@ export function moveIron(w){
 }
 
 export function ironRange(w,player,i){
+  if(w.clock.move.counter)return player.position.distanceToSquared(w.boss.position)<=w.iron.radius**2;
   const center=i?w.boss.position:w.end;
   const dx=player.position.x-center.x,dz=player.position.z-center.z;
   const s=Math.sin(w.boss.yaw),c=Math.cos(w.boss.yaw);
@@ -85,7 +88,17 @@ export function ironHit(w,player,i,damage){
     w.outcome='hit';
     if(!i&&player.guarding)w.ironShield={position:player.position.clone(),yaw:player.yaw};
     player.yaw=Math.atan2(w.boss.position.x-player.position.x,w.boss.position.z-player.position.z);
-    player.startHit(false,i?20:32);
+    if(w.clock.move.counter)player.startHit(false,25,true);
+    else player.startHit(false,i?20:32);
   }
   w.contacts.push(w.outcome);
+}
+
+// The stance already faces away. Wind back slightly, then make two turns.
+export function cycloneYaw(clock){
+  const {time:t,move:m}=clock;
+  if(!m.counter||t<m.signal)return 0;
+  const {cyclone,settle}=m.iron;
+  const spin=smooth(t,cyclone-.14,settle);
+  return -.48*smooth(t,m.signal,cyclone)*(1-spin)+4*Math.PI*spin;
 }

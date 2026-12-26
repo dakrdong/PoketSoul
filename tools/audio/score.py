@@ -1,6 +1,6 @@
 """Compose and render the music. Run: python3 tools/audio/score.py
-An original score: one low ostinato, one horn theme, wordless choir and drums.
-The battle runs at 120 bpm because boss attacks are written in half-second beats."""
+The default arrangement uses local Sound masters and two scored endings.
+Use --handheld or --orchestral for the older arrangements."""
 import os, re
 from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
@@ -175,7 +175,18 @@ def defeat():
     return squeeze(m.render(False, .6, 3.6)[:, :int(9.5 * SR)]) * np.linspace(1, 0, int(9.5 * SR)) ** .6
 
 if __name__ == '__main__':
+    import sys, handheld
+    if not {'--handheld', '--orchestral'}.intersection(sys.argv):
+        from sanctuary import score, end_chord
+        score(OUT)
+        for key in ('victory', 'defeat'):
+            save('bgm-'+key, end_chord(key=='victory', Mix, strings, bell, drum), OUT, -3.2, '144k')
+        sys.exit(0)
     parts = {'bgm-field': (field, .12, '112k'), 'bgm-battle': (battle, .12, '128k'), 'bgm-fury': (fury, .12, '128k'), 'bgm-victory': (victory, 0, '112k'), 'bgm-defeat': (defeat, 0, '112k')}
     def make(item):
-        name, (compose, loop, rate) = item; x = compose(); save(name, x, OUT, -1.2, rate, loop); return name, round(x.shape[1] / SR, 2)
+        name, (compose, loop, rate) = item
+        classic = '--orchestral' in sys.argv
+        x = compose() if classic else handheld.compose(name[4:])
+        save(name, x, OUT, -1.2 if classic else -3, rate, loop)
+        return name, round(x.shape[1] / SR, 2)
     with ThreadPoolExecutor(5) as pool: print(dict(pool.map(make, parts.items())))

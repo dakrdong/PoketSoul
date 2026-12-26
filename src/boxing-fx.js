@@ -64,7 +64,7 @@ export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist){
     if(age<0||!result||result==='miss'||result==='evade')continue;
     const u=age/(jab?.13:.2);
     if(u>=1)continue;
-    const q=stage.project(w.aim,jab?jabHeight(beat):result==='block'?.64:.43);
+    const q=stage.project(w.aim,result==='block'?.64:jab?fist?.tip.y??jabHeight(beat):event==='low'?.52:.80);
     if(q.depth<.5)continue;
     const p=stage.over(q.depth),c=result==='hit'?earth:gold,r=(jab?20:51)*dot;
     for(let j=0;j<10;j++){

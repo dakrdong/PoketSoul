@@ -2,13 +2,27 @@
 // Maps all 21 extracted ActionMeshV2 Blastoise motions to direct player controls with
 // combo buffering, aerial shell flight physics, iron-defense steel glint, target damage,
 // hitstop/camera shake, and PixelFX water torrents, tidal waves, and ground craters.
-import {MathUtils,Vector3} from 'three';
+import {MathUtils} from 'three';
+import {worldPoint,surfacePoint} from './contact.js';
+import {footprint,heroContact,jetContact,jetProgress,jetPoint,jetLead,surfRadius} from './turtle-contact.js';
+import {groundArc} from './pixel-stage.js';
 import {maxRadius} from './movement.js';
 import {water as blue,gold,earth,tau,star,ripple,clamp} from './pixel-stage.js';
 
 const OCTANT=Math.PI/4;
 const wrap=x=>x-Math.floor(x);
 const lerp=(a,b,u)=>a+(b-a)*clamp(u);
+
+// Render a projected water path one colour band at a time so the seams
+// between segments never become a second series of impact flashes.
+function waterPath(stream,points,width){
+  for(const [band,ink] of [[1.94,1],[1.65,3],[1.1,4],[.58,6],[.23,7]]){
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i];
+      if(a.depth>.4&&b.depth>.4)stream.beam(a.x,a.y,b.x,b.y,Math.max(1,(a.scale+b.scale)*.5*width*band),blue[ink]);
+    }
+  }
+}
 
 export const BLASTOISE_MOVES={
   jab:          {clip:'boxing_jab',        dur:.62, cancelAt:.56, lunge:.42, combo:1, label:'권투 1타 · 왼손 잽',
@@ -36,25 +50,25 @@ export const BLASTOISE_MOVES={
                    {at:.68, reach:3.5, arc:125, dmg:62, stun:16, shake:1.7, fx:'ring'},
                  ]},
   waterTwin:    {clip:'water_twin',        dur:.92, cancelAt:.82, lunge:-.18,combo:0, label:'물대포 · 양포신 동시 사격',
-                 hits:[{at:.32, reach:9.0, width:1.55, dmg:64, stun:10, shake:1.0, fx:'twin'}]},
+                 hits:[{at:.32, reach:9.0, width:.29, dmg:64, stun:10, shake:1.0, fx:'twin'}]},
   waterDrawback:{clip:'water_drawback',    dur:1.18,cancelAt:.86, lunge:-.28,combo:0, label:'차지 물대포 · 숙임 페이크 사격',
-                 hits:[{at:.56, reach:10.0,width:1.75, dmg:92, stun:22, shake:1.6, fx:'twin'}]},
+                 hits:[{at:.56, reach:10.0,width:.36, dmg:92, stun:22, shake:1.6, fx:'twin'}]},
   hydro:        {clip:'hydro_pump',        dur:2.35,cancelAt:.92, lunge:-.75,combo:0, label:'하이드로펌프',
                  hits:[
-                   {at:.48, reach:11.5, width:1.85, dmg:42, stun:8,  shake:1.2, fx:'hydro'},
-                   {at:.56, reach:11.5, width:1.85, dmg:42, stun:8,  shake:1.3, fx:'hydro'},
-                   {at:.64, reach:11.5, width:1.85, dmg:42, stun:8,  shake:1.4, fx:'hydro'},
-                   {at:.72, reach:11.5, width:1.85, dmg:44, stun:12, shake:1.7, fx:'hydro'},
+                   {at:.48, reach:11.5, width:.85, dmg:42, stun:8,  shake:1.2, fx:'hydro'},
+                   {at:.56, reach:11.5, width:.85, dmg:42, stun:8,  shake:1.3, fx:'hydro'},
+                   {at:.64, reach:11.5, width:.85, dmg:42, stun:8,  shake:1.4, fx:'hydro'},
+                   {at:.72, reach:11.5, width:.85, dmg:44, stun:12, shake:1.7, fx:'hydro'},
                  ]},
   surf:         {clip:'surf_slam_burst',   dur:2.48,cancelAt:.92, lunge:.12, combo:0, label:'파도타기 강타·대폭발',
                  hits:[
                    {at:.42, reach:7.2, arc:180, dmg:58, stun:12, shake:1.8, fx:'surfOut'},
-                   {at:.68, reach:6.5, arc:180, dmg:48, stun:10, shake:1.3, fx:'surfIn'},
+                   {at:.68, reach:7.2, arc:180, dmg:48, stun:10, shake:1.3, fx:'surfIn'},
                    {at:.84, reach:5.2, arc:180, dmg:96, stun:30, shake:2.8, fx:'surfBurst'},
                  ]},
   shell:        {clip:'shell_01_sweep_retract', dur:4.20, cancelAt:.96, lunge:0, combo:0, label:'껍질 필살기 · 회전→공중 급강하 강타',
                  hits:[
-                   {at:.11, reach:3.4, arc:135, dmg:48, stun:10, shake:1.3, fx:'ring'},
+                   {at:.11, reach:3.2, arc:75, dmg:48, stun:10, shake:1.3, fx:'ring'},
                    {at:.29, reach:3.7, arc:180, dmg:45, stun:10, shake:1.2, fx:'ring'},
                    {at:.41, reach:3.7, arc:180, dmg:45, stun:10, shake:1.2, fx:'ring'},
                    {at:.79, reach:4.4, arc:180, dmg:145,stun:45, shake:3.5, fx:'meteor'},
@@ -121,6 +135,7 @@ export class BlastoiseHero{
     this.move=id;
     this.age=0;
     this.fired.clear();
+    this.fronts=[];
     this.queued=null;
     this.comboStep=spec.combo;
     this.comboWindow=0;
@@ -189,58 +204,77 @@ export class BlastoiseHero{
     if(r>maxRadius){const s=maxRadius/r;p.position.set(nx*s,0,nz*s);}
     else p.position.set(nx,0,nz);
   }
-  _resolveHit(h){
-    const p=this.player,s=Math.sin(p.yaw),c=Math.cos(p.yaw);
-    const punch=this.move==='spinCombo'&&h===BLASTOISE_MOVES.spinCombo.hits[1]?'hook':
-      this.move==='jab'||this.move==='cross'?this.move:null;
-    const hitTargets=[];
-    for(const t of p.combat.targets){
-      if(!t||t.hp<=0)continue;
-      const dx=t.position.x-p.position.x,dz=t.position.z-p.position.z;
-      const dist=Math.hypot(dx,dz);
-      let ok=false;
-      if(h.width!=null){
-        const fwd=dx*s+dz*c,lat=Math.abs(dx*c-dz*s);
-        ok=fwd>=-.4&&fwd<=h.reach&&lat<=h.width;
-      }else{
-        ok=dist<=h.reach&&(h.arc>=179||dx*s+dz*c>=dist*Math.cos(h.arc*Math.PI/180)-1e-6);
-      }
-      if(ok){
-        t.receive(h.dmg,h.stun,p.yaw);
-        hitTargets.push(t);
-      }
-    }
+  _resolveHit(h,area,hitTargets,first,move=this.move){
+    const p=this.player;
+    const punch=move==='spinCombo'&&h===BLASTOISE_MOVES.spinCombo.hits[1]?'hook':
+      move==='jab'||move==='cross'?move:null;
     if(hitTargets.length){
-      p.combat.strike={time:p.combat.time,action:this.move,punch,boost:h.dmg>=75,volts:h.stun,hits:hitTargets,amount:h.dmg};
+      for(const t of hitTargets)t.receive(h.dmg,h.stun,area.yaw);
+      const y=punch?1.08:h.fx==='hydro'?1.05:h.fx==='twin'?.72:h.fx==='melee'?.87:.37;
+      const point=surfacePoint(area.position,hitTargets[0],y);
+      p.combat.strike={time:p.combat.time,action:move,punch,point,boost:h.dmg>=75,volts:h.stun,hits:hitTargets,amount:h.dmg};
       this.hitStop=Math.min(.09,.03+h.dmg*.00045);
     }
-    // A missed punch still carries the hand trail, but has no contact burst.
-    if(punch&&!hitTargets.length)return;
+    if(!first||punch&&!hitTargets.length)return;
     if(h.shake){
       this.shake=Math.max(this.shake,h.shake);
       this.shakeTime=.20;
     }
+    if(['surfOut','surfIn','hydro'].includes(h.fx))return;
+    // A physical body check is not a circular area attack.
+    const body=['roll','shoulder','spinCombo','ironCounter','lowTail'].includes(this.move);
+    if(body&&!punch)return;
     this.bursts.push({
+      area,arc:h.arc,move,hit:h,
       kind:h.fx,
       punch,
-      origin:p.position.clone(),
+      origin:area.position,
       yaw:p.yaw,
-      reach:h.reach,
+      reach:area.radius,
       age:0,
       dur:h.fx==='meteor'?.80:h.fx==='surfBurst'?.75:h.fx==='hydro'?.35:h.fx==='twin'?.48:.46,
     });
   }
   advance(dt,keys,az){
+    // Split release/contact before advancing any clock. Simulate moving
+    // fronts in small steps so the hit pause keeps the crest on the victim.
+    while(dt>1e-9){
+      if(this.hitStop>0){
+        const pause=Math.min(this.hitStop,dt);
+        this.hitStop-=pause;
+        dt-=pause;
+        continue;
+      }
+      const spec=BLASTOISE_MOVES[this.move];
+      let step=dt;
+      if(spec){
+        const next=spec.hits.find((h,i)=>!this.fired.has(i)&&h.at*spec.dur>this.age+1e-8);
+        if(next)step=Math.min(step,next.at*spec.dur-this.age);
+        if(['surf','lowTail','waterTwin','waterDrawback','roll','shoulder'].includes(this.move))
+          step=Math.min(step,1/240);
+      }
+      if(this.bursts.some(b=>b.kind==='twin'))step=Math.min(step,1/240);
+      this._advanceMotion(step,keys,az);
+      dt-=step;
+    }
+  }
+  _advanceMotion(dt,keys,az){
     const p=this.player;
     this.shakeTime=Math.max(0,this.shakeTime-dt);
     if(this.shakeTime<=0)this.shake=0;
     for(let i=this.bursts.length-1;i>=0;i--){
-      this.bursts[i].age+=dt;
-      if(this.bursts[i].age>=this.bursts[i].dur)this.bursts.splice(i,1);
-    }
-    if(this.hitStop>0){
-      this.hitStop=Math.max(0,this.hitStop-dt);
-      return;
+      const burst=this.bursts[i];
+      burst.age+=dt;
+      // The shot keeps its original source, yaw and one-hit set when the
+      // player cancels recovery into a roll or turns away after release.
+      if(burst.kind==='twin'){
+        const {area,move,hit,age}=burst;
+        const targets=p.combat.targets.filter(t=>t?.hp>0&&!area.seen.has(t)&&
+          jetContact(area,t,age-dt,age));
+        for(const t of targets)area.seen.add(t);
+        if(targets.length)this._resolveHit(hit,area,targets,false,move);
+      }
+      if(burst.age>=burst.dur)this.bursts.splice(i,1);
     }
     if(this.comboWindow>0){
       this.comboWindow=Math.max(0,this.comboWindow-dt);
@@ -274,7 +308,8 @@ export class BlastoiseHero{
       // Include the fraction of the final frame before contact at every FPS.
       if(t1>2.85&&t0<crash){
         const step=2.6*(dive(t1)**2-dive(t0)**2);
-        this._clampStep(step*s,step*c);
+        const capped=p.combat.travel(p,step,1.5);
+        this._clampStep(capped*s,capped*c);
       }
       if(t1>1.95&&t1<crash){
         if(t1<2.85){
@@ -290,19 +325,28 @@ export class BlastoiseHero{
       const f=x=>MathUtils.smoothstep(x,m0,m1);
       const step=spec.lunge*(f(u)-f(prevU));
       if(Math.abs(step)>1e-6){
-        const capped=step>0?p.combat.travel(p,step):step;
+        const capped=step>0?p.combat.travel(p,step,1.63):step;
         this._clampStep(capped*s,capped*c);
       }
       p.height=0;
     }
 
-    // Fire exact hitboxes at normalized impact timestamps
-    for(let i=0;i<spec.hits.length;i++){
-      const h=spec.hits[i];
-      if(!this.fired.has(i)&&u>=h.at-1e-6){
-        this.fired.add(i);
-        this._resolveHit(h);
-      }
+    // Each front owns its launch point and its per-target hit list. These
+    // clocks also drive the projected FX, including during a hit pause.
+    for(const [i,h] of spec.hits.entries()){
+      const first=!this.fired.has(i)&&u>=h.at-1e-8;
+      const low=this.move==='lowTail',wave=h.fx==='surfIn'||h.fx==='surfOut';
+      const dash=this.move==='roll'||this.move==='shoulder';
+      const moving=low||wave||dash&&u<=.70;
+      if(first)this.fired.add(i);
+      if(!first&&!moving)continue;
+      if(!this.fired.has(i)&&!(low&&u>=.24||wave&&u>=spec.hits[0].at))continue;
+      const area=this.fronts[i]??={...footprint(p,this.move,h),yaw:p.yaw,reach:h.reach,seen:new Set(),width:h.width};
+      if(low||dash)area.position.copy(p.position);
+      if(i===1&&wave)area.position=this.fronts[0].position;
+      const targets=h.fx==='twin'?[]:p.combat.targets.filter(t=>t?.hp>0&&!area.seen.has(t)&&heroContact(this.move,spec,i,area,t,prevU,u));
+      for(const t of targets)area.seen.add(t);
+      if(first||targets.length)this._resolveHit(h,area,targets,first);
     }
 
     // Combo cancel buffer
@@ -368,11 +412,10 @@ export class BlastoiseHero{
   drawFX(stage,fist){
     if(!stage)return;
     const {project,ground,stream}=stage;
-    const p=this.player,s=Math.sin(p.yaw),c=Math.cos(p.yaw);
-    const v=new Vector3();
-    if(this.move&&fist?.event){
-      const hit=BLASTOISE_MOVES[this.move].hits[fist.event==='hook'?1:0];
-      const age=this.age-hit.at*BLASTOISE_MOVES[this.move].dur;
+    const p=this.player;
+    if(this.move&&fist?.event&&BLASTOISE_MOVES[this.move].hits.length){
+      const spec=BLASTOISE_MOVES[this.move],hit=spec.hits[['hook','slap'].includes(fist.event)?1:0];
+      const age=hit?this.age-hit.at*spec.dur:Infinity;
       if(age>-.16&&age<.055)fist.streak();
     }
 
@@ -384,63 +427,64 @@ export class BlastoiseHero{
         if(pulse>0)star(stream,at.x+Math.cos(this.guardTime*7)*14,at.y-6,6+pulse*5,blue[7]);
       }
     }
-    if(this.move==='hydro'&&this.age>=1.02&&this.age<=1.78){
-      const from=project(v.set(p.position.x+s*1.2,1.25,p.position.z+c*1.2),1.25);
-      const to=project(v.set(p.position.x+s*11.2,.45,p.position.z+c*11.2),.45);
-      if(from.depth>.4&&to.depth>.4){
-        const r=Math.max(4,from.scale*.46);
-        for(const [w,ink] of [[1.9,1],[1.5,3],[1.05,4],[.62,6],[.26,7]]){
-          stream.beam(from.x,from.y,to.x,to.y,r*w,blue[ink]);
+    if(this.move==='hydro'&&this.fronts[0]){
+      const spec=BLASTOISE_MOVES.hydro,h=spec.hits[0];
+      const mouth=fist?.mouth??worldPoint(p,0,2.36,1.3);
+      const from=project(mouth),to=project(worldPoint(p,0,.8,h.reach));
+      if(this.age<=spec.hits.at(-1).at*spec.dur+.045&&from.depth>.4&&to.depth>.4){
+        const r=Math.max(4,to.scale*h.width),path=[from];
+        // Turn down into the same shoulder-height lane as the collision.
+        for(let i=1;i<=20;i++){
+          const z=1.45+(h.reach-1.45)*i/20;
+          const point=worldPoint(p,0,.86,z);
+          point.lerp(mouth,Math.max(0,1-i/5)**2);
+          path.push(project(point));
         }
-        star(stream,from.x,from.y,r*1.5,blue[7]);
+        waterPath(stream,path,h.width);
+        star(stream,from.x,from.y,r*1.2,blue[7]);
         ripple(ground,to.x,to.y,r*2.4,.26,blue[5],2,this.age*12,.25);
       }
     }
-    if(this.move==='surf'&&this.age>=.95&&this.age<=2.02){
-      const at=project(p.position,.04);
-      if(at.depth>.4){
-        const out=this.age<1.48?clamp((this.age-.95)/.53):1-clamp((this.age-1.48)/.54);
-        const rad=at.scale*(1.4+out*6.0);
-        ripple(ground,at.x,at.y,rad,.26,blue[2],4,this.age*8,.15);
-        ripple(ground,at.x,at.y,rad*.94,.26,blue[5],2,this.age*8,.25);
-        ripple(ground,at.x,at.y,rad*.88,.26,blue[7],1,this.age*10,.45);
+    if(this.move==='surf'&&this.fronts[0]){
+      const spec=BLASTOISE_MOVES.surf;
+      const rad=surfRadius(spec,this.age/spec.dur),origin=this.fronts[0].position;
+      if(rad>.03){
+        groundArc(stage,origin,rad,blue[2],4);
+        groundArc(stage,origin,rad,blue[6],2);
+        groundArc(stage,origin,rad*.95,blue[7]);
       }
     }
-    if(this.move==='shell'&&this.age>=.95&&this.age<1.95){
-      const at=project(p.position,.12);
-      if(at.depth>.4){
-        const r=at.scale*3.1;
-        ripple(ground,at.x,at.y,r,.25,blue[4],2.5,this.age*16,.35);
-        ripple(ground,at.x,at.y,r*.78,.25,blue[7],1.2,-this.age*20,.45);
-      }
+    const lowU=this.age/BLASTOISE_MOVES.lowTail.dur;
+    if(this.move==='lowTail'&&lowU>=.24&&lowU<=.72){
+      const a=p.yaw+(lowU-.48)*Math.PI/.24;
+      groundArc(stage,p.position,2.6,blue[5],2,a-.34,.34,.43);
     }
-
     // Impact burst pool
     for(const b of this.bursts){
       const u=clamp(b.age/b.dur),k=1-u;
-      const bs=Math.sin(b.yaw),bc=Math.cos(b.yaw);
       if(b.kind==='twin'){
+        const shot=b.area,head=jetProgress(b.age);
+        if(fist?.ports&&!shot.ports)shot.ports=fist.ports.map(port=>port.clone());
         for(const side of [-1,1]){
-          const fx=b.origin.x+bs*1.0+bc*side*.68,fz=b.origin.z+bc*1.0-bs*side*.68;
-          const tx=b.origin.x+bs*b.reach+bc*side*.35,tz=b.origin.z+bc*b.reach-bs*side*.35;
-          const a=project(v.set(fx,1.45,fz),1.45),z=project(v.set(tx,.25,tz),.25);
-          if(a.depth>.4&&z.depth>.4){
-            const curX=lerp(a.x,z.x,Math.min(1,u*1.7)),curY=lerp(a.y,z.y,Math.min(1,u*1.7));
-            const tailX=lerp(a.x,z.x,Math.max(0,u*1.7-.65)),tailY=lerp(a.y,z.y,Math.max(0,u*1.7-.65));
-            const rad=Math.max(2,a.scale*.24*k);
-            stream.beam(tailX,tailY,curX,curY,rad*1.7,blue[3]);
-            stream.beam(tailX,tailY,curX,curY,rad*.9,blue[6]);
-            if(u>.35)ripple(ground,z.x,z.y,z.scale*(.5+u*1.5),.25,blue[5],Math.max(1,2.2*k),u*8,.25);
+          const back=Math.max(-jetLead,head-.84);
+          if(back>=1)continue;
+          const end=project(jetPoint(shot,side,head));
+          const points=[back];
+          for(let i=1;i<=5;i++){
+            const f=jetLead*(i/5-1);
+            if(back<f&&f<head)points.push(f);
           }
+          points.push(head);
+          waterPath(stream,points.map(f=>project(jetPoint(shot,side,f))),shot.width);
+          if(head>=1&&end.depth>.4)ripple(ground,end.x,end.y,end.scale*(.5+u*1.5),.25,blue[5],Math.max(1,2.2*k),u*8,.25);
         }
       }else if(b.kind==='slam'||b.kind==='meteor'||b.kind==='surfBurst'){
-        const dist=b.kind==='slam'?1.7:0;
-        const at=project(v.set(b.origin.x+bs*dist,.03,b.origin.z+bc*dist),.03);
+        const at=project(b.origin,.03);
         if(at.depth>.4){
-          const maxR=at.scale*(b.kind==='meteor'?4.6:b.kind==='surfBurst'?5.2:2.8);
+          const maxR=at.scale*b.reach;
           const col=b.kind==='surfBurst'?blue:earth;
-          ripple(ground,at.x,at.y,maxR*(.25+u*.85),.25,col[4],Math.max(1,3.2*k),u*6,.15);
-          ripple(ground,at.x,at.y,maxR*(.18+u*.65),.25,blue[6],Math.max(1,2.0*k),u*10,.3);
+          groundArc(stage,b.origin,b.reach,col[4],Math.max(1,3.2*k));
+          groundArc(stage,b.origin,b.reach*(.18+u*.65),blue[6],Math.max(1,2*k));
           for(let j=0;j<10;j++){
             const ang=j*tau/10+u*.5;
             const px=at.x+Math.cos(ang)*maxR*(.2+u*.75),py=at.y+Math.sin(ang)*maxR*(.2+u*.75)*.24-maxR*.35*u*k;
@@ -449,16 +493,13 @@ export class BlastoiseHero{
           if(u<.25)star(stream,at.x,at.y,maxR*.32*(1-u/.25),gold[7]);
         }
       }else if(b.kind==='ring'){
-        const at=project(b.origin,.04);
-        if(at.depth>.4){
-          const rad=at.scale*b.reach*(.45+u*.55);
-          ripple(ground,at.x,at.y,rad,.25,blue[5],Math.max(1,2.4*k),u*12,.25);
-          ripple(ground,at.x,at.y,rad*.82,.25,gold[6],Math.max(1,1.3*k),-u*10,.4);
-        }
+        const half=b.arc*Math.PI/180;
+        groundArc(stage,b.origin,b.reach,blue[5],Math.max(1,2.4*k),b.yaw,half);
+        groundArc(stage,b.origin,b.reach*(.6+u*.4),gold[6],1,b.yaw,half);
       }else if(b.kind==='melee'){
         if(fist&&!b.tip&&b.punch===fist.event)b.tip=fist.tip.clone();
         if(b.tip){fist.fx.spark(b.tip,b.yaw,u);continue;}
-        const at=project(v.set(b.origin.x+bs*2.1,1.0,b.origin.z+bc*2.1));
+        const at=project(worldPoint(b.area,0,1,2.1));
         if(at.depth>.4){
           star(stream,at.x,at.y,Math.max(3,at.scale*.65*k),gold[7]);
           stream.ring(at.x,at.y,at.scale*(.35+u*.75),Math.max(1,2*k),blue[6]);

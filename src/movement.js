@@ -1,3 +1,4 @@
+import {sweepTime,sweepAngle,clawTime} from './contact.js';
 import {powers,quickDistance,quickHeight,landingAge,landingDuration} from './power.js';
 import {enragedHarm} from './boss-mind.js';
 import {GuardSteps} from './guard-steps.js';
@@ -213,12 +214,15 @@ export class Player {
     if(powers[name]){
       if(name==='power3')this.dashOrigin=this.position.clone();
       this.awarded=false;
+      if(name==='power1')this.claws=[new Set(),new Set()];
       this.crossed=new Set();
     }
     this.afterFifth=null;
     this.hitStop=0;
     this.impactAge=Infinity;
     this.atkT=0;
+    this.swept=new Set();
+    this.sweepConnected=false;
     this.atkStartHeight=this.height;
     this.queuedAtk=null;
     this.comboWindow=0;
@@ -392,7 +396,12 @@ export class Player {
   }
   powerBoundary(spec){
     const t=this.atkT*spec.dur;
-    const contact=spec.contacts.find(v=>v>t+1e-9)??Infinity;
+    let contact=spec.contacts.find(v=>v>t+1e-9)??Infinity;
+    if(this.atk==='power1'&&this.claws){
+      for(const [pass,seen] of this.claws.entries())for(const target of this.combat.targets){
+        if(!seen.has(target))contact=Math.min(contact,clawTime(this,target,pass));
+      }
+    }
     return Math.max(0,Math.min(contact,this.queuedAtk?spec.cancelAt*spec.dur:spec.dur)-t);
   }
   advancePower(dt,keys,azimuth,spec){
@@ -412,6 +421,15 @@ export class Player {
         const from=this.position.clone();
         this._clampStep(d*sin,d*cos);
         this.combat.powerImpact(this,spec,from,dt);
+      }
+    }else if(this.atk==='power1'&&this.claws){
+      for(const [pass,seen] of this.claws.entries()){
+        const crossed=this.combat.targets.filter(target=>{
+          if(seen.has(target)||clawTime(this,target,pass)>t+1e-8)return false;
+          seen.add(target);
+          return true;
+        });
+        if(crossed.length)this.combat.powerImpact(this,spec,null,dt,crossed);
       }
     }else if(spec.contacts.some(v=>start<v-1e-9&&t>=v-1e-9)){
       this.combat.powerImpact(this,spec,null,dt);
@@ -457,7 +475,14 @@ export class Player {
         (keys.has('ShiftLeft')||keys.has('ShiftRight'));
       const power=powers[this.atk];
       const boundary=power?this.powerBoundary(power):Infinity;
-      const step=Math.min(dt,until,link,boundary,boundaryWater,this.exhausted||Infinity,this.blockDelay||Infinity,
+      // Split a sweep at each opponent's azimuth. A turn across the rear
+      // seam still gets at most one contact per opponent per swing.
+      const sweep=track&&sweepAngle[this.atk]&&this.swept;
+      let edge=Infinity;
+      if(sweep)for(const target of this.combat.targets){
+        if(!sweep.has(target))edge=Math.min(edge,Math.max(0,sweepTime(this,target)-this.atkT)*track.duration/1000);
+      }
+      const step=Math.min(dt,until,edge,link,boundary,boundaryWater,this.exhausted||Infinity,this.blockDelay||Infinity,
         activeSprint?this.stamina/sprintCost:Infinity,this.guarding?this.combat.energy/3:Infinity);
       this.combat.advance(step,held,stationary&&!recovering&&!this.busy()&&!this.jump&&!this.height&&!this.guarding&&!this.exhausted);
       const rolling=this.roll>0;
@@ -488,12 +513,24 @@ export class Player {
       advanced+=step;
       this.impactAge+=step;
       // A frame can finish a few ulps short of the contact boundary.
-      if(step+1e-9>=until && track===pilot[this.atk]){
-        this.atkT=track.impact;
-        this.impactAge=0;
-        this.combat.impact(this,step);
-        const connected=this.combat.strike.hits.length>0;
-        this.hitStop=(connected ? track.contactStop??track.stop : track.stop)/1000;
+      if(track&&track===pilot[this.atk]&&(step+1e-9>=until||step+1e-9>=edge)){
+        const center=step+1e-9>=until;
+        if(center){
+          this.atkT=track.impact;
+          this.impactAge=0;
+        }
+        const targets=sweep?this.combat.targets.filter(target=>{
+          if(sweep.has(target)||sweepTime(this,target)>this.atkT+1e-8)return false;
+          sweep.add(target);
+          return true;
+        }):this.combat.targets;
+        if(targets.length||center){
+          this.combat.impact(this,step,targets);
+          if(this.combat.strike.hits.length&&!this.sweepConnected){
+            this.sweepConnected=true;
+            this.hitStop=(track.contactStop??track.stop)/1000;
+          }else if(center&&!this.sweepConnected)this.hitStop=track.stop/1000;
+        }
       }
       water?.advance(this,step);
       if((water?.iron||water?.boxing)&&this.atk!=='power3')this._clearBoss();

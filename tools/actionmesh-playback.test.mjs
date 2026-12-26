@@ -33,6 +33,39 @@ async function rig(name){
 const pikachu=await rig('pikachu');
 const blastoise=await rig('blastoise');
 
+test('게임 스킨의 실제 발톱과 포구가 근접 판정과 낙하지점에 맞는다',async()=>{
+  const {scene,mesh,animations,clips}=await rig('blastoise');
+  const {applyPose}=createPosePlayer(scene,mesh,animations,{});
+  const hand=trackPunch(mesh,scene);
+  let t=0;
+  function sample(clip,phase='impactPhase',nearTarget){
+    const pose={clip,u:clips[clip][phase],nearTarget,blend:0};
+    applyPose(pose,++t);
+    hand.update(pose,t);
+  }
+  const scaled=p=>p.clone().multiplyScalar(3.986);
+  sample('hammer_slam','slam');
+  const hammer=scaled(hand.palm);
+  assert.ok(Math.hypot(hammer.x+.92,hammer.z-1.72)<.12&&hammer.y<.4);
+  sample('shell_04_dive_slam','slam');
+  const dive=scaled(hand.palm);
+  assert.ok(Math.hypot(dive.x+.80,dive.z-1.29)<.18&&dive.y<.6);
+  sample('iron_bash_slap','slap');
+  const slap=scaled(hand.palm);
+  assert.ok(slap.z>2.05&&slap.y<1.14&&slap.y>.65);
+  for(const clip of ['boxing_cross','boxing_jab']){
+    sample(clip,'impactPhase',2.15);
+    const close=scaled(hand.tip);
+    assert.ok(close.y>.62&&close.y<1&&Math.abs(close.z-2.15)<.15);
+  }
+  for(const name of ['water_twin','water_drawback','hydro_pump']){
+    sample(name);
+    const [a,b]=hand.ports.map(scaled);
+    assert.ok(a.x<-.9&&b.x>.9&&a.y>2.3&&b.y>2.3);
+    assert.ok(scaled(hand.mouth).z>1);
+  }
+});
+
 test('실제 거북왕 메시에서 잽·크로스의 최대 전진과 훅의 가로지르기가 판정에 맞는다',async()=>{
   const {scene,mesh,animations,clips}=await rig('blastoise');
   const world=new Scene();

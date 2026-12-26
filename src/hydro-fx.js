@@ -90,13 +90,14 @@ function pumpContact(stage,w,player){
   }
 }
 
-export function hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,gather,jet,splash}){
+export function hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,gather,jet,splash,fist}){
   const {time:t,move}=w.clock,{open,close,stop}=w.hydro;
   const index=hydroFrame(w);
   if(index<0)return;
   const {ground,project}=stage,axis={position:w.origin,yaw:w.boss.yaw};
   const ports=sockets(foot,dot,index,dir,pitch,hydroArt);
-  const mouth=ports[5];
+  if(fist)fist.ports.forEach((v,i)=>{ports[i]=stage.project(v);});
+  const mouth=fist?stage.project(fist.mouth):ports[5];
   const burst=t-move.impact,parried=w.outcome==='parry';
   if(t<close){
     for(const s of [-1,1]){

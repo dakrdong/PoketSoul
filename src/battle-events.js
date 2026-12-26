@@ -36,7 +36,7 @@ export function battleEvents(){
     if(p.atkEvent==='패링')add('parry',{tail:p.parrying});
     else if(p.atkEvent&&p.atk)add('swing',{action:p.atk,level:p._atkChainFrom||1});
     if(now.strike!==was.strike&&now.strike.hits.length)
-      add('strike',{action:now.strike.action,punch:now.strike.punch,level:p._atkChainFrom||1,boost:now.strike.boost,volts:now.strike.volts,target:now.strike.hits[0]});
+      add('strike',{action:now.strike.action,point:now.strike.point,punch:now.strike.punch,level:p._atkChainFrom||1,boost:now.strike.boost,volts:now.strike.volts,target:now.strike.hits[0]});
     else if(now.bossHits>was.bossHits)add('strike',{action:'counter',level:1,boost:false,volts:0,target:boss});
     if(now.dead&&!was.dead)add('death');
     else if(now.hit&&(!was.hit||now.hit<was.hit))add('hurt',{amount:p.lastHurt,heavy:!!p.hitForce||p.lastHurt>=heavyBlow});

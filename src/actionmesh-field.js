@@ -404,7 +404,7 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
 
     // Direct 3D World Mode: pose SkinnedMesh directly in world space!
     if(worldGroup&&worldMat){
-      applyPose(pose,t);
+      applyPose(pose,t,player.hitStop>0);
       worldGroup.visible=true;
       worldGroup.userData.activeVisible=true;
       worldGroup.position.set(
@@ -415,7 +415,7 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
         player.position.z+(action==='sidestep'?(state.motion.z||0):0)
       );
       const rawYaw=compare?Math.PI/2:player.yaw;
-      worldGroup.rotation.y=compare?rawYaw:snapCameraAngle(rawYaw,worldExtras?.az,style.angleStep);
+      worldGroup.rotation.y=compare||player.atk?rawYaw:snapCameraAngle(rawYaw,worldExtras?.az,style.angleStep);
       const ex=worldMat.userData.extra;
       ex.uToon.value=style.toon;
       ex.uSpriteInk.value=style.dots&&style.spriteInk!==false;

@@ -116,7 +116,7 @@ export function impactEffects(stage){
           // The boxing controller already spawns the burst at the knuckles.
           if(e.punch)break;
           const [y,size,angle]=blows[e.action]??blows.atk1,k=e.target.isBoss?1:.62;
-          const at=contact(player,e.target,y*k),c=e.boost?ice:gold,big=e.action==='atk5'||e.action==='power2'||e.action==='power3'||e.action==='atk_heavy';
+          const at=e.point??contact(player,e.target,y*k),c=e.boost?ice:gold,big=e.action==='atk5'||e.action==='power2'||e.action==='power3'||e.action==='atk_heavy';
           const grow=e.action==='atk_heavy'?.8+.12*e.level:1;
           if(e.action!=='atk_heavy'&&e.action!=='power3')spawn('slash',at,big?.30:.20,{skin:true,size:size*k*grow,angle,bend:e.action==='atk2'?-1:1,c});
           if(e.action==='power1')spawn('slash',at,.22,{skin:true,size:size*k*.8,angle:angle+.28,bend:-1,c});

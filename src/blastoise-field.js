@@ -14,6 +14,8 @@ import {snapCameraAngle} from './world3d.js';
 import {blastoiseFillGLSL,blastoiseInkGLSL} from './blastoise-ink.js';
 import {bossStraight,heroPhase,piecewise,shellRetraction} from './actionmesh-timing.js';
 import {createPosePlayer} from './actionmesh-playback.js';
+import {localOffset} from './contact.js';
+import {lowPhase} from './turtle-contact.js';
 import {trackPunch} from './boxing-hand.js';
 import model from '../models/blastoise-actionmesh-game.glb';
 
@@ -319,12 +321,14 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
           const crossAt=strikes[2].at,tumbleAt=strikes[3].at;
           const rollStart=crossAt+.18;
           if(ct<rollStart)return bossStraight(ct,m.boxing,clipMeta);
-          if(ct<low.start){
+          if(ct<low.start-.15){
             const imp=clipMeta.boxing_roll?.impactPhase??.43;
-            const u=piecewise(ct,[[rollStart,0],[tumbleAt,imp],[low.start-.22,.92],[low.start,1]]);
+            const u=piecewise(ct,[[rollStart,0],[tumbleAt,imp],[low.start-.22,.92],[low.start-.15,1]]);
             return {clip:'boxing_roll',u,blend:.05};
           }
-          const u=piecewise(ct,[[low.start,.08],[low.end,.82],[m.recover,1]]);
+          if(ct<low.start)return {clip:'boxing_low_tail',u:lowPhase(0)*(1-(low.start-ct)/.15),blend:.06};
+          const u=ct<=low.end?lowPhase((ct-low.start)/(low.end-low.start)):
+            piecewise(ct,[[low.end,lowPhase(1)],[m.recover,1]]);
           return {clip:'boxing_low_tail',u,blend:.07};
         }
         // Spin branch: shoulder -> hook -> tail -> kneel -> rise
@@ -516,6 +520,10 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       worldGroup.userData.activeVisible=show;
       if(!show){fist.update({},t);return 'idle';}
       const pose=selectBossPose(boss,t,previewClip);
+      if(!previewClip&&worldExtras?.opponent&&boss.water?.boxing){
+        const {x,z}=localOffset(boss,worldExtras.opponent.position);
+        if(z>0&&Math.abs(x)<1)pose.nearTarget=z;
+      }
       applyPose(pose,t);
       const water=boss.water;
       const rattle=(boss.rattle??0)*.012;
@@ -526,7 +534,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       );
       // Smooth 360 deg real 3D boss yaw (or quantized to 5-deg slider steps relative to camera!)
       const gazeRad=(pose.clip==='idle'&&!previewClip)?gazeDeg*Math.PI/180*.26:0;
-      worldGroup.rotation.y=snapCameraAngle(boss.yaw+gazeRad,worldExtras?.az,style.angleStep);
+      worldGroup.rotation.y=water?.active?boss.yaw:snapCameraAngle(boss.yaw+gazeRad,worldExtras?.az,style.angleStep);
       const ex=worldMat.userData.extra;
       syncStyle(ex);
       ex.uSteel.value=worldExtras?.steel??-1;
@@ -579,7 +587,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       worldGroup.renderOrder=4;
       worldGroup.position.set(player.position.x,player.height,player.position.z);
       const rawYaw=compare?Math.PI/2:player.yaw;
-      worldGroup.rotation.y=compare?rawYaw:snapCameraAngle(rawYaw,worldExtras?.az,style.angleStep);
+      worldGroup.rotation.y=compare||pose.contacts||pose.impact?rawYaw:snapCameraAngle(rawYaw,worldExtras?.az,style.angleStep);
       const ex=worldMat.userData.extra;
       syncStyle(ex);
       ex.uSteel.value=worldExtras?.steel??-1;

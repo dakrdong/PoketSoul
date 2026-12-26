@@ -3,7 +3,8 @@ import * as T from 'three';
 import {seedRandom} from './meadow.js';
 import {pilot} from './attacks.js';
 
-import {gold,earth,ice,ripple,streak} from './pixel-stage.js';
+import {strokePhase,strokePoint,landingRadius} from './contact.js';
+import {gold,earth,ice,ripple,streak,groundArc} from './pixel-stage.js';
 
 export function particles(stage,plants=[],pollen=true) {
   const rand=seedRandom(741);
@@ -61,11 +62,12 @@ export function particles(stage,plants=[],pollen=true) {
     const strike=player.combat?.strike;
     if(strike&&strike!==lastStrike){
       lastStrike=strike;
-      if(player.atk&&player.impactAge<.14){
+      if(player.atk&&strike.hits.length){
         const slam=player.atk==='atk5'||(player.atk==='atk_heavy'&&player._atkChainFrom===4);
         const n=slam?29:player.atk==='atk3'?12:7;
         const origin=player.position.clone();
-        if(!slam){
+        if(strike.point)origin.copy(strike.point);
+        else if(!slam){
           origin.x+=.85*Math.sin(player.yaw);
           origin.z+=.85*Math.cos(player.yaw);
           origin.y=player.height+.53;
@@ -147,27 +149,16 @@ function groundWave(stage,player){
   const age=landed?landingAge(player)/.29:player.impactAge/.30;
   const r=a.scale*(.25+1.95*age*(2-age));
   const c=player.combat.powered?ice:gold;
+  if(!landed){
+    groundArc(stage,player.position,landingRadius,c[5],stage.unit*(2.6-1.6*age));
+    groundArc(stage,player.position,landingRadius*(.45+.53*age),c[7]);
+    return;
+  }
   ripple(stage.ground,a.x,a.y,r,.24,c[5],stage.unit*(2.6-1.6*age),age,age*1.5);
   ripple(stage.ground,a.x,a.y,r*.79,.24,c[7],1,-age,age*1.9);
 }
 
-export function strokePoint(action,u,out){
-  const a=(u-.5)*Math.PI*2
-  switch(action){
-    case 'atk1':
-      return out.set(-1.10*Math.sin(a*.55),.49+.11*Math.cos(a*.5),.13+1.09*Math.cos(a*.55))
-    case 'atk2':
-      return out.set(1.14*Math.sin(a*.52),1.23-1.10*u,.14+1.14*Math.cos(a*.52))
-    case 'atk3':
-      return out.set(1.56*Math.sin(a),.46+.15*Math.sin(a+.3),1.56*Math.cos(a))
-    case 'atk4':{
-      const angle=(u-.55)*Math.PI*1.15
-      return out.set(.18*Math.sin(angle),.4+1.05*Math.sin(angle),1.09*Math.cos(angle))
-    }
-    default:
-      return out.set(.12*(1-u),.11+1.42*(1-u*u),.28-1.26*(1-u))
-  }
-}
+export {strokePoint};
 
 export function attackTrails(stage){
   const steps=38
@@ -179,8 +170,7 @@ export function attackTrails(stage){
     const [first,last]=track.stroke,ms=player.atkT*track.duration
     const start=track.ends[first-1],finish=track.ends[last-1]
     if(ms<start||ms>=finish+92)return null
-    const i=state.frame
-    const head=Math.min(1,(i-first+(ms-track.ends[i-1])/track.ms[i])/(last-first))
+    const head=state.action==='atk5'?T.MathUtils.clamp((ms-start)/(finish-start),0,1):strokePhase(track,player.atkT)
     const fade=T.MathUtils.clamp((ms-finish)/92,0,1)
     const spin=state.action==='atk3',upper=state.action==='atk4',dive=state.action==='atk5'
     const span=(spin?.58:upper?.68:.86)*(1-fade)

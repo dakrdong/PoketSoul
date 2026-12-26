@@ -1,4 +1,4 @@
-import {clamp,earth,gold,water,star,tau,ripple} from './pixel-stage.js';
+import {groundArc,clamp,earth,gold,water,star,tau,ripple} from './pixel-stage.js';
 import {punchOffset,shellAnchor,shellFrame,shellArt} from './shell-motion.js';
 import {Vector3} from 'three';
 import {shellPeak,shellRadii,slideLength} from './water-cannon.js';
@@ -25,14 +25,26 @@ function spray(p,points,t,size){
   }
 }
 
-function streams(p,w,pose,ports,foot,ground,dot,pitch){
+function streams(p,w,pose,ports,foot,ground,dot,pitch,stage,fist){
   const t=w.clock.time,{spin,kick,launch,apex}=w.shell;
   const whirl=clamp((t-spin+.14)/.18)*clamp((kick+.15-t)/.15);
   const boost=clamp((t-launch+.04)/.28)*clamp((apex-.06-t)/.28);
   const angle=shellArt.angles[pitch]*tau/360;
   const nozzles=shellArt.tips[pose.index];
   for(const side of [0,1]){
-    const tip=ports[side],base=ports[side+2],points=[];
+    const nozzle=fist?.ports[side],tip=nozzle?stage.project(nozzle):ports[side],base=ports[side+2],points=[];
+    if(nozzle&&whirl){
+      const {x,z}=w.boss.position;
+      const start=Math.atan2(nozzle.x-x,nozzle.z-z),r=Math.hypot(nozzle.x-x,nozzle.z-z);
+      for(let j=0;j<=22;j++){
+        const f=j/22,v=f*whirl,a=start-v*1.5;
+        const radius=r+(shellRadii[1]-r)*Math.sqrt(v);
+        const point=stage.project({x:x+sin(a)*radius,z:z+cos(a)*radius},nozzle.y*(1-v*v)+.06*v*v);
+        points.push({...point,w:whirl*(1-.45*f),hidden:point.depth<.4});
+      }
+      spray(tip.depth>foot.depth?stage.ground:p,points,t,16*dot);
+      continue;
+    }
     if(whirl){
       // Each older element of the wake was emitted at an earlier angle.
       const [x,y,z]=nozzles[side];
@@ -156,7 +168,7 @@ function landingMarker(stage,w){
   }
 }
 
-export function shellEffects(stage,w,dir,pitch,sockets,player){
+export function shellEffects(stage,w,dir,pitch,sockets,player,fist){
   const {project,unit}=stage,{time:t,move}=w.clock;
   const pos=shellAnchor(anchor,w),ground=project(t>=w.shell.crash?w.aim:w.boss.position,.02),foot=project(pos,w.height);
   if(foot.depth<.5||t>=move.recover)return;
@@ -166,7 +178,10 @@ export function shellEffects(stage,w,dir,pitch,sockets,player){
   foot.x+=offset.x*dot;
   foot.y+=offset.y*dot;
   const tips=i=>sockets(foot,dot,i,pose.dir,pitch,shellArt);
-  const ports=tips(pose.index),hand=ports[4];
+  const ports=tips(pose.index),hand=fist?project(w.airborne?fist.palm:fist.claw):ports[4];
+  if(t>=move.impact&&t<move.impact+.2)
+    groundArc(stage,w.boss.position,shellRadii[0],water[6],2,w.boss.yaw,75*Math.PI/180);
+  if(t>=w.shell.crash&&t<w.shell.crash+.2)groundArc(stage,w.aim,shellRadii[3],water[6],2);
   const {spin,kick,launch,apex,lock,crash}=w.shell;
   const mark=move.markers[w.clock.cursor];
   if(t>=move.signal&&t<move.release){
@@ -180,15 +195,20 @@ export function shellEffects(stage,w,dir,pitch,sockets,player){
       const {x,y}=tips(j)[4];
       trail.push({x,y,w:(j-pose.index+5)/5});
     }
-    spray(p,trail,t,17*dot);
+    if(fist)fist.streak();
+    else spray(p,trail,t,17*dot);
     if(t>=move.impact&&t<1.12)star(p,hand.x,hand.y,18*dot,gold[7]);
   }
   if(w.slide>0&&t<move.shell.settle+.37)skid(stage,w,t);
   if(t>=1.42&&t<1.76)burst(stage.ground,ground,ground.scale*2.1,(t-1.42)/.34,earth);
-  if(t>=spin-.14&&t<kick+.15||t>=launch-.04&&t<apex)streams(stage.stream,w,pose,ports,foot,ground,dot,pitch);
+  if(t>=spin-.14&&t<kick+.15||t>=launch-.04&&t<apex)streams(stage.stream,w,pose,ports,foot,ground,dot,pitch,stage,fist);
   if(t>=launch-.02&&t<launch+.31){
     const pad=t<launch?ground:project(w.origin,.02);
     burst(stage.ground,pad,pad.scale*2.3,(t-launch+.02)/.33,water);
+  }
+  for(const beat of move.markers){
+    if(beat.event==='whirl'&&t>=beat.at&&t<beat.at+.17)
+      groundArc(stage,w.boss.position,shellRadii[beat.i],water[6],2);
   }
   if(w.airborne){
     landingMarker(stage,w);
@@ -200,7 +220,7 @@ export function shellEffects(stage,w,dir,pitch,sockets,player){
       const r=shellRadii[mark.i]*ground.scale;
       const c=warn?gold:water,sy=Math.max(.18,sin(shellArt.angles[pitch]*tau/360));
       const floor=stage.ground;
-      ripple(floor,ground.x,ground.y,r,sy,c[4],2,t,.18);
+      groundArc(stage,w.boss.position,shellRadii[mark.i],c[4],2);
       ripple(floor,ground.x,ground.y,r*clamp(left/.42),sy,c[6],1,t,.43);
       if(warn)star(floor,ground.x,ground.y,5*unit,c[7]);
     }

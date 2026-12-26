@@ -1,20 +1,11 @@
 import {Vector3} from 'three';
-import {inElectricRange} from './attacks.js';
+import {pikachuContact,surfacePoint} from './contact.js';
 import {catchesIron} from './iron.js';
 
 const EPS=1e-9;
 const damage={atk1:10,atk2:12,atk3:16,atk4:18,atk5:26,atk_heavy:30};
-const arcs={power1:[1.65,1.3],power2:[2.65,75*Math.PI/360],atk1:[1.55,1.36],atk2:[1.58,1.31],atk3:[1.90,Math.PI],
-            atk4:[1.76,1.16],atk5:[1.82,Math.PI]};
 export function connects(player,target){
-  if(target.water?.height>1.2)return false;
-  const {position,yaw,atk}=player;
-  if(atk==='atk_heavy')return inElectricRange(player._atkChainFrom||1,position,yaw,target.position);
-  const spec=arcs[atk];
-  if(!spec)return false;
-  const dx=target.position.x-position.x,dz=target.position.z-position.z;
-  const dist=Math.hypot(dx,dz);
-  return dist<=spec[0] && dx*Math.sin(yaw)+dz*Math.cos(yaw)>=dist*Math.cos(spec[1])-EPS;
+  return !!pikachuContact(player,target);
 }
 
 // One independent status clock per opponent. Physical hits do not refresh decay.
@@ -112,9 +103,9 @@ export class Combat{
     }
   }
   // Called only when the simulation crosses the contact frame, before hitstop.
-  powerImpact(player,spec,from,step=0){
+  powerImpact(player,spec,from,step=0,targets=this.targets){
     const boost=this.powered,amount=spec.damage*(boost?1.5:1);
-    const hits=this.targets.filter(target=>{
+    const hits=targets.filter(target=>{
       if(target.hp<=0||target.water?.height>1.2)return false;
       if(!from)return connects(player,target);
       if(player.crossed.has(target))return false;
@@ -122,14 +113,15 @@ export class Combat{
       const path=player.position.clone().sub(from);
       const delta=target.position.clone().sub(from);
       const u=Math.max(0,Math.min(1,delta.dot(path)/(path.lengthSq()||1)));
-      if(delta.addScaledVector(path,-u).lengthSq()>.65**2)return false;
+      if(delta.addScaledVector(path,-u).lengthSq()>(target.isBoss?1.37:.65)**2)return false;
       player.crossed.add(target);
       return true;
     }).filter(target=>!catchesIron(target.water,step,from??player.position));
     if(!hits.length)return;
     const volts=boost?15:10;
     for(const target of hits)target.receive(amount,volts,player.yaw);
-    this.strike={time:this.time,action:player.atk,boost,volts,hits,amount};
+    const point=from?surfacePoint(player.position,hits[0],.46):pikachuContact(player,hits[0]);
+    this.strike={time:this.time,action:player.atk,boost,volts,hits,amount,point};
     player.impactAge=0;
     if(player.awarded)return;
     player.awarded=true;
@@ -138,26 +130,29 @@ export class Combat{
       this.remaining+=spec.points/10;
     }else this.gain(spec.points);
   }
-  impact(player,step=0){
+  impact(player,step=0,targets=this.targets){
     const heavy=player.atk==='atk_heavy',boost=this.powered;
     const amount=Math.round(damage[player.atk]*(boost?13:10))/10;
     const volts=heavy?(boost?15:10):(boost?5:0);
     // The redirected volley owns the one counter hit, even at point blank.
-    const hits=this.targets.filter(target=>target.hp>0&&
+    const hits=targets.filter(target=>target.hp>0&&
       !(player.parrying&&(target.water?.parry==='tail'||target.water?.slamParry==='tail'))&&
       connects(player,target)&&!catchesIron(target.water,step,player.position));
     for(const target of hits)target.receive(amount,volts,player.yaw);
-    this.strike={time:this.time,action:player.atk,boost,volts,hits,amount};
+    if(hits.length||!player.sweepConnected){
+      const point=hits.length?pikachuContact(player,hits[0]):null;
+      this.strike={time:this.time,action:player.atk,boost,volts,hits,amount,point};
+    }
     if(hits.length&&!player.parrying)this.gain(heavy?10:5);
   }
   // Keep lunges from carrying the attacker past a target before contact.
-  travel(player,distance){
+  travel(player,distance,clearance=1.07){
     const s=Math.sin(player.yaw),c=Math.cos(player.yaw);
     for(const target of this.targets){
       if(target.hp<=0)continue;
       const x=target.position.x-player.position.x,z=target.position.z-player.position.z;
       const lateral=x*c-z*s,forward=x*s+z*c;
-      const radius=target.clearance??1.07;
+      const radius=target.clearance??clearance;
       if(forward>0 && Math.abs(lateral)<radius){
         distance=Math.min(distance,Math.max(0,forward-Math.sqrt(radius**2-lateral**2)));
       }

@@ -1,3 +1,4 @@
+import {boxingContains} from './turtle-contact.js';
 import {MathUtils} from 'three';
 import ironArt from '../sprites/companion/tripo/iron.json' with {type:'json'};
 export {ironArt};
@@ -68,8 +69,7 @@ export function ironRange(w,player,i){
   const dx=player.position.x-center.x,dz=player.position.z-center.z;
   const s=Math.sin(w.boss.yaw),c=Math.cos(w.boss.yaw);
   const z=dx*s+dz*c,x=dx*c-dz*s;
-  return i?Math.hypot(x,z)<=2.85&&z>=Math.abs(x)*.16:
-    z>=-.1&&z<=2.35&&Math.abs(x)<=1.18;
+  return boxingContains(i?'slap':'bash',x,z,player.height,i?0:-.1);
 }
 
 export function ironHit(w,player,i,damage){

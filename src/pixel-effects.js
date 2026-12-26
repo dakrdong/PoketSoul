@@ -175,7 +175,7 @@ export function pixelEffects(scene,canvas,silhouette){
     if(previous!==c.strike){
       previous=c.strike;
       // The duel draws its own contact, at the height of the blow.
-      if(recent && previous.hits.includes(target)&&!(player.mortal&&target.isBoss)){
+      if(recent && !previous.point && previous.hits.includes(target)&&!(player.mortal&&target.isBoss)){
         const opts={y:-34,seed:target.hits,height:0};
         contact=previous.volts?createFx(shock,{...opts,palette:previous.boost?blue:gold,light:.65})
           :createFx(spark,{...opts,light:.7});

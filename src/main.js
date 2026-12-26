@@ -1090,7 +1090,10 @@ function tick(now){
     ? Math.max(0,1-player.impactAge/.165)**2*(strong?.56+strong*.21:player.atk==='atk5'?1.35:player.atk==='atk3'?1:.57):0;
   const bearing=player.yaw+(strong?0:player.atk==='atk1'?-.55:.55);
   const offset=player.atk==='atk5'||strong>=3?0:.98;
-  impact.set(Math.sin(bearing)*offset,Math.cos(bearing)*offset,power);
+  const contact=combat.strike?.point;
+  if(contact&&combat.time-combat.strike.time<.165&&combat.strike.action===player.atk)
+    impact.set(contact.x-player.position.x,contact.z-player.position.z,power);
+  else impact.set(Math.sin(bearing)*offset,Math.cos(bearing)*offset,power);
   stage.begin(player.position,subject?.position);
   const tip=slash(state,player,showTrails&&!sheet&&!turtle);
   field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered,locked?target.position:null);
@@ -1107,7 +1110,7 @@ function tick(now){
     const bossPitchDeg=T.MathUtils.clamp(T.MathUtils.radToDeg(cameraPitch),-25,60);
     const du=dummy.material.uniforms;
     const bossClip=drawBoss(subject,t,dir,bossPitchDeg,displayBossModel,previewBossClip,gaze?.degrees??0,{
-      steel:du.steel.value,charge:du.charge.value,cover,az
+      steel:du.steel.value,charge:du.charge.value,cover,az,opponent:player
     });
     canvas.dataset.bossSource='actionmesh';
     if(canvas.dataset.bossMotion!==bossClip)canvas.dataset.bossMotion=bossClip;

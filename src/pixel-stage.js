@@ -112,6 +112,24 @@ export function star(p,x,y,r,color){
   p.line(x,y-r,x,y+r,color);
   if(r>3)p.rect(x-1,y-1,3,3,color);
 }
+// Project a ground footprint in world units, including perspective and pitch.
+export function groundArc(stage,origin,radius,color,width=1,heading=0,half=Math.PI,y=.055){
+  const p={x:0,z:0};
+  let prev;
+  const segments=Math.max(12,Math.ceil(half*20));
+  for(let i=0;i<=segments;i++){
+    const a=heading+half*(2*i/segments-1);
+    p.x=origin.x+Math.sin(a)*radius;
+    p.z=origin.z+Math.cos(a)*radius;
+    const edge=stage.project(p,y);
+    if(prev?.depth>.4&&edge.depth>.4){
+      if(width>1)stage.ground.beam(prev.x,prev.y,edge.x,edge.y,width,color);
+      else stage.ground.line(prev.x,prev.y,edge.x,edge.y,color);
+    }
+    prev=edge;
+  }
+}
+
 export function ripple(p,x,y,r,squeeze,c,width=1,phase=0,gaps=0){
   let a=x+r,b=y;
   for(let i=1;i<=48;i++){

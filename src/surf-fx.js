@@ -130,7 +130,7 @@ function geysers(stage,axis,w,foot,age){
   const {blast}=w.surf,c=water;
   const far=stage.ground,near=stage.stream;
   const u=clamp(age/.73),power=clamp(age*13+.26)*(1-u*u);
-  ring(stage,axis,blast*(.78+.22*clamp(age*9)),age,c);
+  ring(stage,axis,blast,age,c);
   // One pressurised pool under the geysers. Keep the plume behind the
   // head and the front spray on the shell.
   let prev;

@@ -14,6 +14,53 @@ export function createPosePlayer(scene,mesh,animations,style){
   const p=new Vector3(),q=new Quaternion();
   let active=null,start=0,duration=0,lastTime=null;
 
+  // The flat surface rig has no arm chain. Weight each patch from its
+  // bind-space position, rotating the trunk as one piece while feet stay put.
+  const bind=clips.has('iron_bash_slap')?mesh.skeleton.boneInverses.map(m=>
+    new Vector3().setFromMatrixPosition(m.clone().invert())):null;
+  const bend=new Quaternion(),axisX=new Vector3(1,0,0),pivot=new Vector3(0,.32,0);
+  function aimContact({clip,u,nearTarget}){
+    const pulse=(peak,before,after)=>MathUtils.smoothstep(u,peak-before,peak)*
+      (1-MathUtils.smoothstep(u,peak,peak+after));
+    const slap=clip==='iron_bash_slap'?pulse(.69,.155,.17):0;
+    const hammer=clip==='hammer_slam'?pulse(.66,.18,.19):0;
+    const hook=clip==='boxing_spin_combo'?pulse(.40,.09,.095):0;
+    const shoulder=clip==='boxing_spin_combo'?pulse(.20,.09,.10):0;
+    const sweep=clip==='shell_01_sweep_retract'?pulse(.48,.29,.22):0;
+    const dive=clip==='shell_04_dive_slam'?pulse(.40,.17,.26):0;
+    const jab=nearTarget&&clip==='boxing_jab'?pulse(12/17,.13,.12):0;
+    const cross=nearTarget&&clip==='boxing_cross'?pulse(6/11,.16,.18):0;
+    // Short opponents meet the forearm earlier. Limit the follow-through
+    // without moving the feet, retargeting a dodge, or changing attack time.
+    const shorten=MathUtils.clamp((cross?2.70:2.52)-(nearTarget??3),0,.62);
+    if(!(slap||hammer||hook||shoulder||sweep||dive||jab||cross))return;
+    for(let i=1;i<bones.length;i++){
+      const {x,y,z}=bind[i],bone=bones[i];
+      const upper=MathUtils.smoothstep(y,.19,.45);
+      const arm=upper*MathUtils.smoothstep(Math.abs(x),.225,.36)*
+        MathUtils.smoothstep(z,.02,.245)*(1-MathUtils.smoothstep(y,.57,.74));
+      const pitch=upper*(slap*.53+sweep*.33+shoulder*.14);
+      if(pitch){
+        bend.setFromAxisAngle(axisX,pitch);
+        bone.position.sub(pivot).applyQuaternion(bend).add(pivot);
+        bone.quaternion.premultiply(bend);
+      }
+      const punch=x<0?cross:jab;
+      if(punch){
+        bone.position.y-=arm*punch*.073;
+        bone.position.z-=arm*punch*shorten/3.986;
+      }
+      if(x<0){
+        bone.position.x+=arm*hammer*.096;
+        bone.position.y-=arm*(hammer*.078+slap*.13+shoulder*.10);
+        bone.position.z+=arm*(hammer*.214+dive*.073);
+      }else{
+        bone.position.y-=arm*(hook*.108+sweep*.133);
+        bone.position.z+=arm*sweep*.114;
+      }
+    }
+  }
+
   function sample({clip,u},weight=1){
     if(weight<=0)return;
     const animation=clips.get(clip);
@@ -92,6 +139,7 @@ export function createPosePlayer(scene,mesh,animations,style){
     }
     lastTime=t;
     sample(pose);
+    if(bind)aimContact(pose);
     if(pose.layers)for(const layer of pose.layers)sample(layer,layer.weight);
     if(duration>0 && t-start<duration){
       const old=1-MathUtils.smoothstep(t-start,0,duration);

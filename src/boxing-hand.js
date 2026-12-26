@@ -65,19 +65,41 @@ function fistSamples(mesh,side){
 export function trackPunch(mesh,group,scene){
   const fx=scene?handEffects(scene):null;
   const left=fistSamples(mesh,1),right=fistSamples(mesh,-1);
+  const pos=mesh.geometry.attributes.position;
+  function cluster(test){
+    const ids=[];
+    for(let i=0;i<pos.count;i++)if(test(pos.getX(i),pos.getY(i),pos.getZ(i)))ids.push(i);
+    return Array.from({length:9},(_,i)=>ids[Math.floor((i+.5)*ids.length/9)]);
+  }
+  const guns=[-1,1].map(side=>cluster((x,y,z)=>x*side>.32&&y>.79&&z>.095));
+  const jaw=cluster((x,y,z)=>y>.68&&z>.31&&Math.abs(x)<.15);
+  const ports=[new Vector3(),new Vector3()],mouth=new Vector3(),palm=new Vector3(),claw=new Vector3();
+  function sample(ids,v){
+    v.setScalar(0);
+    for(const i of ids)v.add(mesh.getVertexPosition(i,point));
+    return v.divideScalar(ids.length).applyMatrix4(mesh.matrixWorld);
+  }
   const point=new Vector3(),tip=new Vector3(),trail=[];
   let event='';
-  return {tip,fx,streak:()=>fx?.streak(trail),get event(){return event;},update({clip,u},time){
+  return {tip,fx,ports,mouth,palm,claw,streak:()=>fx?.streak(trail),get event(){return event;},update({clip,u},time){
     fx?.clear();
-    const next=clip==='boxing_jab'?'jab':clip==='boxing_cross'?'cross':
+    const next=clip==='iron_bash_slap'&&u>.5?'slap':clip==='shell_01_sweep_retract'?'shell':
+      clip==='boxing_jab'?'jab':clip==='boxing_cross'?'cross':
       clip==='boxing_spin_combo'&&u>.27&&u<.49?'hook':'';
     if(next!==event||time<(trail.at(-1)?.time??0))trail.length=0;
     event=next;
-    if(!event)return;
+    if(!clip)return;
     group.updateMatrixWorld(true);
-    tip.set(0,0,0);
-    for(const i of event==='cross'?right:left)tip.add(mesh.getVertexPosition(i,point));
-    tip.multiplyScalar(1/3).applyMatrix4(mesh.matrixWorld);
+    if(/^(water_|hydro_|barrage_|shell_)/.test(clip)){
+      guns.forEach((ids,i)=>sample(ids,ports[i]));
+      sample(jaw,mouth);
+    }
+    if(/^(hammer_|iron_|shell_|boxing_)/.test(clip)){
+      sample(right,palm);
+      sample(left,claw);
+    }
+    if(!event)return;
+    tip.copy(event==='cross'||event==='slap'?palm:claw);
     while(trail.length&&(time-trail[0].time>.095||trail.length>=36))trail.shift();
     if(time!==trail.at(-1)?.time)trail.push({time,p:tip.clone()});
   }};

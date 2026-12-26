@@ -76,7 +76,7 @@ export function electricFX(stage){
       }
     }
     if(player.atk==='power1'){
-      if(t<.72){
+      if(t<.7){
         for(const side of [-1,1])sparks([side*.24,.59,.2],.08+t*.25);
       }else if(t<1.12){
         const hand=t<.90?1:-1;
@@ -103,7 +103,7 @@ export function electricFX(stage){
           arc(path(.62),path(1),width*1.35,.12,5);
         }
         if(t<1.11)return;
-        const radius=2.65*T.MathUtils.smoothstep(t,1.1,1.16);
+        const radius=2.65*T.MathUtils.smoothstep(t,1.1,1.15);
         const half=75*Math.PI/360;
         const ray=i=>polar(half*(i/5-1),radius,.23);
         for(let i=0;i<=10;i++){

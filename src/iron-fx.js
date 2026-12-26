@@ -13,12 +13,12 @@ function shards(p,at,r,u,c){
   if(u<.4)star(p,at.x,at.y,r*.44*(1-u*2.5),c[7]);
 }
 
-export function ironEffects(stage,w,foot,dot,dir,pitch,player,sockets){
+export function ironEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist){
   const k=ironFrame(w);
   if(k<0)return;
   const {time:t,move:m}=w.clock;
   const tip=i=>sockets(foot,dot,i,dir,pitch,ironArt);
-  const ports=tip(k),back=ports[5],hand=ports[4],shell=stage.skin(back);
+  const ports=tip(k),back=ports[5],hand=fist?stage.project(fist.palm):ports[4],shell=stage.skin(back);
   if(m.counter){
     if(w.clock.phase==='brace'&&Math.cos(bellyYaw(w)-w.boss.yaw+dir*Math.PI/4)<.2){
       const age=t-m.iron.open;
@@ -37,7 +37,7 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,player,sockets){
     guardBreak(stage,foot,dot,back,-first,w.incoming(player));
     const axis={position:w.end,yaw:w.boss.yaw};
     for(const side of [-1,1]){
-      const a=stage.local(axis,side*1.18,.04,0),b=stage.local(axis,side*1.18,.04,2.35);
+      const a=stage.local(axis,side*1.02,.04,0),b=stage.local(axis,side*1.02,.04,2.35);
       if(a.depth>0&&b.depth>0)streak(ground,a,b,2.6,danger);
     }
   }
@@ -63,7 +63,8 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,player,sockets){
   }
   // Join consecutive palm sockets, so the slash follows the original hand
   // in all eight views and never runs ahead of its contact pose.
-  if(second>=-.17&&second<.23){
+  if(fist&&second>=-.17&&second<.08)fist.streak();
+  else if(!fist&&second>=-.17&&second<.23){
     for(let i=k;i>0&&ironArt.at[i]>=3650;i--){
       const age=(t-ironArt.at[i]/1000)/.16;
       if(age>=1)break;

@@ -1,3 +1,4 @@
+import {boxingContains} from './turtle-contact.js';
 import {MathUtils} from 'three';
 import boxingArt from '../sprites/companion/tripo/boxing.json' with {type:'json'};
 export {boxingArt};
@@ -51,17 +52,17 @@ export function moveBoxing(w){
   w.boss.position.z+=d*Math.cos(w.boss.yaw);
 }
 
-// Reach and width in metres, stamina and guard recovery in seconds.
+// Physical reach is shared with the playable moves in turtle-contact.js.
 // harm is taken from the hero's 100 health when the hit lands.
 // The hook and the tail sweep a sector. Straight hits have a narrow lane.
 const blows={
-  jab:     {harm:8,reach:2.49,width:.83,cost:10,delay:.14,light:true,socket:5},
-  cross:   {harm:18,reach:2.68,width:1.04,cost:20,delay:.24,socket:4},
-  tumble:  {harm:22,reach:2.17,width:1.19,cost:24,delay:.30,socket:8},
-  low:     {harm:18,reach:2.85,cost:24,delay:.27,socket:7},
-  shoulder:{harm:18,reach:2.23,width:1.10,cost:18,delay:.21,socket:6},
-  hook:    {harm:12,reach:2.66,arc:69,cost:16,delay:.17,light:true,socket:5},
-  tail:    {harm:20,reach:2.86,arc:78,cost:24,delay:.27,socket:7}
+  jab:     {harm:8,cost:10,delay:.14,light:true,socket:5},
+  cross:   {harm:18,cost:20,delay:.24,socket:4},
+  tumble:  {harm:22,cost:24,delay:.30,socket:8},
+  low:     {harm:18,cost:24,delay:.27,socket:7},
+  shoulder:{harm:18,cost:18,delay:.21,socket:6},
+  hook:    {harm:12,cost:16,delay:.17,light:true,socket:5},
+  tail:    {harm:20,cost:24,delay:.27,socket:7}
 };
 export function boxingSocket(event){return blows[event].socket;}
 // Turn once about the planted boss, starting at its back. Keep the seam
@@ -78,19 +79,16 @@ export function lowThreat(w,player,i,window){
   return left>=-1e-9&&left<=window+1e-9;
 }
 export function boxingRange(w,player,i){
-  const {event,at}=w.boxing.strikes[i],b=blows[event];
-  if(event==='jab'){
-    const y=jabHeight(at),base=player.height??0,radius=11/fieldPixels;
-    if(y+radius<base||y-radius>base+.94)return false;
-  }
-  if(event==='low')return w.boss.position.distanceToSquared(player.position)<=b.reach**2+1e-9;
+  const {event,at}=w.boxing.strikes[i];
+  // The lowered boss glove is centred at .81–.84, plus its lower rim.
+  if((event==='jab'||event==='cross')&&player.height>1)return false;
+  if(event==='low')return boxingContains(event,0,w.boss.position.distanceTo(player.position),player.height);
   const dx=player.position.x-w.origin.x,dz=player.position.z-w.origin.z;
   const s=Math.sin(w.boss.yaw),c=Math.cos(w.boss.yaw);
   const x=dx*c-dz*s,z=dx*s+dz*c-travel(w,at);
-  if(b.arc)return Math.hypot(x,z)<=b.reach&&z>=Math.hypot(x,z)*Math.cos(b.arc*Math.PI/180);
   // Include the portion swept by the rolling shell, but never the rear.
   const back=event==='tumble'?travel(w,2.65)-travel(w,at):0;
-  return z>=back&&z<=b.reach&&Math.abs(x)<=b.width;
+  return boxingContains(event,x,z,player.height,back);
 }
 export function boxingHit(w,player,i,damage){
   moveBoxing(w);

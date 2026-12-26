@@ -1,3 +1,4 @@
+import {heroLowPhase} from './turtle-contact.js';
 import {MathUtils} from 'three';
 import {powers,quickStart} from './power.js';
 import {pilot} from './attacks.js';
@@ -106,6 +107,7 @@ export function bossStraight(time,boxing,clips){
 
 export function heroPhase(pose,meta){
   const {u,impact,entry,contacts}=pose;
+  if(pose.clip==='boxing_low_tail')return heroLowPhase(u);
   if(impact&&(pose.clip==='boxing_jab'||pose.clip==='boxing_cross'))
     return straight(pose.clip,u,impact,meta.impactPhase);
   if(impact)return warpImpact(u,impact,meta.impactPhase,entry);

@@ -191,6 +191,8 @@ export class BlastoiseHero{
   }
   _resolveHit(h){
     const p=this.player,s=Math.sin(p.yaw),c=Math.cos(p.yaw);
+    const punch=this.move==='spinCombo'&&h===BLASTOISE_MOVES.spinCombo.hits[1]?'hook':
+      this.move==='jab'||this.move==='cross'?this.move:null;
     const hitTargets=[];
     for(const t of p.combat.targets){
       if(!t||t.hp<=0)continue;
@@ -209,15 +211,18 @@ export class BlastoiseHero{
       }
     }
     if(hitTargets.length){
-      p.combat.strike={time:p.combat.time,action:this.move,boost:h.dmg>=75,volts:h.stun,hits:hitTargets,amount:h.dmg};
+      p.combat.strike={time:p.combat.time,action:this.move,punch,boost:h.dmg>=75,volts:h.stun,hits:hitTargets,amount:h.dmg};
       this.hitStop=Math.min(.09,.03+h.dmg*.00045);
     }
+    // A missed punch still carries the hand trail, but has no contact burst.
+    if(punch&&!hitTargets.length)return;
     if(h.shake){
       this.shake=Math.max(this.shake,h.shake);
       this.shakeTime=.20;
     }
     this.bursts.push({
       kind:h.fx,
+      punch,
       origin:p.position.clone(),
       yaw:p.yaw,
       reach:h.reach,
@@ -360,11 +365,16 @@ export class BlastoiseHero{
     return {clip:'idle',u:wrap(t/1.92),blend:.11};
   }
   // Draw live PixelFX water jets, tidal rings, hydro beams, and shockwave craters!
-  drawFX(stage){
+  drawFX(stage,fist){
     if(!stage)return;
     const {project,ground,stream}=stage;
     const p=this.player,s=Math.sin(p.yaw),c=Math.cos(p.yaw);
     const v=new Vector3();
+    if(this.move&&fist?.event){
+      const hit=BLASTOISE_MOVES[this.move].hits[fist.event==='hook'?1:0];
+      const age=this.age-hit.at*BLASTOISE_MOVES[this.move].dur;
+      if(age>-.16&&age<.055)fist.streak();
+    }
 
     // Active continuous visuals during Hydro Pump, Surf waves, Shell spin, Iron Guard glint
     if(this.guarding&&this.guardPhase>.55){
@@ -446,7 +456,9 @@ export class BlastoiseHero{
           ripple(ground,at.x,at.y,rad*.82,.25,gold[6],Math.max(1,1.3*k),-u*10,.4);
         }
       }else if(b.kind==='melee'){
-        const at=project(v.set(b.origin.x+bs*2.1,1.0,b.origin.z+bc*2.1),1.0);
+        if(fist&&!b.tip&&b.punch===fist.event)b.tip=fist.tip.clone();
+        if(b.tip){fist.fx.spark(b.tip,b.yaw,u);continue;}
+        const at=project(v.set(b.origin.x+bs*2.1,1.0,b.origin.z+bc*2.1));
         if(at.depth>.4){
           star(stream,at.x,at.y,Math.max(3,at.scale*.65*k),gold[7]);
           stream.ring(at.x,at.y,at.scale*(.35+u*.75),Math.max(1,2*k),blue[6]);

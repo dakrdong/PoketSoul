@@ -72,12 +72,12 @@ export function createPosePlayer(scene,mesh,animations,style){
     }
   }
 
-  function applyPose(pose,t){
+  function applyPose(pose,t,contact=false){
     const key=pose.group??pose.clip;
     // t is game time. Slow motion should expose more intermediate poses,
     // not turn a 20 fps drawing cadence into a 5 fps slideshow at 0.25x.
     const rate=Math.min(1,style.timeScale??1);
-    if(!tick(t/rate,style.animFps??60,key))return;
+    if(!tick(t/rate,style.animFps??60,contact?key+'-contact':key))return;
     if(active!==key){
       // A second cancel during a crossfade must not resurrect the previous
       // clip's unblended frame. The first sample also works in stepped mode.

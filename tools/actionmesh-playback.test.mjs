@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {DataTexture,Vector3} from 'three';
+import {DataTexture,Vector3,Scene} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createPosePlayer,groundGait} from '../src/actionmesh-playback.js';
-import {comboPhase,warpImpact,powerPhase,heroPhase,dashLanding,shellRetraction,forwardRollPhase} from '../src/actionmesh-timing.js';
+import {comboPhase,warpImpact,powerPhase,heroPhase,dashLanding,shellRetraction,forwardRollPhase,bossStraight} from '../src/actionmesh-timing.js';
 import {ATK_SPEC,Player,rollDuration} from '../src/movement.js';
 import {airWindows} from '../src/animation.js';
 import {pilot} from '../src/attacks.js';
@@ -14,6 +14,11 @@ import {BlastoiseHero,BLASTOISE_MOVES} from '../src/blastoise-play.js';
 import {PNG} from 'pngjs';
 import {spriteColors} from '../src/sprite-ink.js';
 import {blastoiseColors} from '../src/blastoise-ink.js';
+import {blastoiseScore,compileScore} from '../src/boss-patterns.js';
+import {trackPunch} from '../src/boxing-hand.js';
+import {Opponent} from '../src/combat.js';
+import {battleEvents} from '../src/battle-events.js';
+import {impactEffects} from '../src/impact-fx.js';
 
 async function rig(name){
   const data=await readFile('models/'+name+'-actionmesh-game.glb');
@@ -27,6 +32,72 @@ async function rig(name){
 }
 const pikachu=await rig('pikachu');
 const blastoise=await rig('blastoise');
+
+test('실제 거북왕 메시에서 잽·크로스의 최대 전진과 훅의 가로지르기가 판정에 맞는다',async()=>{
+  const {scene,mesh,animations,clips}=await rig('blastoise');
+  const world=new Scene();
+  const hand=trackPunch(mesh,scene,world);
+  const {applyPose}=createPosePlayer(scene,mesh,animations,{});
+  let t=0;
+  function sample(clip,u){
+    const pose={clip,u,blend:0};
+    applyPose(pose,t+=1/60);
+    hand.update(pose,t);
+    return hand.tip.clone().multiplyScalar(3.986);
+  }
+  for(const move of ['jab','cross']){
+    const {clip,hits}=BLASTOISE_MOVES[move],impact=hits[0].at;
+    const at=u=>sample(clip,heroPhase({clip,u,impact},clips[clip]));
+    const guard=at(impact*.5),hit=at(impact),back=at(.94);
+    assert.ok(hit.z-guard.z>.9&&hit.z-back.z>.9,move+' insufficient punch travel');
+    assert.ok(Math.abs(hit.x)<.5&&hit.y>.85&&hit.y<1.34,move+' fist outside lane');
+    assert.ok(hit.z>2.38&&hit.z<2.86,move+' reach');
+    assert.ok(at(impact+.04).distanceTo(hit)<.001);
+    for(let i=0;i<=100;i++)assert.ok(at(i/100).z<=hit.z+.015,move+' peaks off beat');
+  }
+  const hook=clips.boxing_spin_combo.hook;
+  const arc=[-1,0,1].map(i=>sample('boxing_spin_combo',hook+i/45));
+  assert.ok(arc[0].x>.5&&arc[2].x<-.2&&arc[1].z>2.38);
+  hand.streak();
+  hand.fx.spark(hand.tip,0,.1);
+  const lines=world.children[0];
+  assert.ok(lines.visible&&lines.material.depthTest&&!lines.material.depthWrite);
+  assert.ok(lines.geometry.drawRange.count>24);
+  sample('idle',0);
+  assert.equal(lines.visible,false);
+});
+
+test('권투 명중은 주먹에만 한 번 표시하고 빗나가면 불꽃과 흔들림을 생략한다',()=>{
+  for(const move of ['jab','cross'])for(const connects of [true,false]){
+    const p=new Player(),hero=new BlastoiseHero(p),observe=battleEvents();
+    p.combat.targets.push(new Opponent(0,connects?-2.9:-7,0));
+    observe(p,null);
+    hero.startMove(move,new Set(),0);
+    for(let i=0;i<22;i++)hero.advance(1/60,new Set(),0);
+    const events=observe(p,null);
+    assert.equal(hero.shake>0,connects);
+    assert.deepEqual(hero.bursts.map(b=>b.punch),connects?[move]:[]);
+    assert.deepEqual(events.filter(e=>e.type==='strike').map(e=>e.punch),connects?[move]:[]);
+    const effects=impactEffects({project(){assert.fail('duplicate screen-space hit');}});
+    effects.react(events,p,null);
+    effects.draw(1/60,null,0);
+  }
+});
+
+test('보스 잽 두 번 사이에 가드 복귀 중 유령 펀치가 없고 크로스도 한 번만 뻗는다',()=>{
+  const {boxing}=compileScore(blastoiseScore).catalog.get('boxing').roll;
+  const clips=blastoise.clips;
+  const beats=boxing.strikes.slice(0,3).map(s=>s.at);
+  let previous=false;
+  const contacts=[];
+  for(let i=0;i<=Math.round((beats[2]+.18)*240);i++){
+    const {clip,u}=bossStraight(i/240,boxing,clips);
+    const hit=Math.abs(u-clips[clip].impactPhase)<1e-6;
+    if(hit&&!previous)contacts.push(i/240);
+    previous=hit;
+  }
+  assert.deepEqual(contacts,beats);
+});
 
 test('3D 도트 렌더러는 대기와 달리기 원화의 17색을 사용한다',async()=>{
   const colors=new Set();

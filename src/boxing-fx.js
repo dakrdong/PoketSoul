@@ -25,7 +25,7 @@ function lowWake(stage,w,foot,dot){
 
 // Short, dry accents for ordinary strikes. The reflective cue only appears
 // at a dangerous joint when the player can actually answer the hit.
-export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets){
+export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist){
   const k=boxingFrame(w);
   if(k<0)return;
   const {ground}=stage,{time:t}=w.clock;
@@ -35,7 +35,7 @@ export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets){
   if(w.boxing.low)lowWake(stage,w,foot,dot);
   const next=w.clock.move.markers[w.clock.cursor];
   if(w.incoming(player)){
-    const a=current[boxingSocket(next.event)];
+    const a=fist?.event===next.event?stage.project(fist.tip):current[boxingSocket(next.event)];
     stage.stream.ring(a.x,a.y,dot*18,1.5,gold[5]);
     star(stage.stream,a.x,a.y,dot*12,gold[7]);
   }
@@ -44,7 +44,9 @@ export function boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets){
     const sweep=event==='tail'||event==='hook',jab=event==='jab';
     if(age<-.16||age>.25)continue;
     const hand=boxingSocket(event);
-    if(event!=='low'&&age<=(jab?.045:.18)){
+    if(fist?.event===event){
+      if(age<.055)fist.streak();
+    }else if(event!=='low'&&age<=(jab?.045:.18)){
       // Join sockets through the split without sampling the other ending.
       for(let f=k;f>0&&at[f]>=1000*(beat-.15);){
         const u=(t-at[f]/1000)/(sweep?.17:.105);

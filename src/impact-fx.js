@@ -113,6 +113,8 @@ export function impactEffects(stage){
     react(events,player,boss){
       for(const e of events)switch(e.type){
         case 'strike':{
+          // The boxing controller already spawns the burst at the knuckles.
+          if(e.punch)break;
           const [y,size,angle]=blows[e.action]??blows.atk1,k=e.target.isBoss?1:.62;
           const at=contact(player,e.target,y*k),c=e.boost?ice:gold,big=e.action==='atk5'||e.action==='power2'||e.action==='power3'||e.action==='atk_heavy';
           const grow=e.action==='atk_heavy'?.8+.12*e.level:1;

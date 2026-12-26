@@ -82,6 +82,11 @@ kbd{font:700 13px/1.2 system-ui,sans-serif;color:#ffcf70;letter-spacing:.04em}
 #rates{display:grid;grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:8px}
 #rates button{padding:5px 1px;font-size:12px;font-variant-numeric:tabular-nums}
 #rates button[aria-pressed=true]{background:#ffd565;color:#382118;border-color:#ba7026}
+#renderModes{margin-bottom:15px;padding-bottom:14px;border-bottom:1px solid #755138;display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#renderModes .caption{display:flex;justify-content:space-between;align-items:center;grid-column:1/-1;color:var(--paper);font-size:13px}
+#renderModes kbd{border:1px solid #91704e;background:#211823;padding:1px 5px;font:600 11px monospace}
+#renderModes button{font-size:13px;white-space:nowrap;padding:7px 2px}
+#renderModes button[aria-pressed=true]{color:#382118;background:#ffd565;border-color:#fff0a6;box-shadow:0 0 0 2px #281b20,0 4px 0 #17142555,inset 0 0 0 2px #ba7026}
 output{position:fixed;left:50%;top:18%;transform:translateX(-50%);pointer-events:none;font-size:13px;padding:6px 15px;text-align:center;max-width:90vw;width:max-content}
 canvas[data-boss="true"][data-locked="true"]~#status{top:auto;bottom:calc(var(--edge) + 62px);max-width:48vw}
 p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
@@ -265,6 +270,11 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
 <output id="paused" hidden>시간 정지　9 재개</output>
 <aside id="help" aria-label="옵션" hidden>
 <h2>옵션</h2>
+<div id="renderModes" role="group" aria-label="3D 캐릭터 표현" hidden>
+  <div class="caption"><span>3D 캐릭터 표현</span><kbd aria-label="표현 전환">F2</kbd></div>
+  <button type="button" data-render="classic">기존 3D</button>
+  <button type="button" data-render="cel">셀 셰이딩</button>
+</div>
 <div id="volumes">
   <label for="musicVolume">음악</label><input id="musicVolume" name="music" type="range" min="0" max="1" step="0.05">
   <label for="effectVolume">효과음</label><input id="effectVolume" name="effects" type="range" min="0" max="1" step="0.05">

@@ -264,7 +264,7 @@ function barrage(stage,w,foot,dot,dir,pitch,player,visible,az){
   }
 }
 export function waterEffects(stage){
-  return (w,az,dir,pitch,player,cover)=>{
+  return (w,az,dir,pitch,player,cover,fist)=>{
     if(!w||w.clock.time<0)return;
     const {project,unit}=stage;
     const {time:t,move,phase}=w.clock;
@@ -272,7 +272,7 @@ export function waterEffects(stage){
     const visible=depth>.5&&cover<=.7;
     const dot=unit*6.32/Math.max(2,depth);
     if(w.boxing){
-      if(visible)boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets);
+      if(visible)boxingEffects(stage,w,foot,dot,dir,pitch,player,sockets,fist);
       return;
     }
     if(w.surf){

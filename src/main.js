@@ -64,9 +64,15 @@ const designs=spriteField&&query.get('compare')==='abc';
 const studyMode=spriteField&&(designs||query.get('art')==='agy'||['smooth','pixel'].includes(query.get('idle')));
 const idleStudy=studyMode?{designs,side:query.get('view')==='side',normals:query.get('normals')!=='0',dots:query.get('idle')!=='smooth'}:null;
 const isNight=tripo?query.get('night')==='1':spriteField&&query.get('night')!=='0';
+const useWorld3D=(actionmesh||turtleModel)&&!isNight;
+const renderModes=document.querySelector('#renderModes');
+let renderMode=query.get('render');
+if(!renderMode)try{renderMode=localStorage.getItem('poketsoul.render');}catch{}
+renderModes.hidden=!useWorld3D;
 const savedAnim=(()=>{try{return JSON.parse(localStorage.getItem('poketsoul.animStyle'))||{};}catch{return {};}})();
 const qFps=Number(query.get('fps')),qAngle=Number(query.get('angleStep'));
 const style={toon:query.get('toon')!=='0',dots:query.get('dots')!=='0',density:0,
+  cel:useWorld3D&&renderMode!=='classic'&&query.get('ink')!=='0',
   spriteInk:query.get('ink')!=='0',
   shoulderRoll:query.get('roll')==='shoulder',
   animFps:Number.isFinite(qFps)&&query.has('fps')?Math.max(6,Math.min(60,Math.round(qFps))):(savedAnim.animFps??60),
@@ -74,7 +80,25 @@ const style={toon:query.get('toon')!=='0',dots:query.get('dots')!=='0',density:0
 function syncFilters(){
   document.getElementById('toon').setAttribute('aria-pressed',String(style.toon));
   document.getElementById('dots').setAttribute('aria-pressed',String(style.dots));
+  if(useWorld3D){
+    const current=style.toon?(style.cel?'cel':'classic'):'raw';
+    canvas.dataset.render=current;
+    for(const b of renderModes.querySelectorAll('button'))
+      b.setAttribute('aria-pressed',String(current===b.dataset.render));
+  }
 }
+function selectRender(mode){
+  style.cel=mode==='cel';
+  style.toon=true;
+  style.spriteInk=true;
+  try{localStorage.setItem('poketsoul.render',mode);}catch{}
+  syncFilters();
+  if(help.hidden)tell(style.cel?'셀 셰이딩':'기존 3D');
+}
+for(const b of renderModes.querySelectorAll('button'))b.onclick=()=>{
+  selectRender(b.dataset.render);
+  b.blur();
+};
 if(tripo||actionmesh||turtleModel){
   if(tripo){
     document.body.classList.add('tripo');
@@ -282,7 +306,6 @@ let output;
 try{ output=pixelRenderer(canvas); }
 catch(error) { document.querySelector('#error').hidden=false; throw error; }
 // True Unified 3D World Mode when running 3D ActionMesh Pikachu or 3D Blastoise (daytime world).
-const useWorld3D=(actionmesh||turtleModel)&&!isNight;
 const world3d=useWorld3D?createWorld3D(scene,output.renderer,style):null;
 const scarecrow3d=useWorld3D?createScarecrow3D(scene,world3d,style):null;
 const field=meadow(scene,root,plants,night,caster,world3d),fx=particles(stage,plants,!night);
@@ -291,7 +314,7 @@ const discharge=electricFX(stage);
 let previewCombo=0,previewStrong=false,previewLevel=0,showTrails=true;
 const impact=new T.Vector3();
 const pixels=pixelEffects(scene,canvas,()=>silhouette(output.renderer));
-let drawModel,drawBoss;
+let drawModel,drawBoss,boxingHand;
 const heroReady=!wantsModel?Promise.resolve(null):
   turtleModel?import('./blastoise-field.js').then(({blastoiseField})=>blastoiseField(output.renderer,{...caster,...night?.uniforms},style,useWorld3D?scene:null,world3d)):
   tripo?import('./tripo-field.js').then(({tripoField})=>tripoField(output.renderer,{...caster,...night?.uniforms},style)):
@@ -303,6 +326,7 @@ const bossReady=encounter&&bossActionmesh
     .catch(error=>{console.warn('거북왕 3D 모델을 불러오지 못해 기존 시트를 사용합니다.',error);return null;})
   :Promise.resolve(null);
 const modelReady=Promise.all([heroReady,bossReady]).then(([hero,bossField])=>{
+  boxingHand=(turtleModel?hero:bossField)?.fist;
   if(turtleModel&&hero){
     const fn=(p,time,dir,pitchDeg,compare,show,action,st,preview,cont,customPose,wEx)=>hero.renderHero(p,time,dir,pitchDeg,compare,show,preview?.clip,customPose,wEx);
     fn.strides=hero.strides;
@@ -620,6 +644,11 @@ again.onclick=()=>{reset();again.blur();};
 addEventListener('keydown',e=>{
   sound.open();
   if(e.ctrlKey||e.metaKey||e.altKey) return;
+  if(useWorld3D&&e.code==='F2'){
+    e.preventDefault();
+    if(!e.repeat)selectRender(style.toon&&style.cel?'classic':'cel');
+    return;
+  }
   if(e.code==='Escape'){if(help.hidden)setMeasure(false);toggle(dueling&&help.hidden);button.blur();return;}
   if(e.target.closest?.('button,summary') && (e.code==='Space'||e.code==='Enter'))return;
   if(e.code==='Digit9'||e.code==='Pause'){
@@ -1072,7 +1101,7 @@ function tick(now){
     const wHero={y:root.position.y,charge:glow+heroHitGlow,boost:combat.powered,steel:heroTurtle?heroTurtle.steel:-1,az};
     drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing,turtlePose,wHero);
   }
-  if(heroTurtle&&!sheet)heroTurtle.drawFX(stage);
+  if(heroTurtle&&!sheet)heroTurtle.drawFX(stage,boxingHand);
   if(!useWorld3D&&heroHitGlow>0)root.material.uniforms.charge.value+=heroHitGlow;
   if(drawBoss&&subject?.isBoss){
     const bossPitchDeg=T.MathUtils.clamp(T.MathUtils.radToDeg(cameraPitch),-25,60);
@@ -1101,7 +1130,7 @@ function tick(now){
   if(!sheet)impacts.draw(frozen?0:rawDt*timeScale,boss,cameraPitch);
   if(drawWater){
     const water=target?.water?.active?target.water:null;
-    drawWater(water,az,dir,pitch,player,cover);
+    drawWater(water,az,dir,pitch,player,cover,boxingHand);
     canvas.dataset.pattern=water?.clock.move.id??'';
     canvas.dataset.attack=water?.clock.phase??'';
     canvas.dataset.result=water?.outcome??'';

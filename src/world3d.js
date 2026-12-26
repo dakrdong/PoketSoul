@@ -99,6 +99,9 @@ const edgeDetectFragment=`
   uniform sampler2D uEdgeTex;
   uniform vec2 uTexel;
   uniform bool uDots;
+  uniform bool uCel;
+  uniform sampler2D uSceneDepth;
+  uniform vec2 uNearFar;
   varying vec2 vUv;
 
   void main(){
@@ -110,6 +113,16 @@ const edgeDetectFragment=`
     float depthStep=0.;
     float litEdge=0.;
     float dc=abs(c.a);
+    // The normal pass contains actors only. Keep their ink behind opaque
+    // world surfaces, including when the camera crosses the arena boundary.
+    if(uCel && (pika||turtle)){
+      float z=texture2D(uSceneDepth,vUv).r;
+      float surface=uNearFar.x*uNearFar.y/mix(uNearFar.y,uNearFar.x,z);
+      if(dc>surface+.015){
+        gl_FragColor=vec4(0.);
+        return;
+      }
+    }
     bool faceZone=c.a<0.;
     vec3 nc=normalize(c.rgb*2.-1.);
 
@@ -183,6 +196,13 @@ const edgeDetectFragment=`
       innerE=step(7.*3.986/178.,depthStep);
       tag=btBody;
     }else if(uDots && dc<.005 && nearTurtle && !nearPika)tag=btOuter;
+    if(uCel && dc>.005 && (pika||turtle)){
+      // Only ink the far side of overlaps. Suppress little ripples on the
+      // skinned surface, retaining the chin, elbow and shell boundaries.
+      float gap=turtle?.138:.054;
+      innerE=faceZone?0.:max(smoothstep(gap*.65,gap,depthStep),
+        maxNDiff>.70&&depthStep>gap*.28?.65:0.);
+    }
     gl_FragColor=vec4(outerE,innerE,actorMask,tag);
   }`;
 
@@ -196,6 +216,7 @@ const compositeFragment=`
   uniform vec2 uTexel;
   uniform bool uToon;
   uniform bool uDots;
+  uniform bool uCel;
   uniform float uExposure;
   varying vec2 vUv;
 
@@ -209,16 +230,20 @@ const compositeFragment=`
         if(abs(mC.a-btOuter)<.01){
           col=bt_ink;
         }else if(abs(mC.a-btBody)<.01){
-          if(mC.g>.5)col=blastoiseLine(col);
+          if(uCel&&mC.r>.7){
+            // Weight the lower contour while keeping the lit side one dot.
+            bool lower=texture2D(uMaskTex,vUv-vec2(0.,uTexel.y)).b<.5;
+            if(lower)col=blastoiseLine(col);
+          }else if(mC.g>.5)col=blastoiseLine(col);
         }else if(mC.a<.85){
-          col=mC.a>.5 ? ink_warm : ink_ink;
+          col=!uCel&&mC.a>.5 ? ink_warm : ink_ink;
         }else if(mC.r>.7 && col.g>.28 && col.b<.68){
           // A dark second pixel on the underside, a fine ochre rim on top.
           // Pick the lit side from the silhouette, not the mesh triangles.
           vec2 dx=vec2(uTexel.x,0.),dy=vec2(0.,uTexel.y);
           bool below=texture2D(uMaskTex,vUv-dy).b<.5;
           bool right=texture2D(uMaskTex,vUv+dx).b<.5;
-          col=below?ink_warm:right?ink_bark:ink_ochre;
+          col=below?ink_warm:right?ink_bark:(uCel?ink_amber:ink_ochre);
         }else if(mC.g>.33 && col.g>.28 && col.b<.68){
           // A shallow crease needs a second sample. Ignore isolated normal noise.
           vec2 dx=vec2(uTexel.x,0.),dy=vec2(0.,uTexel.y);
@@ -345,7 +370,7 @@ const pikachuPaletteGLSL=`
     bool faceHit=false,cleanYellow=false;
     vec3 faceCol=pikachuFaceDetail(c,bp,pxW,faceHit,cleanYellow);
     vec3 result=vec3(.942,.782,.180);
-    if(uSpriteInk){
+    if(uSpriteInk||uCel){
       // The scan has unequal painted eye rims. Keep a single outline and
       // catchlight on each side instead of sampling a second, offset pupil.
       vec2 eye=vec2(abs(bp.x)-.104,bp.y-.606);
@@ -420,6 +445,8 @@ const blastoisePaletteGLSL=`
 export function createWorld3D(scene,renderer,style){
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
+  // One shared uniform switches the shading, not the actors or camera.
+  const cel={value:false};
 
   // 1. Unified 3D Lighting Rig (calmer late-afternoon sunlight + cool sky/moss fill)
   const sun=new T.DirectionalLight(0xffe6ba,1.38);
@@ -453,6 +480,7 @@ export function createWorld3D(scene,renderer,style){
       uSunDir:{value:WORLD_SUN_DIR.clone()},
       uToon:{value:true},
       uSpriteInk:{value:false},
+      uCel:cel,
       uCharge:{value:0},
       uBoost:{value:0},
       uSteel:{value:-1},
@@ -481,7 +509,7 @@ export function createWorld3D(scene,renderer,style){
         // retains the one-dot pupils, wrist lines and plastron grooves.
         .replace('#include <map_fragment>',kind==='blastoise'?`
           #ifdef USE_MAP
-            diffuseColor*=texture2D(map,vMapUv,uToon&&uSpriteInk?-1.25:0.);
+            diffuseColor*=texture2D(map,vMapUv,uCel||(uToon&&uSpriteInk)?-1.25:0.);
           #endif`:'#include <map_fragment>')
         .replace('#include <common>',`#include <common>
           varying vec3 vWorldNormal3D;
@@ -490,6 +518,7 @@ export function createWorld3D(scene,renderer,style){
           varying vec3 vBindPos3D;
           uniform vec3 uSunDir;
           uniform bool uToon;
+          uniform bool uCel;
           uniform float uCharge,uBoost,uSteel,uFade,uCover;
           ${kind==='blastoise'?blastoisePaletteGLSL+shellShader:pikachuPaletteGLSL}`)
         .replace('#include <opaque_fragment>',`
@@ -525,7 +554,29 @@ export function createWorld3D(scene,renderer,style){
 
           vec3 col;
           if(uToon){
-            if(uSpriteInk){
+            if(uCel){
+              ${kind==='pikachu'?`
+              // A broad two-tone shadow and small painted accents. Use
+              // vertical light in world space so orbiting won't relight the face.
+              float painted=.82*wn.y-.16*vn.x+.17*vn.z;
+              col=charPalette(rawAlbedo,painted,vBindPos3D,pxW);
+              if(all(equal(col,ink_gold)))col=ink_yellow;
+              if(all(equal(col,ink_umber)))col=ink_amber;
+              if(all(equal(col,ink_ochre)))col=ink_bark;
+              if(all(equal(col,ink_cheekShade)))col=ink_cheek;
+              `:`
+              // Keep the painted folds, belly plates and blue skin on
+              // separate ramps. Broad shadows replace round limb highlights.
+              vec3 painted=vec3(.16*vn.x,.27+.38*wn.y,.18+.10*vn.z);
+              col=blastoiseFill(rawAlbedo,painted);
+              if(all(equal(col,bt_mid)))col=wn.y<-.25?bt_shade:bt_skin;
+              else if(all(equal(col,bt_sky))&&wn.y<.82)col=bt_skin;
+              else if(all(equal(col,bt_deepBlue)))col=bt_shade;
+              else if(all(equal(col,bt_ochre))&&wn.y<.7)col=bt_shell;
+              else if(all(equal(col,bt_sand)))col=bt_tan;
+              else if(all(equal(col,bt_cream)))col=bt_belly;
+              `}
+            }else if(uSpriteInk){
               ${kind==='pikachu'?'col=charPalette(rawAlbedo,spriteLight(vn),vBindPos3D,pxW);':
                 'col=blastoiseFill(rawAlbedo,vn);'}
             }else col=charPalette(rawAlbedo,key,vBindPos3D,pxW);
@@ -538,12 +589,12 @@ export function createWorld3D(scene,renderer,style){
             if(fHit)col=mix(col,fCol,.88);
           }
 
-          ${kind==='blastoise'?'col=shadeSockets(col,uToon&&uSpriteInk);':''}
+          ${kind==='blastoise'?'col=shadeSockets(col,uCel||(uToon&&uSpriteInk));':''}
 
           // Iron Defense animated steel glint on Blastoise brown shell scutes!
           float glint=0.;
           bool scute=rawAlbedo.r<.74&&rawAlbedo.r-rawAlbedo.g>.11&&rawAlbedo.g<rawAlbedo.r*.78&&rawAlbedo.r>rawAlbedo.b+.14;
-          ${kind==='blastoise'?'if(uToon&&uSpriteInk)scute=brownScute(col);':''}
+          ${kind==='blastoise'?'if(uCel||(uToon&&uSpriteInk))scute=brownScute(col);':''}
           if(uSteel>=0.&&scute){
             float band=abs(vLocalPos3D.x+.65*vLocalPos3D.y-(mod(uSteel,1.05)*1.8-.85));
             glint=band<.055?.42:band<.14?.17:0.;
@@ -589,6 +640,7 @@ export function createWorld3D(scene,renderer,style){
 
   let rtW=320,rtH=180;
   const colorRT=new T.WebGLRenderTarget(rtW,rtH,{...nearest,depthBuffer:true});
+  colorRT.depthTexture=new T.DepthTexture(rtW,rtH);
   const edgeRT=new T.WebGLRenderTarget(rtW,rtH,{...nearest,type:T.HalfFloatType,depthBuffer:true});
   const maskRT=new T.WebGLRenderTarget(rtW,rtH,{...nearest,depthBuffer:false});
 
@@ -596,7 +648,8 @@ export function createWorld3D(scene,renderer,style){
   const quadCam=new T.OrthographicCamera(-1,1,1,-1,0,1);
 
   const detectMat=new T.ShaderMaterial({
-    uniforms:{uEdgeTex:{value:edgeRT.texture},uTexel:{value:new T.Vector2(1/rtW,1/rtH)},uDots:{value:true}},
+    uniforms:{uEdgeTex:{value:edgeRT.texture},uTexel:{value:new T.Vector2(1/rtW,1/rtH)},uDots:{value:true},
+      uCel:cel,uSceneDepth:{value:colorRT.depthTexture},uNearFar:{value:new T.Vector2()}},
     depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:edgeDetectFragment,
@@ -612,6 +665,7 @@ export function createWorld3D(scene,renderer,style){
       uToon:{value:true},
       uDots:{value:true},
       uExposure:{value:.94},
+      uCel:cel,
     },
     depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -653,6 +707,9 @@ export function createWorld3D(scene,renderer,style){
   function render(camera){
     const size=renderer.getSize(new T.Vector2());
     ensureSize(size.x,size.y);
+    cel.value=!!(style.cel&&style.toon);
+    detectMat.uniforms.uNearFar.value.set(camera.near,camera.far);
+    const ink=cel.value||(style.dots&&style.spriteInk!==false);
 
     // 1. Main 3D world + 3D characters + PixelFX color pass
     renderer.setRenderTarget(colorRT);
@@ -696,14 +753,14 @@ export function createWorld3D(scene,renderer,style){
       renderer.shadowMap.autoUpdate=prevShadowAuto;
 
       // 3. Pass A: Detect outer silhouette + chin/hand normal creases + depth overlaps
-      detectMat.uniforms.uDots.value=style.dots&&style.spriteInk!==false;
+      detectMat.uniforms.uDots.value=ink;
       renderer.setRenderTarget(maskRT);
       renderer.render(detectScene,quadCam);
     }
 
     // 4. Pass B: Soft painterly brushed colored-ink + balanced exposure composite to screen
     compMat.uniforms.uToon.value=style.toon;
-    compMat.uniforms.uDots.value=style.dots&&style.spriteInk!==false;
+    compMat.uniforms.uDots.value=ink;
     compMat.uniforms.uExposure.value=style.toon?.95:.90;
     renderer.setRenderTarget(null);
     renderer.render(compScene,quadCam);

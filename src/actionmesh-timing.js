@@ -76,8 +76,38 @@ export function powerPhase(name,t,meta){
   return piecewise(t,[[0,0],[quickStart/spec.dur,strike],[1,dashLanding]]);
 }
 
+// Finish the wind-up before the short extension. Hold contact across the
+// first render after a hit, even when the game clock steps over the marker.
+function straight(clip,u,at,hit){
+  const jab=clip==='boxing_jab';
+  return piecewise(u,[[0,0],[at*.46,jab?6/17:1.5/11],
+    [at*.66,jab?9/17:3/11],[at*.84,jab?10.55/17:4.55/11],
+    [at,hit],[at+.055,hit],[at+.16,jab?14/17:8/11],[at+.36,1],[1,1]]);
+}
+
+export function bossStraight(time,boxing,clips){
+  const {strikes,split}=boxing;
+  const [first,second,third]=strikes.map(s=>s.at);
+  if(time<split){
+    const hit=clips.boxing_jab.impactPhase;
+    const attack=at=>[[at-.155,9/17],[at-.088,10/17],[at,hit],[at+.036,hit],
+      [at+.105,14/17],[at+.18,1]];
+    // Last frame and F6 are the same high guard. The second jab travels
+    // forward through the attack again, never backwards through its recoil.
+    const u=time<first+.2?piecewise(time,[[0,0],[first-.39,6/17],...attack(first)])
+      :piecewise(time,[[second-.24,6/17],...attack(second)]);
+    return {clip:'boxing_jab',u,blend:.06};
+  }
+  const hit=clips.boxing_cross.impactPhase;
+  const u=piecewise(time,[[split,0],[third-.32,1/11],[third-.19,3/11],
+    [third-.09,4.35/11],[third,hit],[third+.04,hit],[third+.18,1]]);
+  return {clip:'boxing_cross',u,blend:.06};
+}
+
 export function heroPhase(pose,meta){
   const {u,impact,entry,contacts}=pose;
+  if(impact&&(pose.clip==='boxing_jab'||pose.clip==='boxing_cross'))
+    return straight(pose.clip,u,impact,meta.impactPhase);
   if(impact)return warpImpact(u,impact,meta.impactPhase,entry);
   if(!contacts)return u;
   const keys={

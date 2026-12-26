@@ -12,8 +12,9 @@ import {fistHold} from './shell-motion.js';
 import {bytes} from './asset.js';
 import {snapCameraAngle} from './world3d.js';
 import {blastoiseFillGLSL,blastoiseInkGLSL} from './blastoise-ink.js';
-import {heroPhase,piecewise,shellRetraction} from './actionmesh-timing.js';
+import {bossStraight,heroPhase,piecewise,shellRetraction} from './actionmesh-timing.js';
 import {createPosePlayer} from './actionmesh-playback.js';
+import {trackPunch} from './boxing-hand.js';
 import model from '../models/blastoise-actionmesh-game.glb';
 
 // 288x300 cell @ camScale=180 matches PoketSoul's exact 180-dot standing height
@@ -239,12 +240,15 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
   prepareSockets(mesh);
   mesh.skeleton.pose();
   const playback=createPosePlayer(scene,mesh,animations,style);
+  const fist=worldGroup?trackPunch(mesh,worldGroup,worldScene):null;
   const {blending,hasClip}=playback;
   function applyPose(pose,t){
     const retract=shellRetraction(pose);
     if(worldMat)worldMat.userData.extra.uRetract.value=retract;
     mesh.morphTargetInfluences[0]=uniforms.uRetract.value=retract;
-    playback.applyPose(pose,t);
+    const hit=(pose.clip==='boxing_jab'||pose.clip==='boxing_cross')&&
+      Math.abs(pose.u-clipMeta[pose.clip].impactPhase)<.0001;
+    playback.applyPose(pose,t,hit);
   }
 
   const camera=new T.OrthographicCamera(
@@ -310,20 +314,11 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       // 3. Boxing (shared jabs -> roll branch OR spin branch)
       if(water.boxing && ct<m.recover){
         const {kind,split,strikes,low}=m.boxing;
-        if(ct<split){
-          const j1=strikes[0].at,j2=strikes[1].at;
-          const imp=clipMeta.boxing_jab?.impactPhase??.71;
-          const u=piecewise(ct,[[0,0],[j1,imp],[j1+.45*(j2-j1),imp*.62],[j2,imp],[split,1]]);
-          return {clip:'boxing_jab',u,blend:.06};
-        }
+        if(ct<split)return bossStraight(ct,m.boxing,clipMeta);
         if(kind==='roll'){
           const crossAt=strikes[2].at,tumbleAt=strikes[3].at;
           const rollStart=crossAt+.18;
-          if(ct<rollStart){
-            const imp=clipMeta.boxing_cross?.impactPhase??.55;
-            const u=piecewise(ct,[[split,0],[crossAt,imp],[rollStart,1]]);
-            return {clip:'boxing_cross',u,blend:.06};
-          }
+          if(ct<rollStart)return bossStraight(ct,m.boxing,clipMeta);
           if(ct<low.start){
             const imp=clipMeta.boxing_roll?.impactPhase??.43;
             const u=piecewise(ct,[[rollStart,0],[tumbleAt,imp],[low.start-.22,.92],[low.start,1]]);
@@ -519,7 +514,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       const show=!!boss;
       worldGroup.visible=show;
       worldGroup.userData.activeVisible=show;
-      if(!show)return 'idle';
+      if(!show){fist.update({},t);return 'idle';}
       const pose=selectBossPose(boss,t,previewClip);
       applyPose(pose,t);
       const water=boss.water;
@@ -538,6 +533,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       ex.uCharge.value=worldExtras?.charge??0;
       ex.uFade.value=boss.fade??0;
       ex.uCover.value=worldExtras?.cover??0;
+      fist.update(pose,t);
       return pose.clip;
     }
 
@@ -590,6 +586,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       ex.uCharge.value=worldExtras?.charge??0;
       ex.uFade.value=player.fade??0;
       ex.uCover.value=0;
+      fist.update(pose,t);
       return pose.clip;
     }
 
@@ -639,5 +636,5 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
   }
 
   renderHero.strides={walk:strollLength,run:2.65,sideWalk:strollLength,sheetClock:false,sheetRoll:false,pace:{walk:2.35,run:3.65}};
-  return {renderBoss,renderHero,strides:renderHero.strides};
+  return {renderBoss,renderHero,strides:renderHero.strides,fist};
 }

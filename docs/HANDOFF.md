@@ -91,7 +91,7 @@
 ## 최종 파일 구성
 
 - [index.html](../index.html)은 오프라인에서도 실행되는 단일 번들이다. [sprite.html](../sprite.html)은 그 파일의 2D 모드를 여는 바로가기다. 배포판도 같은 주소 규칙을 쓴다.
-- 피카츄와 거북왕의 ActionMesh 게임 모델 2개, [거다이맥스 경량 모델 제작 도구](../tools/prepare-gmax.py)로 준비한 모델 1개와 실제로 쓰는 도트 시트를 유지한다. 이 도구의 입력인 `models/blastoise-gmax.glb`는 GitHub의 파일당 한도(100MB)를 넘어 로컬에만 둔다. 예전 3D 비교 모델, AGY 시안, 중간 프레임, 테스트 페이지와 임시 빌드는 제거했다. 과거 자료를 참조하는 제작 도구는 [정리 전 소스](https://github.com/dakrdong/PoketSoul/tree/d8e3696)에서 원본과 함께 확인한다.
+- 피카츄와 거북왕의 ActionMesh 게임 모델 2개, [거다이맥스 경량 모델 제작 도구](../tools/prepare-gmax.py)로 준비한 모델 1개와 실제로 쓰는 도트 시트를 유지한다. 이 도구의 입력인 `models/blastoise-gmax.glb`와 다른 거북왕 원본 2개는 GitHub의 파일당 한도(100MB)를 넘어 [릴리스](https://github.com/dakrdong/PoketSoul/releases/tag/blastoise-originals)에 둔다. `models/`에 내려받아 쓴다. 예전 3D 비교 모델, AGY 시안, 중간 프레임, 테스트 페이지와 임시 빌드는 제거했다. 과거 자료를 참조하는 제작 도구는 [정리 전 소스](https://github.com/dakrdong/PoketSoul/tree/d8e3696)에서 원본과 함께 확인한다.
 - [피카츄 33개 동작 영상](../raw/actionmesh/motions)과 [거북왕 16개 영상](../raw/blastoise/motions/v2), 모션 관련 추가 영상과 원본 목록을 유지했다. 검수용 영상은 로컬에 보존한다. 영상은 공개 게임 빌드에 포함하지 않는다.
 - 로컬 단일 파일은 약 84MB다. [모델 압축](../tools/pack-model.mjs)으로 게임 모델 3개 합계가 16.80MB에서 9.76MB로 줄었다. 빌드 중 [실제 로더](../src/asset.js)로 압축을 풀어 원본과 바이트 단위로 대조한다. PNG에서 WebP로 변환한 그림은 디코딩 후 RGBA 값을 대조한다. 공개판은 분할 파일로 구성하며 전체 배포 크기와 최초 접속 때 전송되는 양은 다르다.
 

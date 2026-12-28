@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "source": "project",
+  "project": "PoketSoul",
+  "cue": "성소와 보스전",
+  "scene": {
+    "goal": "전투가 고조되면서도 플레이어가 공격과 패링 결과를 놓치지 않게 한다.",
+    "facts": ["성소에서 전투, 격노, 변신 포효, 메탈로 이어진다. 승리·패배는 일회성이다."],
+    "constraints": ["전환 시점, 루프 길이와 양쪽 120ms 여유를 보존한다."],
+    "playback": "../../../src/sound.js"
+  },
+  "renderer": "../synthdive_mix.py",
+  "versions": [
+    {"id":"base", "source":"5a43e62", "materials":["../temple-mix.py","../gmax-mix.py","../sanctuary.py"]},
+    {"id":"dive-1", "score":"../dive_scores.py", "audio":"../../../sounds/temple", "change":"기존 곡에 성소의 바람과 해안 잔향, 원곡의 강세에 맞춘 대북을 배치했다. 메탈에는 짧은 기계 접촉음을 더했다."}
+  ],
+  "rounds": [{"version":"dive-1","result":"필드와 전투의 도입, 반복 경계, 메탈 단독과 전투 믹스를 비교했다. 빠른 드럼 위에서도 패링의 금속성이 구분됐다."}],
+  "current": {"accepted":null,"resume_from":"dive-1","scope":"로컬 적용, 사용자 청취 전","keep":["기존 곡의 박자와 전환"],"avoid":["BGM에서 공격 신호를 흉내 내는 강한 금속 악센트"]}
+}

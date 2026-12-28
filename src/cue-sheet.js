@@ -14,20 +14,19 @@ export function cueSheet(move){
     at(2.59,'shelter',.94,.76);at(3,'roar');
   }else if(m.artillery){
     if(m.breaker){
-      at(.03,'brace',.78,.7);
-      at(.24,'charge',.49,.83);
-      at(1.58,'charge',.48,1.18);
-      at(m.release,'thunder',.91,.75);
-      at(m.release+.05,'burst',.68,.66);
-      at(m.stop,'crush',.58,.71);
+      // The charge and the moving beam follow the phase clock in sound.js.
+      at(.03,'brace',.56,.7);
+      at(m.release,'thunder',.51,.83);
+      at(m.stop,'crush',.43,.71);
     }else{
       at(.18,'bstep',.64,.73);
       at(.76,'brace',.63,.91);
       if(m.id==='radial')at(m.release-.21,'spin',.62,.74);
       for(let j=0;j<30;j++){
         const t=m.release+j*.1;
-        at(t,j%3?'jab':'burst',j%3?.26:.35,1.52+.18*Math.sin(j*3.74));
-        if(j%10===5)at(t,'crush',.47,1.35);
+        const radial=m.id==='radial';
+        at(t,j%2?'salvoB':'salvoA',(j%5?.36:.51)*(radial?.82:1),
+           (radial?1.19:.94)+.057*Math.sin(j*3.74));
       }
     }
   }else if(m.effect==='stampede'){

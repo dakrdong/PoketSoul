@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "project": "PoketSoul",
+  "scope": "잿빛 성소의 3D·스프라이트 전투와 보관 음원. 경로는 이 파일 기준이다.",
+  "guide": "https://github.com/zaffre001/synthdive/blob/main/docs/composition/project-audio.md",
+  "renderer": "SynthDive 646085d287668636a51b1bff9b4af6686e0644ad",
+  "references": {
+    "music": {"context": "music/context.json", "version": "dive-1"},
+    "combat": {"context": "combat/context.json", "version": "dive-1"}
+  },
+  "decisions": [
+    {"scope":"제작", "basis":"사용자 요청", "rule":"사운드 용도와 장면을 먼저 파악하고 프로젝트별 오디오 가이드를 읽은 뒤 SynthDive로 제작한다."},
+    {"scope":"거북왕 전투", "basis":"사용자 피드백", "rule":"적 공격마다 나던 금속 패링 안내음을 넣지 않는다. 실제 패링 성공과 가드 불능 사전 경고는 별개다."},
+    {"scope":"거다이맥스", "basis":"사용자 요청", "rule":"변신 포효 이후 더 강한 메탈 연주로 넘어간다."}
+  ],
+  "observations": [
+    "게임이 쓰는 파일은 ../../src/sound.js의 import를 기준으로 찾는다. sounds 루트의 bgm-*는 보관본이다.",
+    "기본 재생 설정은 음악 0.7과 효과 0.85다. 잔향과 음악 감쇠가 게임 믹서에도 있으므로 단독 음원의 긴 잔향이 연타와 겹칠 수 있다."
+  ],
+  "proposals": [
+    {"scope":"근접전", "choice":"실사풍 접촉과 짧은 돌가루 소리", "compare":"빗나간 휘두르기와 적중의 첫 소리를 비교한다."},
+    {"scope":"거대형", "choice":"기계식 연사와 점차 조여드는 레이저", "compare":"메탈 드럼과 총성이 함께 들릴 때 패링 성공, 피격, 다음 공격 예고를 구별한다."}
+  ],
+  "checks": [
+    {"version":"dive-1", "result":"기존 69개와 신규 4개를 디코딩했다. 최고 -2.38 dBTP. 12개 반복점의 앞뒤를 이어서 청취했다. 현재 게임 연결 63개, 별도 보관 10개.", "evidence":"../../artifacts/sound-RmCGNb/delivered.json"},
+    {"version":"dive-1", "result":"인앱 브라우저에서 일제·전방위·레이저 전환을 실행했다. 전투·거대형·전역기·패링 관련 테스트 40개 통과.", "evidence":"../../artifacts/sound-RmCGNb/battle.log"},
+    {"version":"dive-1", "result":"같은 12초의 전투 이벤트를 Web Audio로 구판·신판·배경음 단독·효과음 단독으로 렌더했다. 비교본의 구판은 0.8dB 감쇠했다.", "evidence":"../../artifacts/sound-RmCGNb/comparison.mp3"},
+    {"pending":"사용자 선호, 모바일 스피커, 장시간 반복 전투, 보관본을 포함한 모든 소리의 전체 길이 개별 청취"}
+  ]
+}

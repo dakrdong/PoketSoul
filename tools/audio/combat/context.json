@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "source": "project",
+  "project": "PoketSoul",
+  "cue": "전투 효과음",
+  "scene": {
+    "goal": "플레이어가 발사와 적중, 회피와 패링 성공, 충전과 방출을 소리로 구분한다.",
+    "facts": ["연사는 3초 동안 30발이며 타격 기회는 3번이다. 레이저는 3초간 조준 후 1.15초간 이동한다."],
+    "constraints": ["빗나간 탄에 피격음을 넣지 않는다. 패링 성공은 금속성, 가드 불능 예고는 낮은 흡입음으로 구분한다."],
+    "playback": "../../../src/cue-sheet.js"
+  },
+  "renderer": "../synthdive_mix.py",
+  "versions": [
+    {"id":"base","source":"5a43e62","observation":"연사에 잽과 전기 폭발음을 사용했고 명중과 관계없이 정해진 시점에 충격음이 났다."},
+    {"id":"dive-1","score":"../dive_scores.py","audio":"../../../sounds","change":"실사풍 폴리, 사격 두 종류, 조준과 발사 전용 음원. 전방위 사격은 좌우 이동과 더 높은 음정으로 구별한다."}
+  ],
+  "rounds": [
+    {"version":"dive-1","result":"첫 시안의 무거운 발소리를 줄이고, 마시는 소리와 회복음을 분리했다. 거대형 믹스에서 사격 도중 패링이 구분됐고 조준과 발사는 한 번씩 재생됐다. 장시간 반복 피로는 미확인이다."}
+  ],
+  "current": {"accepted":null,"resume_from":"dive-1","scope":"로컬 적용, 사용자 청취 전","keep":["발사와 피격 분리","시간 배율을 따르는 조준"],"avoid":["공격마다 울리는 패링 안내음"]}
+}

@@ -4,6 +4,11 @@
 import {cueSheet} from './cue-sheet.js';
 import giant from '../sounds/temple/titan.mp3';
 import roar from '../sounds/temple/roar.mp3';
+import salvoA from '../sounds/temple/salvo-a.mp3';
+import salvoB from '../sounds/temple/salvo-b.mp3';
+import focus from '../sounds/temple/focus.mp3';
+import beam from '../sounds/temple/beam.mp3';
+import jet from '../sounds/jet.mp3';
 import battle from '../sounds/temple/salt.mp3';
 import fury from '../sounds/temple/gale.mp3';
 import field from '../sounds/temple/vigil.mp3';
@@ -63,7 +68,7 @@ import torrent from '../sounds/temple/pressure.mp3';
 import shelter from '../sounds/temple/sea-foam.mp3';
 
 const music={giant,field,battle,fury,victory,defeat};
-const effects={roar,undertow,rampart,torrent,shelter,barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
+const effects={salvoA,salvoB,focus,beam,jet,roar,undertow,rampart,torrent,shelter,barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
   jab,lob,lock,parry,roll,shatter,slam,spin,splash,stagger,step1,step2,step3,surge,swing1,swing2,swipe,tail,thud,thunder,tired,topple,warn,wave,zap1,zap2};
 // Loops carry this much periodic padding at both ends. Any point inside it
 // joins cleanly, whatever delay the decoder leaves in front.
@@ -111,7 +116,7 @@ export function battleSound(settings){
   let ctx,master,tune,fx,duck,current,wanted='field',loops=new Map(),later=[],muted=false;
   const buffers=new Map(),recent=new Map();
   let room,waterFilter,pressure;
-  let lastMove,lastBeat=0,braced=false;
+  let lastMove,lastBeat=0,braced=false,lastStep=0;
   function open(){
     if(ctx){if(ctx.state==='suspended'&&!muted)ctx.resume();return;}
     ctx=new AudioContext({latencyHint:'interactive'});
@@ -188,15 +193,16 @@ export function battleSound(settings){
     }
     side.pan.value=Math.max(-.8,Math.min(.8,pan));
     source.connect(g).connect(side).connect(fx);
-    if(!['step1','step2','step3','lock','shelter','rampart'].includes(name))side.connect(room);
+    if(!['step1','step2','step3','lock','shelter','rampart','salvoA','salvoB'].includes(name))side.connect(room);
     source.start();
     if(tail)source.stop(now+tail);
   }
-  // The two long water recordings follow simulation time, including
+  // Long attack recordings follow simulation time, including
   // deliberate slow motion, hit holds, and an audio context unlocked late.
-  function waterBed(w,phase,near,pan,speed){
-    const name=phase==='deluge'?'undertow':phase==='torrent'?'torrent':null;
-    const age=name?w.clock.time-(name==='torrent'?w.flood.impact:0):0;
+  function attackBed(w,phase,near,pan,speed){
+    const name=phase==='deluge'?'undertow':phase==='torrent'?'torrent':
+      phase==='zero'?'focus':phase==='laser'?'beam':null;
+    const age=name?w.clock.time-(name==='torrent'?w.flood.impact:name==='beam'?w.clock.move.release:0):0;
     const rate=name==='undertow'?.816:1;
     if(pressure&&(name!==pressure.name||age<pressure.age-.05||!name)){
       pressure.gain.gain.setTargetAtTime(0,ctx.currentTime,.044);
@@ -210,16 +216,17 @@ export function battleSound(settings){
       source.buffer=b;
       source.connect(gain).connect(side).connect(waterFilter);
       source.playbackRate.value=rate*speed;
-      gain.gain.value=.01;
+      gain.gain.value=name==='beam'?.92*near:.01;
       source.start(0,age*rate);
       pressure={source,gain,side,name,age};
     }
-    const safe=w.flood.covered,jet=name==='torrent',now=ctx.currentTime;
+    const jet=name==='torrent',safe=jet&&w.flood.covered,now=ctx.currentTime;
     pressure.source.playbackRate.setTargetAtTime(rate*speed,now,.012);
     pressure.age=age;
     waterFilter.frequency.setTargetAtTime(safe&&jet?1650:16200,now,.05);
     pressure.side.pan.setTargetAtTime(pan,now,.065);
-    pressure.gain.gain.setTargetAtTime((jet?safe?.69:1.06:.94)*near,now,.028);
+    const level=jet?(safe?.69:1.06):name==='focus'?.74:.94;
+    pressure.gain.gain.setTargetAtTime(level*near,now,.028);
   }
   function loop(name,on,gain=1,pan=0){
     let l=loops.get(name);
@@ -227,13 +234,12 @@ export function battleSound(settings){
       if(l){l.gain.gain.setTargetAtTime(0,ctx.currentTime,.06);l.source.stop(ctx.currentTime+.4);loops.delete(name);}
       return;
     }
-    // Keep the turbulent middle of the jet. Its attack is played once
-    // by the muzzle cue, and must not repeat on a long sweep.
-    const buffer=buffers.get(name==='jet'?'torrent':name);
+    // Jet has its own seamless loop. The muzzle attack plays once.
+    const buffer=buffers.get(name);
     if(!ctx||!(buffer instanceof AudioBuffer))return;
     if(!l){
       const source=ctx.createBufferSource(),g=ctx.createGain(),side=ctx.createStereoPanner();
-      source.buffer=buffer;source.loop=true;source.loopStart=name==='jet'?.54:padding*.9;source.loopEnd=source.loopStart+hum;
+      source.buffer=buffer;source.loop=true;source.loopStart=padding*.9;source.loopEnd=source.loopStart+hum;
       g.gain.value=0;
       source.connect(g).connect(side).connect(fx);
       if(name==='charge')source.playbackRate.value=.74;
@@ -252,7 +258,7 @@ export function battleSound(settings){
       muted=value;
       if(ctx)value?ctx.suspend():ctx.resume();
     },
-    clear(){later.length=0;lastMove=null;lastBeat=0;braced=false;for(const name of [...loops.keys()])loop(name,false);if(pressure)waterBed(null,'',0,0,1);},
+    clear(){later.length=0;lastMove=null;lastBeat=0;braced=false;for(const name of [...loops.keys()])loop(name,false);if(pressure)attackBed(null,'',0,0,1);},
     react(events,player,boss,az,turtle,speed=1){
       if(!ctx)return;
       const dx=boss?boss.position.x-player.position.x:0,dz=boss?boss.position.z-player.position.z:0,gap=Math.hypot(dx,dz);
@@ -281,7 +287,7 @@ export function battleSound(settings){
         case 'whiff':hit('swipe',.29,1.33);break;
         case 'rampart':hit('rampart',.89);dip(.56,.24);break;
         case 'shelter':hit('shelter',.85);break;
-        case 'parry':hit('parry',.65,.89);hit('clang',.39,1.04,pan);hit('thud',.74,.72);dip(.22,.32);break;
+        case 'parry':hit('parry',.91,.97,pan*.28);hit('thud',.58,.76);dip(.22,.32);break;
         case 'hurt':hit(e.heavy?'crush':'hurt',e.heavy?.83:.71,e.heavy?.85:.94,pan*.4);if(e.heavy)dip(.4,.3);break;
         case 'block':hit('block',.95);break;
         case 'shatter':hit('shatter',1);dip(.4,.3);break;
@@ -291,7 +297,11 @@ export function battleSound(settings){
         case 'roll':hit('roll',.65);break;
         case 'hop':hit('hop',.65);break;
         case 'land':hit('thud',.55,1.3);break;
-        case 'step':if(turtle){hit('bstep',.48);break;}hit('step'+(1+Math.floor(Math.random()*3)),e.run?.40:.22,e.run?1.1:1);break;
+        case 'step':
+          if(turtle){hit('bstep',.48);break;}
+          lastStep=(lastStep+1+Math.floor(Math.random()*2))%3;
+          hit('step'+(1+lastStep),e.run?.32:.19,e.run?1.1:1);
+          break;
         case 'drink':hit('drink',.8);break;
         case 'heal':hit('heal',.7);break;
         case 'burst':hit('burst',.85);break;
@@ -306,6 +316,12 @@ export function battleSound(settings){
           if(name==='roar'){hit('roar',1.18,.94,pan);dip(.48,.89);continue;}
           if(name==='torrent'){dip(.22,.84);continue;}
           else if(name==='warn')dip(.51,.25);
+          if(name==='salvoA'||name==='salvoB'){
+            const time=t-e.move.release;
+            const spread=e.move.id==='radial'?.41*Math.sin(time*6.28):name==='salvoA'?-.11:.11;
+            hit(name,gain*near,rate,pan+spread);
+            continue;
+          }
           if(name==='cannon'){
             hit('torrent',.76*gain*near,rate*1.13,pan,.63);
             hit('cannon',.32*gain*near,rate*.79,pan);
@@ -332,7 +348,7 @@ export function battleSound(settings){
         return;
       }
       const w=boss?.water,phase=w?.active&&w.clock.time>=0?w.clock.phase:'';
-      waterBed(w,phase,near,pan,speed);
+      attackBed(w,phase,near,pan,speed);
       loop('jet',phase==='curtain'||phase==='pump'||phase==='rise'&&!!w.shell,(phase==='pump'?.49:.31)*near,pan);
       loop('spin',phase==='spin'||phase==='vortex',.42*near,pan);
       loop('charge',player.combat.charging,.17);

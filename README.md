@@ -104,5 +104,5 @@ npm.cmd start
 
 - [AutoSprite 시트 제작 당시의 전투 규칙과 검수 방법](tools/autosprite/README.md)
 - [스프라이트 제작 가이드와 초기 ComfyUI 실험 기록](SPRITE_PIPELINE.md)
-- [새 음원](sounds/temple)은 Sound로 만든 관현악과 물·석재 효과음을 필드, 전투, 격노, 승리, 패배, 소용돌이, 분사, 돌벽, 물보라에 맞춰 아홉 파일로 편집했습니다. 거다이맥스에는 Sound로 만든 메탈 연주곡과 포효를 [별도 편집](tools/audio/gmax-mix.py)해 추가했습니다. [전투 사운드](src/sound.js)는 기존 근접 타격음에 공간 잔향을 더하고, 전역기 시전 속도와 엄폐 상태를 분사음에 반영합니다.
-- [편집 스크립트](tools/audio/temple-mix.py)는 NumPy, FFmpeg와 로컬 원본 `temple.wav`, `surgeSave.wav`를 사용합니다. `python3 tools/audio/temple-mix.py <원본 폴더> <새 출력 폴더>`로 실행합니다. 게임 빌드에는 완성된 MP3만 필요합니다.
+- [사운드](tools/audio/audio-context.json)는 [SynthDive](https://github.com/zaffre001/synthdive)로 제작합니다. Sound로 만든 [관현악과 물·돌 소리](tools/audio/temple-mix.py), [메탈과 포효](tools/audio/gmax-mix.py) 원본에 [장면별 악기와 효과음](tools/audio/dive_scores.py)을 더했습니다. [전투 재생 코드](src/sound.js)가 보스의 충전·분사·레이저 시점과 엄폐 여부를 처리합니다.
+- [믹싱 스크립트](tools/audio/synthdive_mix.py)는 SynthDive, NumPy, SciPy와 FFmpeg가 필요합니다. `python tools/audio/synthdive_mix.py <5a43e62 시점의 sounds 폴더> <새 출력 폴더>`로 실행합니다. 원본 WAV가 있으면 `--masters <관현악> <물과 돌> <메탈> <포효>`를 지정합니다. 특정 소리만 만들 때는 `--only parry`처럼 파일명을 확장자 없이 넣습니다. 게임 빌드에는 완성된 MP3만 필요합니다.

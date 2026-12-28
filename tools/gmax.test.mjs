@@ -218,9 +218,14 @@ for(const id of ['salvo','radial']){
     }
     assert.deepEqual(c.w.contacts,['parry','parry','parry']);
     assert.equal(c.p.hp,100);
-    const sounds=cueSheet(m).filter(([,name])=>name==='jab'||name==='burst');
+    const sounds=cueSheet(m).filter(([,name])=>name==='salvoA'||name==='salvoB');
     assert.equal(sounds.length,30);
     assert.ok(sounds.every(([at])=>at>=m.release&&at<m.stop));
+    sounds.forEach(([at,name],i)=>{
+      assert.equal(name,i%2?'salvoB':'salvoA');
+      assert.ok(Math.abs(at-m.release-i*.1)<1e-8);
+    });
+    assert.ok(!cueSheet(m).some(([,name])=>['jab','burst','crush'].includes(name)));
   });
 }
 test('일제 사격의 조준을 벗어나면 빗나가며 전방위는 뒤에서도 맞는다',()=>{

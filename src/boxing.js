@@ -46,7 +46,7 @@ export function moveBoxing(w){
     const {yaw,turn}=w.boxTurn;
     w.boss.yaw=yaw+turn*MathUtils.smoothstep(w.clock.time-w.boxing.pivot,0,.21);
   }
-  const d=travel(w,w.clock.time);
+  const d=travel(w,w.clock.time)*w.scale;
   w.boss.position.copy(w.origin);
   w.boss.position.x+=d*Math.sin(w.boss.yaw);
   w.boss.position.z+=d*Math.cos(w.boss.yaw);
@@ -82,10 +82,12 @@ export function boxingRange(w,player,i){
   const {event,at}=w.boxing.strikes[i];
   // The lowered boss glove is centred at .81–.84, plus its lower rim.
   if((event==='jab'||event==='cross')&&player.height>1)return false;
-  if(event==='low')return boxingContains(event,0,w.boss.position.distanceTo(player.position),player.height);
-  const dx=player.position.x-w.origin.x,dz=player.position.z-w.origin.z;
+  if(event==='low')return boxingContains(event,0,w.boss.position.distanceTo(player.position)/w.scale,player.height);
   const s=Math.sin(w.boss.yaw),c=Math.cos(w.boss.yaw);
-  const x=dx*c-dz*s,z=dx*s+dz*c-travel(w,at);
+  const d=travel(w,at)*w.scale,tx=w.origin.x+d*s,tz=w.origin.z+d*c;
+  const clip=w.giant?Math.min(1,8.4/Math.max(.01,Math.hypot(tx,tz))):1;
+  const dx=player.position.x-tx*clip,dz=player.position.z-tz*clip;
+  const x=(dx*c-dz*s)/w.scale,z=(dx*s+dz*c)/w.scale;
   // Include the portion swept by the rolling shell, but never the rear.
   const back=event==='tumble'?travel(w,2.65)-travel(w,at):0;
   return boxingContains(event,x,z,player.height,back);

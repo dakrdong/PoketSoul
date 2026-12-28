@@ -2,15 +2,19 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {packModel} from './pack-model.mjs';
+import {bindGiant} from '../src/gmax-rig.js';
 import {DataTexture} from 'three';
 
 const models=['blastoise-actionmesh-game.glb','pikachu-actionmesh-game.glb'];
-test('배포용 GLB 두 개만 유지하고 각 파일을 단일 HTML에 한 번씩 포함한다',async()=>{
-  assert.deepEqual((await readdir('models')).filter(f=>f.endsWith('.glb')).sort(),models);
+const giant='blastoise-gmax-game.glb';
+const shipped=[...models,giant].sort();
+test('게임용 모델 세 개를 무손실 압축해 단일 HTML에 한 번씩 포함한다',async()=>{
+  assert.deepEqual((await readdir('models')).filter(f=>f.endsWith('-game.glb')).sort(),shipped);
   const page=await readFile('index.html','utf8');
   assert.ok(Buffer.byteLength(page)<100*1024*1024);
-  for(const file of models){
-    const key=(await readFile('models/'+file)).subarray(0,384).toString('base64');
+  for(const file of shipped){
+    const key=(await packModel('models/'+file)).subarray(0,384).toString('base64');
     const offset=page.indexOf(key);
     assert.ok(offset>=0,file);
     assert.equal(page.indexOf(key,offset+1),-1,file);
@@ -20,11 +24,15 @@ test('배포용 GLB 두 개만 유지하고 각 파일을 단일 HTML에 한 번
   assert.match(sprite,/searchParams\.set\('sprite','1'\)/);
 });
 
-for(const file of models){
+let normal;
+for(const file of [...models,giant]){
   const bytes=await readFile('models/'+file);
   const loader=new GLTFLoader().register(()=>({name:'geometry-only',async loadTexture(){return new DataTexture();}}));
   const {scene,animations,parser}=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
-  const mesh=scene.getObjectByProperty('isSkinnedMesh',true);
+  const mesh=file===giant?bindGiant(scene.getObjectByProperty('isMesh',true).geometry,normal,normal.material)
+    :scene.getObjectByProperty('isSkinnedMesh',true);
+  if(file===models[0])normal=mesh;
+  if(file===giant)assert.ok(mesh.geometry.index.count/3<=38000);
   const {skinIndex,skinWeight,position,uv}=mesh.geometry.attributes;
   const joints=mesh.skeleton.bones.slice(1);
   test(file+' 모든 스킨 정점이 유효한 관절과 텍스처 좌표에 연결된다',()=>{

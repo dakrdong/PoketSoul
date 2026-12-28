@@ -5,6 +5,10 @@
 // near/far is the gap in metres at which the opening hit can connect.
 // breaker attacks go through a held guard, wide ones cover the back.
 export const menu={
+  salvo:   {near:0,far:Infinity,weight:1.55,giantOnly:true},
+  radial:  {near:0,far:Infinity,weight:1.2,wide:true,giantOnly:true},
+  laser:   {near:0,far:Infinity,weight:1.45,breaker:true,grand:true,giantOnly:true},
+  stampede:{near:0,far:Infinity,weight:1.75,giantOnly:true},
   deluge:  {near:0,far:Infinity,grand:true,scripted:true},
   boxing:  {near:0,far:2.35,weight:3.2},
   shell:   {near:0,far:3.0,weight:2.0,breaker:true,wide:true},
@@ -37,6 +41,7 @@ export class BossMind{
     this.awake=false;
     this.phase=1;
     this.enraged=false;
+    this.giant=false;
     this.plan=null;
     this.recent=[];
     this.waited=0;
@@ -61,7 +66,7 @@ export class BossMind{
     this.hits=boss.hits;
     if(!this.awake&&(boss.hp<boss.maxHp||boss.position.distanceTo(player.position)<=wakeRange))this.awake=true;
     if(this.phase===1&&boss.hp>0&&boss.hp<=boss.maxHp*enrageAt)this.phase=2;
-    this.pendingFlood=boss.hp>0&&this.deluges<floodThresholds.length&&
+    this.pendingFlood=!this.giant&&boss.hp>0&&this.deluges<floodThresholds.length&&
       boss.hp<=boss.maxHp*floodThresholds[this.deluges];
   }
   weigh(id,gap,behind){
@@ -81,7 +86,7 @@ export class BossMind{
     return w;
   }
   choose(gap,behind=false,only=null){
-    const ids=Object.keys(menu).filter(id=>!menu[id].scripted&&this.moves[id]&&(!only||only(menu[id])));
+    const ids=Object.keys(menu).filter(id=>(this.giant?(menu[id].giantOnly||id==='boxing'||id==='iron'):!menu[id].giantOnly)&&!menu[id].scripted&&this.moves[id]&&(!only||only(menu[id])));
     const weights=ids.map(id=>this.weigh(id,gap,behind));
     let roll=this.random()*weights.reduce((a,b)=>a+b,0);
     const i=weights.findIndex(w=>(roll-=w)<0);
@@ -89,6 +94,7 @@ export class BossMind{
   }
   take(id){
     this.plan={id,...menu[id]};
+    if(this.giant&&id!=='stampede')this.plan.far*=2;
     this.waited=0;
     this.noticed=false;
   }
@@ -96,6 +102,11 @@ export class BossMind{
   // Returns the length of the pause in seconds.
   rest(gap,behind){
     const {rest:[low,high],chain}=this.tempo;
+    if(this.giant){
+      const next=this.practice?.shift()??(!this.recent.length?'stampede':this.choose(gap*.5,behind));
+      this.take(next);
+      return this.recent.length?.48:.1;
+    }
     if(this.phase===2&&!this.enraged){
       this.enraged=true;
       this.take('surf');
@@ -114,6 +125,7 @@ export class BossMind{
   // Returns the move to start, or null to keep waiting.
   ready(gap,angle){
     if(!this.awake)return null;
+    if(this.giant&&!this.plan)this.rest(gap,false);
     if(!this.plan)this.rest(gap,Math.abs(angle)>2);
     const {far}=this.plan;
     const late=this.waited>this.tempo.patience;
@@ -151,7 +163,7 @@ export class BossMind{
       return;
     }
     // An open bottle is an invitation. Decide once per swallow.
-    if(player.drink&&!this.noticed&&!this.plan?.scripted){
+    if(!this.giant&&player.drink&&!this.noticed&&!this.plan?.scripted){
       this.noticed=true;
       if(this.random()<read){
         const id=gap<3.2?'boxing':'twin';
@@ -161,6 +173,7 @@ export class BossMind{
       }
     }else if(!player.drink)this.noticed=false;
     const plan=this.plan??menu.twin;
+    if(this.giant&&plan.giantOnly){this.speed=0;return;}
     const close=Math.max(boss.clearance+.12,plan.far===Infinity?0:plan.far-.35);
     let want=0;
     if(gap>close&&Math.abs(angle)<.9)want=speed*Math.min(1,(gap-close)/.5+.25);

@@ -1,3 +1,5 @@
+import {arsenal,fireEvent,fireAdvance,fireLead,counterFire} from './gmax-fire.js';
+import {growth,stampede,giantThreshold,startGrowth,giantEvent,advanceGiant,rushArrival} from './gmax.js';
 import {MathUtils,Vector3} from 'three';
 import {blastoiseScore,compileScore,marchAt,PatternClock} from './boss-patterns.js';
 import {parryWindow} from './practice-orbs.js';
@@ -38,11 +40,14 @@ export class WaterCannon{
     this.clearVolley();
   }
   // Hand the choice of attack to the mind. Drills keep the written order.
-  think(random=Math.random){
+  think(random=Math.random,allowGiant=true){
+    this.allowGiant=allowGiant;
+    this.field=new SealField();
     const {catalog}=score,moves=Object.fromEntries(catalog);
     const box=moves.boxing;
     // The branch is still fixed before the first frame of the shared tell.
     Object.defineProperty(moves,'boxing',{enumerable:true,get:()=>random()<.5?box.roll:box.spin});
+    Object.assign(moves,arsenal,{stampede});
     this.mind=this.clock.mind=new BossMind(moves,random);
     this.boss.hp=this.boss.maxHp=duelHealth;
     this.reset();
@@ -57,6 +62,8 @@ export class WaterCannon{
     this.boxTurn=null;
     this.lowLead=this.lowHitAt=this.lowParryAt=null;
     this.ironCaught=false;
+    this.fire=this.ports=null;
+    this.lane=this.turnIndex=this.turnArc=null;
     this.ironShield=null;
     this.waveGap=[0,0];
     this.surfContact=this.surfShield=null;
@@ -71,6 +78,12 @@ export class WaterCannon{
     this.shells.length=0;
   }
   get active(){return !this.disabled&&this.boss.hp>0&&!this.boss.stun;}
+  get giant(){return !!this.mind?.giant;}
+  get zoom(){return this.growing?MathUtils.smoothstep(this.clock.time,0,2.38):Number(this.giant);}
+  get growing(){return this.clock.move===growth;}
+  get artillery(){return !!this.clock.move.artillery;}
+  get rushing(){return this.clock.move===stampede;}
+  get scale(){return this.growing?1+MathUtils.smoothstep(this.clock.time,.84,2.62):this.giant?2:1;}
   get far(){return this.clock.move.effect==='barrage';}
   get shell(){return this.clock.move.shell;}
   get hydro(){return this.clock.move.hydro;}
@@ -99,7 +112,7 @@ export class WaterCannon{
   get slamTime(){return this.clock.time-(this.clock.move.slam??Infinity);}
   get canRollOut(){return this.active&&this.far&&!!this.parry&&!this.shells[0]?.result;}
   get pose(){
-    if(this.shell||this.hydro||this.iron||this.surf||this.boxing)return 0;
+    if(this.giant||this.shell||this.hydro||this.iron||this.surf||this.boxing)return 0;
     const t=this.clock.time-this.clock.move.release;
     if(this.far){
       const last=this.shells.at(-1);
@@ -120,7 +133,9 @@ export class WaterCannon{
     return x*Math.sin(player.yaw)+z*Math.cos(player.yaw)>=.5*Math.hypot(x,z);
   }
   incoming(player){
-    if(this.flood)return false;
+    if(this.growing||this.flood)return false;
+    if(this.artillery)return this.active&&fireLead(this,player)<=parryWindow+1e-9;
+    if(this.rushing)return this.active&&rushArrival(this,player)-this.clock.time<=parryWindow;
     const phase=this.clock.phase;
     if(this.surf)return this.active&&surfThreat(this,player)>=0;
     if(this.hydro)return this.active&&(phase==='signal'?!this.parry&&hydroRange(this,player):
@@ -147,6 +162,8 @@ export class WaterCannon{
   parryLead(player){
     if(!player.parryReady||!this.incoming(player))return null;
     const {move,time,cursor,phase}=this.clock;
+    if(this.artillery)return fireLead(this,player);
+    if(this.rushing)return Math.max(0,rushArrival(this,player)-time);
     let at=move.impact;
     if(this.surf){
       const pass=surfThreat(this,player);
@@ -162,7 +179,13 @@ export class WaterCannon{
   deflect(player,barrier=false){
     if(!this.incoming(player)||(barrier&&!this.frontal(player)))return false;
     const type=barrier?'guard':'tail';
-    if(this.surf){
+    if(this.artillery){
+      if(barrier&&this.clock.move.breaker)return false;
+      counterFire(this,player);
+    }else if(this.rushing){
+      this.lane.at=rushArrival(this,player);
+      this.lane.parried=true;
+    }else if(this.surf){
       deflectSurf(this,player);
       this.parry=type;
     }else if(this.shell||this.iron||this.boxing){
@@ -307,8 +330,10 @@ export class WaterCannon{
   }
   advance(player,dt,charging=false){
     const {boss,clock,mind}=this;
-    if(!this.disabled&&boss.hp>0)this.field.advance(dt,player,boss,charging);
+    if(!this.disabled&&boss.hp>0&&!this.giant)this.field.advance(dt,player,boss,charging);
     mind?.watch(boss,player,dt);
+    if(mind&&this.allowGiant&&!mind.giant&&!this.disabled&&boss.hp>0&&boss.hp<=boss.maxHp*giantThreshold)
+      startGrowth(this,player);
     if(!this.active){this.reset();return;}
     if(mind&&player.dead&&clock.time<0){mind.speed=0;return;}
     clock.advance(dt,(event,move,i)=>{
@@ -320,6 +345,10 @@ export class WaterCannon{
           if(mind)mind.deluges++;
         }
         if(this.hydro||this.surf||this.boxing)this.origin.copy(boss.position);
+      }else if(move.artillery){
+        fireEvent(this,player,event,i,returnDamage);
+      }else if(move===growth||move===stampede){
+        giantEvent(this,player,event,i,returnDamage);
       }else if(move.deluge){
         // The jet samples the live cover after movement on every simulation step.
       }else if(move.boxing){
@@ -363,6 +392,8 @@ export class WaterCannon{
     },boss.position.distanceTo(player.position),mind?bearing(boss,player):0);
     if(!clock.move.deluge)this.flood=null;
     if(this.roaming)mind.roam(boss,player,clock,dt);
+    else if(this.artillery)fireAdvance(this,player,returnDamage);
+    else if(this.growing||this.rushing)advanceGiant(this,player,returnDamage);
     else if(this.flood){
       this.flood.trace(player.position,clock.time);
       if(clock.time<this.flood.stop)boss.yaw=facing(boss.position,player.position);
@@ -387,6 +418,7 @@ export class WaterCannon{
       else boss.position.lerpVectors(this.origin,this.end,this.diveProgress);
     }
     else if(this.shell&&clock.time<this.shell.launch)this.slideAfterSweep(player);
+    if(this.giant&&(this.iron||this.boxing))boss.position.clampLength(0,8.4);
     if(this.far&&clock.time<clock.move.release)this.approach(player);
     if(clock.phase==='rush'){
       const u=1-this.remaining/(clock.move.impact-clock.move.release);

@@ -1,6 +1,7 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {basename,dirname,relative,resolve} from 'node:path';
+import {packModel} from './pack-model.mjs';
 import {build} from 'esbuild';
 import {PNG} from 'pngjs';
 
@@ -8,7 +9,7 @@ import {PNG} from 'pngjs';
 // A visitor then downloads only the views in use instead of one huge page.
 const web=process.argv.includes('--web')&&process.argv[process.argv.indexOf('--web')+1];
 const image=web?'file':'dataurl',binary=web?'file':'binary';
-const combatRigs=['pikachu-actionmesh-game.glb','blastoise-actionmesh-game.glb'];
+const combatRigs=['pikachu-actionmesh-game.glb','blastoise-actionmesh-game.glb','blastoise-gmax-game.glb'];
 
 // Split the packed sheet at build time. A phone only has to sample
 // one pitch at a time, with no 8192-wide live texture.
@@ -53,6 +54,12 @@ async function webp(png){
 const gameImages={
   name:'game-images',
   setup(builder){
+    builder.onResolve({filter:/-game\.glb$/},({path,resolveDir})=>({
+      path:resolve(resolveDir,path)+'.pack',namespace:'packed-rig'
+    }));
+    builder.onLoad({filter:/\.pack$/,namespace:'packed-rig'},async({path})=>({
+      contents:await packModel(path.slice(0,-5)),loader:binary
+    }));
     builder.onResolve({filter:/\.png(\?view=[0-3])?$/},({path,resolveDir})=>{
       const [name,view]=path.split('?view=');
       const file=relative('',resolve(resolveDir,name)).replaceAll('\\','/');
@@ -89,8 +96,8 @@ async function writeSite(){
   const assets=bundle.outputFiles.filter(f=>basename(dirname(f.path))==='assets');
   const entry=basename(bundle.outputFiles.find(f=>/^app-.*\.js$/.test(basename(f.path))).path);
   const [hero,boss]=combatRigs.map(file=>{
-    const output=assets.find(f=>basename(f.path).startsWith(file.slice(0,-4)+'-')&&f.path.endsWith('.glb'));
-    if(!output||Buffer.from(output.contents.subarray(0,4)).toString()!=='glTF')throw new Error('게임 모델 누락: '+file);
+    const output=assets.find(f=>basename(f.path).startsWith(file+'-')&&f.path.endsWith('.pack'));
+    if(!output||output.contents[0]!==31||output.contents[1]!==139)throw new Error('게임 모델 누락: '+file);
     return './assets/'+basename(output.path);
   });
   const loader=`
@@ -145,5 +152,5 @@ ${visits}`);
     await writeFile(resolve(web,dest),contents);
   }
   const mb=files=>(files.reduce((sum,f)=>sum+f.contents.length,0)/1e6).toFixed(1)+'MB';
-  console.log('웹',web,entry,'게임 모델',mb(assets.filter(f=>f.path.endsWith('.glb'))),'전체',mb(bundle.outputFiles));
+  console.log('웹',web,entry,'게임 모델',mb(assets.filter(f=>f.path.endsWith('.pack'))),'전체',mb(bundle.outputFiles));
 }

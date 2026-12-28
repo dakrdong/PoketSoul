@@ -67,11 +67,11 @@ export function moveIron(w){
 }
 
 export function ironRange(w,player,i){
-  if(w.clock.move.counter)return player.position.distanceToSquared(w.boss.position)<=w.iron.radius**2;
+  if(w.clock.move.counter)return player.position.distanceToSquared(w.boss.position)<=(w.iron.radius*w.scale)**2;
   const center=i?w.boss.position:w.end;
   const dx=player.position.x-center.x,dz=player.position.z-center.z;
   const s=Math.sin(w.boss.yaw),c=Math.cos(w.boss.yaw);
-  const z=dx*s+dz*c,x=dx*c-dz*s;
+  const z=(dx*s+dz*c)/w.scale,x=(dx*c-dz*s)/w.scale;
   return boxingContains(i?'slap':'bash',x,z,player.height,i?0:-.1);
 }
 

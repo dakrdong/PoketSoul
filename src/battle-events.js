@@ -18,7 +18,7 @@ function read(p,boss){
 }
 
 // Contacts heavy enough to be felt through the ground, whoever they hit.
-const heft={cyclone:.56,curtain:0,pump:0,wave:0,whirl:.12,fall:.22,slam:.62,crash:.85,slap:.45,jab:0,cross:.3,tumble:.5,shoulder:.25,hook:.12,tail:.3};
+const heft={ignite:.74,extinguish:.3,burst:.18,shove:.82,roar:.96,dash:.48,stop:.74,knee:.41,cyclone:.56,curtain:0,pump:0,wave:0,whirl:.12,fall:.22,slam:.62,crash:.85,slap:.45,jab:0,cross:.3,tumble:.5,shoulder:.25,hook:.12,tail:.3};
 function weigh(move,event){
   if(move.deluge&&event==='impact')return .94;
   if(event==='impact')return move.surf?.95:move.hydro?.55:move.iron?.6:move.shell?.3:move.effect==='barrage'?.5:.28;

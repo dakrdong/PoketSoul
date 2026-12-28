@@ -1,4 +1,4 @@
-# PoketSoul 작업 인수인계 · 2026년 12월 26일
+# PoketSoul 작업 인수인계 · 2026년 12월 27일
 
 [피카츄 대결](https://dakrdong.github.io/PoketSoul/) · [거북왕 직접 플레이](https://dakrdong.github.io/PoketSoul/?hero=blastoise) · [2D 스프라이트판](https://dakrdong.github.io/PoketSoul/sprite.html) · [피카츄 0.25배속](https://dakrdong.github.io/PoketSoul/?speed=0.25) · [거북왕 0.25배속](https://dakrdong.github.io/PoketSoul/?hero=blastoise&speed=0.25)
 
@@ -29,9 +29,9 @@
 
 | 범위 | 현재 기준 |
 | --- | --- |
-| 모델 | [피카츄 36개 클립](../models/pikachu-actionmesh-game.glb), [거북왕 21개 클립](../models/blastoise-actionmesh-game.glb). 클립 수에는 대기와 이동 등도 포함된다. |
+| 모델 | [피카츄 36개 클립](../models/pikachu-actionmesh-game.glb), [거북왕 21개 클립](../models/blastoise-actionmesh-game.glb). 클립 수에는 대기와 이동 등도 포함된다. [거다이맥스](../models/blastoise-gmax-game.glb)는 [몸을 움직이는 뼈 8개](../src/gmax-rig.js)와 [포신 회전축 16개](../src/gmax-ports.js)를 쓴다. |
 | 모션 | [피카츄](../src/actionmesh-field.js)와 [거북왕](../src/blastoise-field.js)의 동작 선택, [재생과 혼합](../src/actionmesh-playback.js), [타이밍](../src/actionmesh-timing.js) |
-| 렌더링 | [잿빛 성소](../src/ashen-court.js), [3D 월드](../src/world3d.js), [피카츄 17색](../src/sprite-ink.js), [거북왕 21색](../src/blastoise-ink.js), [허수아비](../src/scarecrow3d.js). 도트 모드에서는 [휴대용 게임기풍 팔레트](../src/handheld.js)를 마지막에 적용한다. 셀 명암과 도트 해상도를 바꿔도 충돌 좌표는 유지된다. |
+| 렌더링 | [잿빛 성소](../src/ashen-court.js), [3D 월드](../src/world3d.js), [피카츄 17색](../src/sprite-ink.js), [거북왕 21색](../src/blastoise-ink.js), [허수아비](../src/scarecrow3d.js). [빛줄기·안개·번짐](../src/souls-air.js)을 더한 화면을 도트 해상도에서 완성한 뒤, 도트 폭이 고르게 유지되도록 실제 화면 픽셀(세로 최대 1440)로 확대한다. 도트 모드의 색은 [배경용과 캐릭터용 팔레트](../src/souls-palette.js)에서만 고른다. 카툰을 끄면 캐릭터는 팔레트를 거치지 않는다. 물체 종류는 색 버퍼의 알파값으로 구분하므로 새 재질은 `souls-air.js`의 표식 규칙을 따른다. 셀 명암과 도트 해상도를 바꿔도 충돌 좌표는 유지된다. |
 | 전투 효과 | [PixelFX](../vendor/pixelfx/LICENSE)로 그린 [도트별 깊이](../src/world-pixels.js)를 장면의 깊이와 비교한다. 물줄기는 구간별로, 파도는 삼각형별로 깊이를 보간한다. [전기 충전](../src/world-aura.js)과 [포신·주먹](../src/boxing-hand.js)은 월드 위치를 사용한다. [타격 궤적](../src/strike-geometry.js)을 월드 좌표로 그리고 [동적 광원](../src/battle-light.js) 중 가장 강한 6개까지 캐릭터와 바닥에 반영한다. 락온과 방어 불능 알림은 화면 앞에 유지한다. [두 겹으로 그리는 방식](../src/pixel-stage.js)은 2D판 전용이다. |
 | 소리 | [배경음과 효과음 제작](../README.md#제작-기록) · [재생과 전투 시점](../src/sound.js). 반복용 관현악은 양쪽에 0.12초씩 여유를 둔다. |
 | 조작 | [게임 진입과 카메라](../src/main.js), [마우스 고정과 해제](../src/mouse-look.js), [입력 안내와 옵션](../src/page.template) |
@@ -50,6 +50,12 @@
 
 ## 전투 규칙
 
+[3D 대결의 거다이맥스](BOSS_PATTERNS.md#거다이맥스)에서는 포신을 제외하고 발바닥부터 정수리까지 재서 몸 크기를 맞춘다. 물 캡슐이 불투명해진 1.93초에 두 모델의 키는 모두 6.63924m였다. 성장이 끝나면 기본 키의 두 배인 약 7.972m가 된다. [일반형](../src/hit-recoil.js)과 거대형 모두 실제 타격 위치로 진동 부위를 고정한다. [검사](../tools/gmax.test.mjs)에서 교체 시점의 높이와 부위별 반동, 돌진과 패링을 대조한다.
+
+로컬 빌드에서 `?pattern=gmax`로 변신부터 재생할 수 있다. 락온 중 거리를 좁히면 카메라가 올라간다. [렌더러](../src/world3d.js)는 피카츄의 깊이를 따로 읽어 앞을 가리는 거북왕 표면과 윤곽선을 함께 걷어 낸다. [근접 포격 연습](../index.html?pattern=arsenal&close=1)과 [반대 시점](../index.html?pattern=salvo&close=1&dir=4)에서 확인할 수 있다.
+
+인앱 브라우저에서 일반 대결과 변신, 세 번의 돌진, 두 형태의 피격, 근접 가림과 세 포격을 확인했다. 포격별로 초당 24장씩 총 410장을 검사해 2.5배 넘게 늘어난 변이 없었다. 다른 기기와 모든 시점 조합은 미확인이다.
+
 대결에서 피카츄의 체력은 100, 물약은 5개이고 한 번에 48을 회복한다. 거북왕의 체력은 3,200이며 절반이 되면 파도타기로 2페이즈에 들어간다. [고정 순서 연습](https://dakrdong.github.io/PoketSoul/?mind=0)과 [보스 패턴별 대응](BOSS_PATTERNS.md)을 활용한다.
 
 - 피카츄 기본 공격은 좌우 할퀴기, 회전 꼬리, 공중 올려치기, 급강하 착지 순서다. [현재 공격 정의](../src/attacks.js)에는 5타 뒤의 대지 방전까지 있다. 연계 단계별 전격 사거리는 발동 지점에서 1.80 / 2.25 / 2.65 / 3.20 / 3.50m다.
@@ -64,6 +70,9 @@
 - [음원 편집](../tools/audio/temple-mix.py)의 원본 두 개는 로컬 `artifacts/temple-sound-ht70OY/`에 있다. [게임용 파일](../sounds/temple) 9개를 청취했다. 근접 타격과 패링은 기존 소스를 다시 믹싱했다. 패링 안내음과 그에 따른 음량 감소를 제거했다. 기본 음량에서 일반 물대포와 전역기를 녹음해 확인했다. 전역기 검사 8개와 전투·깊이·시점 관련 검사 53개를 통과했다. 인앱 브라우저에서 문양 충전 68% 유지, 엄폐 시 체력 100, 직격 시 25를 확인했다.
 - [포신과 허리 회전](../src/turtle-aim.js)은 런타임 스킨에서 포신 전체를 한 축으로 묶고, [상하 추적](../src/actionmesh-playback.js)은 각 동작의 목 위치와 현재 피카츄 높이를 쓴다. [곡사 연습](../index.html?pattern=barrage)에서 포신·낙탄·내려찍기, [중거리 연습](../index.html?pattern=hydro)에서 두 포신과 입의 방향을 확인한다. [물보라](../src/water-motion.js)는 바닥과 석벽을 구분한다. 모델 검사 10개와 포격·시점·패링 관련 검사 28개를 통과했다. 직접 확인한 화면은 인앱 브라우저의 기본 3D 도트 모드다.
 - 파도타기 연습에서 `?pattern=surf&speed=1&profile`로 월드 이펙트 처리 시간을 측정했다. 인앱 브라우저 828×989, 첫 240프레임 제외 후 720프레임 중 25ms 초과는 14회에서 0회로 줄었다. 세 구간의 이펙트 CPU 시간 95백분위는 각각 16.3·18.9·18.5ms에서 2.2·1.6·3.3ms로 줄었다. 다른 기기와 브라우저는 미확인이다.
+- 3D 월드의 화면 표현을 제한 색 도트와 역광 중심으로 바꿨다. 1024×768 화면을 도트 단위(세로 192줄)로 뽑은 색 수는 381~623개에서 대체로 51~109개로 줄었다. 파도가 치는 순간은 물 효과가 섞여 964개에서 394개다(1920×1080). 1920×1080(배율 2)에서 300프레임씩 잰 GPU 시간 중앙값은 도트 모드 3.69→4.29ms, 도트 끔 4.29→6.92ms다. M3 Pro의 인앱 브라우저 한 대에서 잰 값이며 다른 기기는 미확인이다. 기본 대결, 하이드로펌프, 파도타기, 거다이맥스, 거북왕 직접 플레이, 세로 화면과 카툰·도트 끔을 눈으로 확인했다. [팔레트 검사](../tools/souls-look.test.mjs) 3개를 추가했다.
+- 피카츄 외곽선은 거리에 따라 옅어진다. [3D 월드](../src/world3d.js)의 `uLine`이 피카츄 한 단위의 도트 수(36~62)로 굵기를 정하고, 멀면 안쪽 갈색 한 겹을 빼고 바깥 한 도트를 배경과 섞으며 주름선은 황갈색으로 바꾼다. 멀리서 깊이 차이만으로 생기던 거짓 주름선도 걸러낸다. 카메라 앞에서 투명해진 거북왕은 외곽선도 그리지 않는다. 세로 192·240·320줄, 기존 3D, 도트 끔에서 가까운 거리와 최대 거리를 확인했다.
+- 거북왕 직접 플레이가 검은 화면으로 멈추던 오류와 거다이맥스 포신 덮개의 셰이더 컴파일 실패를 고쳤다. 둘 다 화면 표현 변경 전 빌드에서도 재현됐다.
 
 ## 타격 판정 검수 기록
 
@@ -82,14 +91,14 @@
 ## 최종 파일 구성
 
 - [index.html](../index.html)은 오프라인에서도 실행되는 단일 번들이다. [sprite.html](../sprite.html)은 그 파일의 2D 모드를 여는 바로가기다. 배포판도 같은 주소 규칙을 쓴다.
-- 피카츄와 거북왕의 ActionMesh 게임 모델 2개와 실제로 쓰는 도트 시트를 유지한다. 예전 3D 비교 모델, AGY 시안, 중간 프레임, 테스트 페이지와 임시 빌드는 제거했다. 과거 자료를 참조하는 제작 도구는 [정리 전 소스](https://github.com/dakrdong/PoketSoul/tree/d8e3696)에서 원본과 함께 확인한다.
+- 피카츄와 거북왕의 ActionMesh 게임 모델 2개, [거다이맥스 경량 모델 제작 도구](../tools/prepare-gmax.py)로 준비한 모델 1개와 실제로 쓰는 도트 시트를 유지한다. 이 도구의 입력인 `models/blastoise-gmax.glb`는 GitHub의 파일당 한도(100MB)를 넘어 로컬에만 둔다. 예전 3D 비교 모델, AGY 시안, 중간 프레임, 테스트 페이지와 임시 빌드는 제거했다. 과거 자료를 참조하는 제작 도구는 [정리 전 소스](https://github.com/dakrdong/PoketSoul/tree/d8e3696)에서 원본과 함께 확인한다.
 - [피카츄 33개 동작 영상](../raw/actionmesh/motions)과 [거북왕 16개 영상](../raw/blastoise/motions/v2), 모션 관련 추가 영상과 원본 목록을 유지했다. 검수용 영상은 로컬에 보존한다. 영상은 공개 게임 빌드에 포함하지 않는다.
-- 로컬 단일 파일은 약 93MB다. PNG에서 WebP로 변환한 그림은 디코딩 후 RGBA 값을 대조한다. 공개판은 분할 파일로 구성하며 전체 배포 크기와 최초 접속 때 전송되는 양은 다르다.
+- 로컬 단일 파일은 약 84MB다. [모델 압축](../tools/pack-model.mjs)으로 게임 모델 3개 합계가 16.80MB에서 9.76MB로 줄었다. 빌드 중 [실제 로더](../src/asset.js)로 압축을 풀어 원본과 바이트 단위로 대조한다. PNG에서 WebP로 변환한 그림은 디코딩 후 RGBA 값을 대조한다. 공개판은 분할 파일로 구성하며 전체 배포 크기와 최초 접속 때 전송되는 양은 다르다.
 
 ## 빌드와 배포
 
 1. Git으로 저장소를 복제하고 Git LFS로 단일 HTML을 받는다. 소스 빌드에는 Python 3와 Pillow가 필요하다. 새 환경에서는 `npm.cmd ci`로 의존성을 설치한다.
-2. `node tools/build.mjs`로 단일 `index.html`을 다시 만들고 `npm.cmd test`를 실행한다. 정리 당시에는 283개를 통과했다. 이번 로컬 변경은 영향받은 경로만 확인했다. [깊이·방어막·광원 검사](../tools/world-pixels.test.mjs) 9개가 통과했다. 인앱 브라우저에서 기본 대결, 기본 공격 궤적, 하이드로펌프, 파도타기와 거북왕 직접 플레이를 확인했다. 음원 54개의 디코딩과 반복 구간 7개의 이음매를 확인했다. 모든 기술과 카메라 각도의 조합은 미확인이다. 기존 걷기 비교 1개는 원격 기준 커밋 `08a6536`에 `tools/actionmesh/flow_walk.csv`가 없어 미확인이다. 구형 모델에만 있던 관절 이름과 이전 원화에 의존하는 검사를 교체했다. [최종 두 모델의 57개 클립](../tools/current-rigs.test.mjs), [발과 지면의 접촉](../tools/paw-travel.test.mjs), [정본 시트 전 프레임](../tools/anime-gait.test.mjs), [마우스 동작](../tools/mouse-look.test.mjs)을 확인한다.
+2. `node tools/build.mjs`로 단일 `index.html`을 다시 만들고 `npm.cmd test`를 실행한다. 정리 당시에는 283개를 통과했다. 이번 로컬 변경은 영향받은 경로만 확인했다. [깊이·방어막·광원 검사](../tools/world-pixels.test.mjs) 9개가 통과했다. 인앱 브라우저에서 기본 대결, 기본 공격 궤적, 하이드로펌프, 파도타기와 거북왕 직접 플레이를 확인했다. 음원 54개의 디코딩과 반복 구간 7개의 이음매를 확인했다. 모든 기술과 카메라 각도의 조합은 미확인이다. 기존 걷기 비교 1개는 원격 기준 커밋 `08a6536`에 `tools/actionmesh/flow_walk.csv`가 없어 미확인이다. [모델 번들 검사](../tools/actionmesh.test.mjs) 2개는 압축 전 GLB를 `index.html`에서 찾기 때문에 모델 압축 도입 뒤로 실패한다. 구형 모델에만 있던 관절 이름과 이전 원화에 의존하는 검사를 교체했다. [세 모델의 스킨과 기존 57개 클립](../tools/current-rigs.test.mjs), [발과 지면의 접촉](../tools/paw-travel.test.mjs), [정본 시트 전 프레임](../tools/anime-gait.test.mjs), [마우스 동작](../tools/mouse-look.test.mjs)을 확인한다.
 3. `npm.cmd start`로 [로컬 게임](http://127.0.0.1:4317/)을 연다. 웹과 같은 분할 파일은 `node tools/build.mjs --web <새 폴더>`로 만들 수 있다. Python과 Pillow가 필요하다.
 4. 변경 파일만 선별하고 단일 HTML이 LFS로 등록됐는지 확인한 뒤 `main`을 푸시한다. `npm.cmd run publish:web`은 작업 폴더의 소스를 다시 빌드해 `gh-pages`를 생성 파일 한 커밋으로 교체한다. [배포 스크립트](../tools/publish.mjs)의 커밋 메시지에서 원본 버전을 확인한다.
 5. 공개 두 주소의 HTML이 같은 최신 앱 파일을 가리키는지, 해당 파일이 배포 브랜치와 일치하는지 확인한다.

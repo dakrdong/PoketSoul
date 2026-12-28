@@ -11,7 +11,7 @@ import {hammerFrame} from './hammer.js';
 import {prepareSockets,shellShader} from './shell-sockets.js';
 import {fistHold} from './shell-motion.js';
 import {bytes} from './asset.js';
-import {snapCameraAngle} from './world3d.js';
+import {snapCameraAngle,createPoseTicker} from './world3d.js';
 import {blastoiseFillGLSL,blastoiseInkGLSL} from './blastoise-ink.js';
 import {bossStraight,heroPhase,piecewise,shellRetraction} from './actionmesh-timing.js';
 import {createPosePlayer} from './actionmesh-playback.js';
@@ -19,6 +19,9 @@ import {bossScale,cannonAim,hammerPhase,heroCannons} from './turtle-aim.js';
 import {localOffset} from './contact.js';
 import {lowPhase} from './turtle-contact.js';
 import {trackPunch} from './boxing-hand.js';
+import {bindGiant,poseGiant,swapTime} from './gmax-rig.js';
+import {giantPose} from './gmax.js';
+import giantModel from '../models/blastoise-gmax-game.glb';
 import model from '../models/blastoise-actionmesh-game.glb';
 
 // 288x300 cell @ camScale=180 matches PoketSoul's exact 180-dot standing height
@@ -209,7 +212,10 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
 
   // Direct 3D World Mode: mount Blastoise SkinnedMesh directly into the live 3D scene
   // at exact 3.986m world height (4.0x Pikachu crown) with real shadows & soft ink outlines!
-  let worldGroup=null,worldMat=null;
+  let worldGroup=null,worldMat=null,giant=null;
+  const contactPoint=new T.Vector3(),recoilDir=new T.Vector3();
+  const giantTick=createPoseTicker();
+  let recoil=null;
   if(worldScene&&world3d){
     worldMat=world3d.createCharacterMaterial('blastoise',mesh.material.map);
     mesh.material=worldMat;
@@ -244,6 +250,12 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
   prepareSockets(mesh);
   mesh.skeleton.pose();
   const playback=createPosePlayer(scene,mesh,animations,style);
+  if(worldGroup&&caster===null){
+    const form=await new GLTFLoader().parseAsync(await bytes(giantModel),'');
+    const source=form.scene.getObjectByProperty('isMesh',true);
+    giant=bindGiant(source.geometry,mesh,world3d.createCharacterMaterial('blastoise',source.material.map));
+    giant.material.userData.extra.uGiant.value=true;
+  }
   const fist=worldGroup?trackPunch(mesh,worldGroup,stage):null;
   const {blending,hasClip}=playback;
   function applyPose(pose,t){
@@ -308,6 +320,8 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
     const mind=water?.mind;
 
     // 2. Roaming walk between attacks
+    if(water?.artillery)return {clip:'idle',u:0,group:clock.move.id,blend:.14};
+    if(water?.growing||water?.rushing)return giantPose(water);
     if(water?.roaming && mind?.walking){
       return {clip:'walk',u:wrap(mind.stride/strollLength),blend:.10};
     }
@@ -536,33 +550,62 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       return 'idle';
     }
     const pose=selectBossPose(boss,t,previewClip),water=boss.water,target=worldExtras?.opponent;
-    if(!previewClip&&water?.active&&target){
+    const enlarged=giant&&water?.giant&&(!water.growing||water.clock.time>=swapTime);
+    const bodyScale=bossScale*(water?.scale??1)*(enlarged?giant.userData.ratio:1);
+    if(!previewClip&&water?.active&&target&&!water.growing&&!water.rushing&&!water.artillery){
       const {x,z}=localOffset(boss,target.position);
       if(water.boxing&&z>0&&Math.abs(x)<1)pose.nearTarget=z;
       pose.cannons=cannonAim(water,target);
       if(!shellRetraction(pose)&&!pose.spin){
         pose.lookYaw=water.iron&&water.clock.time>=0?Math.atan2(x,z):T.MathUtils.degToRad(gazeDeg);
-        pose.lookAt={x,z,y:worldExtras.level??target.height+.69};
+        const ratio=bossScale/bodyScale;
+        pose.lookAt={x:x*ratio,z:z*ratio,y:(worldExtras.level??target.height+.69)*ratio};
       }
     }
     if(worldGroup&&worldMat){
       worldGroup.visible=worldGroup.userData.activeVisible=true;
-      applyPose(pose,t);
-      const rattle=(boss.rattle??0)*.012;
+      if(giant){giant.visible=!!enlarged;mesh.visible=!enlarged;}
+      worldGroup.scale.setScalar(bodyScale);
+      if(boss.hitAge<.245&&!water?.growing&&boss.hp>0){
+        if(recoil?.boss!==boss||recoil.hits!==boss.hits){
+          const yaw=boss.yaw+(enlarged?0:pose.spin??0),k=boss.kick-yaw;
+          recoilDir.set(Math.sin(k),.14,Math.cos(k));
+          if(boss.hitPoint){
+            const {x,z}=localOffset({position:boss.position,yaw},boss.hitPoint);
+            contactPoint.set(x,boss.hitPoint.y-(water?.height??0),z).divideScalar(bodyScale);
+          }else contactPoint.copy(recoilDir).multiplyScalar(-.29).setY(.61);
+          recoil={boss,hits:boss.hits,point:contactPoint,direction:recoilDir,force:Math.min(1.36,.6+boss.lastDamage*.019)};
+        }
+        recoil.age=boss.hitAge;
+        pose.hit=recoil;
+      }
+      if(enlarged){
+        worldGroup.position.copy(boss.position);
+        worldGroup.rotation.y=boss.yaw;
+        worldGroup.updateWorldMatrix(true,false);
+      }
+      if(!enlarged)applyPose(pose,t);
+      else if(giantTick(t/Math.min(1,style.timeScale??1),style.animFps??60,(pose.group??pose.clip)+boss.hits)){
+        poseGiant(giant,water,pose,t);
+      }
+      // No silhouette from the edge-only pass can leak out of the opaque water.
+      worldGroup.userData.activeVisible=!(water?.growing&&water.clock.time>1.59&&water.clock.time<2.49);
+      const rattle=(boss.rattle??0)*.005;
       worldGroup.position.set(
         boss.position.x+rattle,
         water?.height??0,
         boss.position.z
       );
       // Smooth 360 deg real 3D boss yaw (or quantized to 5-deg slider steps relative to camera!)
-      worldGroup.rotation.y=water?.active?boss.yaw+(pose.spin??0):snapCameraAngle(boss.yaw,worldExtras?.az,style.angleStep);
-      const ex=worldMat.userData.extra;
+      worldGroup.rotation.y=water?.active?boss.yaw+(enlarged?0:pose.spin??0):snapCameraAngle(boss.yaw,worldExtras?.az,style.angleStep);
+      const ex=(enlarged?giant.material:worldMat).userData.extra;
       syncStyle(ex);
       ex.uSteel.value=worldExtras?.steel??-1;
       ex.uCharge.value=worldExtras?.charge??0;
       ex.uFade.value=boss.fade??0;
       ex.uCover.value=worldExtras?.cover??0;
-      fist.update(pose,t);
+      if(enlarged&&water.artillery)water.ports=giant.userData.ports;
+      fist.update(pose,t,enlarged?giant:null);
       return pose.clip;
     }
 
@@ -615,7 +658,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       ex.uCharge.value=worldExtras?.charge??0;
       ex.uFade.value=player.fade??0;
       ex.uCover.value=0;
-      fist.update(pose,t);
+      fist.update(pose,t,null);
       return pose.clip;
     }
 

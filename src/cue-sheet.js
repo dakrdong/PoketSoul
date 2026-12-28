@@ -1,3 +1,4 @@
+import {rushes} from './gmax.js';
 import {isBreaker} from './battle-events.js';
 
 // [seconds from the tell, effect, volume, pitch] for each authored attack.
@@ -8,7 +9,36 @@ export function cueSheet(move){
   list=[];
   const at=(t,name,gain=1,rate=1)=>list.push([t,name,gain,rate]);
   const m=move,hits=event=>m.markers.filter(k=>k.event===event);
-  if(m.deluge){
+  if(m.effect==='growth'){
+    at(.04,'splash',1.3,.71);at(.12,'thud',.9,.65);at(.56,'surge',.76,.56);
+    at(2.59,'shelter',.94,.76);at(3,'roar');
+  }else if(m.artillery){
+    if(m.breaker){
+      at(.03,'brace',.78,.7);
+      at(.24,'charge',.49,.83);
+      at(1.58,'charge',.48,1.18);
+      at(m.release,'thunder',.91,.75);
+      at(m.release+.05,'burst',.68,.66);
+      at(m.stop,'crush',.58,.71);
+    }else{
+      at(.18,'bstep',.64,.73);
+      at(.76,'brace',.63,.91);
+      if(m.id==='radial')at(m.release-.21,'spin',.62,.74);
+      for(let j=0;j<30;j++){
+        const t=m.release+j*.1;
+        at(t,j%3?'jab':'burst',j%3?.26:.35,1.52+.18*Math.sin(j*3.74));
+        if(j%10===5)at(t,'crush',.47,1.35);
+      }
+    }
+  }else if(m.effect==='stampede'){
+    for(const r of rushes){
+      at(r.start+.42,'bstep',.92,.61);at(r.start+.7,'crush',.52,.69);
+      at(r.go-.05,'swipe',1,.62);
+      for(let j=0;j<5;j++)at(r.go+.172*j,'thud',j%2?.33:.41,.78-.08*(j%2));
+      at(r.end,'slam',.68,.76);
+    }
+    at(m.kneel,'topple',.62,.86);
+  }else if(m.deluge){
     at(0,'growl',.44,.76);
     at(m.impact-.26,'swipe',.45,.58);
     at(m.impact,'torrent',1.15);

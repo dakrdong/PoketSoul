@@ -11,7 +11,7 @@ function lowWake(stage,w,foot,dot){
     const a=t-j*.009,b=a-.009;
     if(a>end||b<start)continue;
     const angle=time=>Math.PI*(2*(time-start)/(end-start)-1);
-    const point=(time,r,y)=>stage.local(w.boss,r*Math.sin(angle(time)),y,r*Math.cos(angle(time)));
+    const point=(time,r,y)=>stage.local(w.boss,r*Math.sin(angle(time))*w.scale,y,r*Math.cos(angle(time))*w.scale);
     const u=1-j/16;
     const tip=point(a,2.58,.39),back=point(b,2.58,.39);
     if(tip.depth<.4||back.depth<.4)continue;
@@ -46,7 +46,7 @@ export function boxingEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist){
     const hand=boxingSocket(event);
     if(fist?.event===event){
       if(age<.055)fist.streak();
-    }else if(event!=='low'&&age<=(jab?.045:.18)){
+    }else if(!w.giant&&event!=='low'&&age<=(jab?.045:.18)){
       // Join sockets through the split without sampling the other ending.
       for(let f=k;f>0&&at[f]>=1000*(beat-.15);){
         const u=(t-at[f]/1000)/(sweep?.17:.105);

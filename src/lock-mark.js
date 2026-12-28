@@ -16,6 +16,7 @@ const chest={
 function chestOf(target){
   const w=target.water;
   if(target.stun)return 56;
+  if(w.giant)return w.clock.phase==='kneel'?58:78;
   const kind=Object.keys(chest).find(k=>w[k]);
   return chest[kind]?.[w.clock.phase]??standing;
 }
@@ -27,7 +28,7 @@ export function lockMark(stage,calm=false){
   let held=null,age=0,height=0;
   return (dt,target,dir,pitch)=>{
     if(!target){held=null;return;}
-    const goal=target.isBoss?chestOf(target):24;
+    const goal=target.isBoss?chestOf(target)*(target.water?.scale??1):24;
     if(held!==target){held=target;age=calm?1:0;height=goal;}
     else{age+=dt;height+=(goal-height)*(1-Math.exp(-dt*10));}
     const w=target.water,shell=w?.shell&&w.clock.time<w.clock.move.recover;

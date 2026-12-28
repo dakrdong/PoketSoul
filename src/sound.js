@@ -2,6 +2,8 @@
 // Attack sounds follow the boss's own clock, a little ahead of each contact,
 // so a blow can be read by ear as well as by eye.
 import {cueSheet} from './cue-sheet.js';
+import giant from '../sounds/temple/titan.mp3';
+import roar from '../sounds/temple/roar.mp3';
 import battle from '../sounds/temple/salt.mp3';
 import fury from '../sounds/temple/gale.mp3';
 import field from '../sounds/temple/vigil.mp3';
@@ -60,13 +62,13 @@ import rampart from '../sounds/temple/breakwater.mp3';
 import torrent from '../sounds/temple/pressure.mp3';
 import shelter from '../sounds/temple/sea-foam.mp3';
 
-const music={field,battle,fury,victory,defeat};
-const effects={undertow,rampart,torrent,shelter,barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
+const music={giant,field,battle,fury,victory,defeat};
+const effects={roar,undertow,rampart,torrent,shelter,barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
   jab,lob,lock,parry,roll,shatter,slam,spin,splash,stagger,step1,step2,step3,surge,swing1,swing2,swipe,tail,thud,thunder,tired,topple,warn,wave,zap1,zap2};
 // Loops carry this much periodic padding at both ends. Any point inside it
 // joins cleanly, whatever delay the decoder leaves in front.
-const padding=.12,bars={field:13.8,battle:22.5,fury:17.5},hum=2;
-const level={field:.28,battle:.336,fury:.29,victory:.425,defeat:.39};
+const padding=.12,bars={giant:36,field:13.8,battle:22.5,fury:17.5},hum=2;
+const level={giant:.48,field:.28,battle:.336,fury:.29,victory:.425,defeat:.39};
 
 // A common acoustic space for close, dry contacts. Early reflections are
 // sparse and asymmetric. The diffuse tail loses its top end with distance.
@@ -154,7 +156,7 @@ export function battleSound(settings){
       const source=ctx.createBufferSource(),gain=ctx.createGain();
       source.buffer=buffer;
       if(bars[name]){source.loop=true;source.loopStart=padding*.9;source.loopEnd=padding*.9+bars[name];}
-      const quick=name==='fury'||name==='victory'||name==='defeat';
+      const quick=name==='giant'||name==='fury'||name==='victory'||name==='defeat';
       gain.gain.setValueAtTime(quick?level[name]:0,ctx.currentTime);
       if(!quick)gain.gain.linearRampToValueAtTime(level[name],ctx.currentTime+(name==='battle'?.5:2.5));
       source.connect(gain).connect(duck);
@@ -301,6 +303,7 @@ export function battleSound(settings){
         case 'stagger':hit('stagger',1,1,pan);dip(.35,.7);break;
         case 'kill':hit('topple',1,1,pan);break;
         case 'beat':for(const [t,name,gain,rate] of cueSheet(e.move))if(t>e.from&&t<=e.to){
+          if(name==='roar'){hit('roar',1.18,.94,pan);dip(.48,.89);continue;}
           if(name==='torrent'){dip(.22,.84);continue;}
           else if(name==='warn')dip(.51,.25);
           if(name==='cannon'){
@@ -330,7 +333,7 @@ export function battleSound(settings){
       }
       const w=boss?.water,phase=w?.active&&w.clock.time>=0?w.clock.phase:'';
       waterBed(w,phase,near,pan,speed);
-      loop('jet',phase==='curtain'||phase==='pump'||phase==='rise',(phase==='pump'?.49:.31)*near,pan);
+      loop('jet',phase==='curtain'||phase==='pump'||phase==='rise'&&!!w.shell,(phase==='pump'?.49:.31)*near,pan);
       loop('spin',phase==='spin'||phase==='vortex',.42*near,pan);
       loop('charge',player.combat.charging,.17);
       loop('barrier',player.guarding,.11);

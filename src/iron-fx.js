@@ -19,9 +19,9 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist){
   if(k<0)return;
   const {time:t,move:m}=w.clock;
   const tip=i=>sockets(foot,dot,i,dir,pitch,ironArt);
-  const ports=tip(k),back=stage.world?stage.local(w.boss,0,1.65,-1.14):ports[5],hand=fist?stage.project(fist.palm):ports[4],shell=stage.skin(back);
+  const ports=tip(k),back=w.giant&&fist?stage.project(fist.back):stage.world?stage.local(w.boss,0,1.65,-1.14):ports[5],hand=fist?stage.project(fist.palm):ports[4],shell=stage.skin(back);
   if(m.counter){
-    const {radius,cyclone,settle}=m.iron;
+    const {cyclone,settle}=m.iron,radius=m.iron.radius*w.scale;
     if(t>=m.signal&&t<settle){
       const spin=cycloneYaw(w.clock),u=clamp((t-m.signal)/(cyclone-m.signal));
       if(t<cyclone)groundArc(stage,w.boss.position,radius,water[5],2);

@@ -6,24 +6,9 @@ import {maxRadius} from './movement.js';
 import {seedRandom} from './meadow.js';
 import {WORLD_SHADOW_GLSL} from './world3d.js';
 import {radianceGLSL,brazierRadius as fireRadius} from './battle-light.js';
+import {eclipseDir,sceneryTag,sparkTag,stoneNoise,wetTag} from './souls-air.js';
 
 const tau=Math.PI*2;
-const stoneNoise=`
-  float grain(vec2 p){
-    vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));
-    a+=dot(a,a.yzx+33.33);
-    return fract((a.x+a.y)*a.z);
-  }
-  float strata(vec2 p){
-    vec2 i=floor(p),u=fract(p);
-    u=u*u*(3.-2.*u);
-    return mix(mix(grain(i),grain(i+vec2(1,0)),u.x),
-               mix(grain(i+vec2(0,1)),grain(i+1.),u.x),u.y);
-  }
-  float drift(vec2 p){
-    return strata(p)*.55+strata(p*2.32+4.)*.28+strata(p*5.3)*.12+strata(p*12.6)*.05;
-  }`;
-
 function eclipse(scene,time){
   const sky=new T.Mesh(new T.SphereGeometry(122,48,26),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,uniforms:{time},
@@ -31,26 +16,56 @@ function eclipse(scene,time){
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec3 ray;uniform float time;
       ${stoneNoise}
+      // Noise that closes on itself after a whole number of cells, so the
+      // clouds and the corona have no seam where the angle wraps around.
+      float hoop(vec2 p,float cells){
+        vec2 i=floor(p),u=fract(p);
+        u=u*u*(3.-2.*u);
+        float a=mod(i.x,cells),b=mod(i.x+1.,cells);
+        return mix(mix(grain(vec2(a,i.y)),grain(vec2(b,i.y)),u.x),
+                   mix(grain(vec2(a,i.y+1.)),grain(vec2(b,i.y+1.)),u.x),u.y);
+      }
+      float cloud(vec2 p,float cells){
+        return hoop(p,cells)*.55+hoop(p*2.+vec2(0.,4.),cells*2.)*.28+
+          hoop(p*5.,cells*5.)*.12+hoop(p*12.,cells*12.)*.05;
+      }
       void main(){
-        vec3 d=normalize(ray),sun=normalize(vec3(-.651,.018,-.759));
-        float r=length(d-sun);
-        vec2 cloud=d.xz*4.+d.y*vec2(-7.,12.);
-        cloud.x+=.013*time;
-        float n=drift(cloud+drift(1.6*cloud));
-        float veil=drift(cloud*vec2(2.,6.)+vec2(.029*time,3.));
-        float fog=exp(-abs(d.y+.056)*4.6);
-        vec3 c=mix(vec3(.05,.066,.12),vec3(.44,.49,.565),fog);
-        c+=vec3(.14,.135,.15)*(n-.46)*2.;
-        c-=vec3(.13,.125,.115)*smoothstep(.48,.76,veil)*smoothstep(-.12,.10,d.y);
-        float halo=exp(-r*4.8);
-        c=mix(c,vec3(.96,.62,.36),halo*(.72+.5*n));
-        c+=vec3(.44,.34,.19)*exp(-abs(r-.057)*34.)*(.6+n);
-        float flare=drift((d-sun).xy*96.+time*.08);
-        c+=vec3(.84,.64,.43)*exp(-abs(r-.057)*(95.+180.*flare));
-        c=mix(vec3(.092,.076,.115)+.11*n,c,smoothstep(.052,.057,r+.0015*flare));
-        c=mix(c,vec3(.22,.20,.25),.38*smoothstep(.55,.76,veil)*smoothstep(-.05,.05,d.y));
-        c=mix(c,vec3(.065,.082,.125),smoothstep(.10,.68,-d.y));
-        gl_FragColor=vec4(c,1.);
+        vec3 d=normalize(ray);
+        const vec3 sun=vec3(${eclipseDir.toArray().map(v=>v.toFixed(5)).join(',')});
+        float r=length(d-sun),near=max(0.,dot(d,sun));
+        float around=atan(d.x,d.z)/6.2831853;
+        // Torn vapour breaks the glow up before the palette can turn its
+        // falloff into a target of concentric rings.
+        float torn=cloud(vec2(around*19.-.006*time,d.y*15.+9.),19.)-.5;
+        float veil=max(0.,r+smoothstep(.10,.42,r)*(1.15*torn+.05));
+        // Three tones of open air, then two banks of cloud with cut edges.
+        vec3 c=mix(vec3(.205,.245,.33),vec3(.045,.055,.105),smoothstep(-.02,.42,d.y));
+        c=mix(c,vec3(.43,.49,.56),.86*exp(-abs(d.y+.03)*10.));
+        c=mix(c,vec3(.52,.29,.175),.86*exp(-veil*veil*7.));
+        c+=vec3(.46,.27,.12)*exp(-r*11.);
+        float wind=.010*time;
+        for(int i=0;i<2;i++){
+          float k=float(i);
+          float cells=15.+8.*k;
+          vec2 q=vec2(around*cells+wind*(1.+k),d.y*(11.2+6.8*k)+3.7*k);
+          q+=.55*(hoop(q*2.,cells*2.)-.5);
+          float n=cloud(q,cells),toSun=n-cloud(q+vec2(-.067,-.112),cells);
+          float bank=smoothstep(.505-.03*k,.535-.03*k,n)*smoothstep(-.03,.10,d.y)*(1.-.30*k);
+          vec3 body=mix(vec3(.062,.068,.118),vec3(.155,.165,.225),k*.6+.4*smoothstep(.6,.05,d.y));
+          vec3 lining=mix(vec3(.22,.25,.33),vec3(.86,.50,.24),smoothstep(.84,.985,near));
+          body=mix(body,lining,smoothstep(.022,.075,toSun)*(.30+.58*smoothstep(.80,.99,near)));
+          c=mix(c,body,bank);
+        }
+        // The corona is broken into long and short needles.
+        vec3 east=normalize(cross(sun,vec3(0.,1.,0.)));
+        float turn=atan(dot(d,cross(east,sun)),dot(d,east))/6.2831853;
+        float needle=hoop(vec2(turn*44.,time*.05),44.)*.65+hoop(vec2(turn*119.,4.-time*.08),119.)*.35;
+        float disc=.068,edge=r-disc;
+        c+=vec3(1.,.72,.38)*exp(-max(0.,edge)*mix(74.,21.,needle*needle))*.74;
+        c=mix(c,vec3(1.18,1.06,.76),1.-smoothstep(.0035,.0065,abs(edge-.002)));
+        c=mix(vec3(.030,.026,.050),c,smoothstep(-.0015,.0015,edge));
+        c=mix(c,vec3(.050,.065,.110),smoothstep(.06,.55,-d.y));
+        gl_FragColor=vec4(c,${sceneryTag});
       }`
   }));
   sky.name='잿빛 하늘';
@@ -81,29 +96,45 @@ function flagstones(scene,world,hero,time,contact){
         float aa=clamp(length(fwidth(p))*.38,.004,.054);
         float dst=length(vStone-cameraPosition);
         vec2 uv=mat2(.878,.479,-.479,.878)*p;
-        float weather=drift(uv*1.4),chips=strata(uv*19.);
-        vec2 q=uv/vec2(1.52,.87)+.027*vec2(chips,weather);
+        // Beyond a few metres one dot covers several chips. Drop the detail
+        // there instead of letting it break up into horizontal dashes.
+        float fine=1.-smoothstep(4.,8.5,dst);
+        float weather=mix(strata(uv*.9),drift(uv*1.1),fine),chips=strata(uv*9.);
+        vec2 q=uv/vec2(1.52,.87)+.030*vec2(weather,chips*fine);
         q.x+=.5*mod(floor(q.y),2.);
-        float id=grain(floor(q));
+        vec2 cell=floor(q);
+        float id=grain(cell);
         vec2 tile=fract(q),edge=min(tile,1.-tile)*vec2(1.52,.87);
         float joint=min(edge.x,edge.y);
-        float border=smoothstep(.005,.019+aa,joint-.025*max(0.,chips-.45));
-        float bevel=traceLine(joint-.035,.006,aa)*(tile.x+tile.y>.96?1.:.25);
-        float wet=smoothstep(.41,.58,drift(uv*.78+28.)+weather*.17-.1);
+        // Broken corners and a few cracked slabs. Nothing here is gradual.
+        joint-=.055*step(.80,strata(uv*6.3+id*9.))*fine;
+        float crack=abs(strata(uv*vec2(2.1,2.7)+id*31.)-.5)*step(.66,id);
+        float border=smoothstep(.010,.018+aa,joint);
+        border=mix(1.,border,1.-.55*smoothstep(8.,19.,dst));
+        border*=1.-.8*step(crack,.016)*step(.001,crack)*fine;
+        // Slabs lean a little, so each takes the low light differently.
+        vec2 lean=vec2(grain(cell+7.),grain(cell+19.))-.5;
+        float catchLight=.5+dot(lean,vec2(.8,-.6));
+        float lip2=traceLine(joint-.045,.016,aa*.7)*fine;
+        float bevel=lip2*(tile.y<.5?1.:-.65)*(.5+.5*border);
+        float wet=smoothstep(.500,.520,drift(uv*.52+28.)+.05*(1.-border)-.05*id);
         vec3 view=normalize(cameraPosition-vStone);
-        float shine=pow(max(0.,dot(view,normalize(vec3(.651,.25,.759)))),24.);
-        float pool=shine*wet*(.65+.35*strata(uv*vec2(5.,31.)));
-        vec3 rock=mix(vec3(.114,.126,.165),vec3(.327,.355,.415),.41*id+.59*weather);
-        rock+=.032*(chips-.5)+.062*bevel-.048*wet;
-        rock*=.62+.38*border;
-        rock+=vec3(.38,.27,.16)*pool;
+        vec3 rock=mix(vec3(.088,.102,.148),vec3(.262,.292,.358),.10+.46*catchLight+.40*weather);
+        rock+=.034*(step(.66,chips)-step(chips,.27))*step(.4,fine)*(1.-wet);
+        rock+=bevel*vec3(.105,.110,.120);
+        rock*=mix(mix(.30,.72,wet),1.,border);
+        // Film of water: darker stone first, the mirror pass does the rest.
+        rock*=1.-.36*wet;
+        // The fight is the brightest part of the stage.
+        rock*=mix(1.16,.66,smoothstep(3.4,9.4,r));
         // A worn radial seal, inlaid brass pins and a broken double fillet.
         float band=min(abs(r-3.65),abs(r-8.95));
         float lines=traceLine(band-.12,.014,aa)+.4*traceLine(band-.052,.008,aa);
         float ticks=traceLine(sin(angle*48.)*r/48.,.01,aa)*step(band,.073);
         float spoke=abs(sin(angle*8.))*r/8.;
         float spear=traceLine(spoke-.102*max(0.,1.-abs(r-3.45)/1.24),.012,aa)*step(abs(r-3.45),1.24);
-        float seal=max(lines,max(ticks,spear))*(.49+.58*weather);
+        float worn=step(.30,strata(uv*2.6+3.));
+        float seal=max(lines,max(ticks,spear))*(.42+.62*weather)*(.35+.65*worn);
         rock=mix(rock,vec3(.58,.437,.265),seal*border);
         rock*=1.-.16*traceLine(band,.135,aa);
         float center=traceLine(r-.97,.014,aa)+traceLine(r-1.09,.009,aa);
@@ -116,8 +147,8 @@ function flagstones(scene,world,hero,time,contact){
         float shade=worldShadow();
         rock*=mix(vec3(.43,.47,.59),vec3(1.),shade);
         rock*=1.-.27*(1.-smoothstep(.11,.49,length(p-hero.xz)))*(1.-smoothstep(.08,.78,hero.y));
-        rock+=courtLight(vStone,vec3(0.,1.,0.))*(.8+.65*wet);
-        rock+=vec3(.96,.41,.12)*fireLight(vStone)*(.56+wet*.39);
+        rock+=courtLight(vStone,vec3(0.,1.,0.))*(.8+.65*wet)*(.55+.45*border);
+        rock+=vec3(.96,.41,.12)*fireLight(vStone)*(.56+wet*.39)*(.45+.55*border+.3*max(0.,bevel));
         float wisp=strata(p*vec2(.62,1.9)+vec2(.18,.044)*time+weather*.52);
         float haze=smoothstep(5.7,9.9,r)*smoothstep(.38,.82,wisp);
         rock=mix(rock,vec3(.48,.51,.57),haze*.26);
@@ -127,8 +158,8 @@ function flagstones(scene,world,hero,time,contact){
         float teeth=step(.72,cos(angle*112.))*smoothstep(9.18,9.41,r)*step(r,9.5);
         rock+=edgeHeat*(lipLight+teeth*.68+.30*traceLine(r-9.48,.18,.16))*
           mix(vec3(.54,.28,.10),vec3(1.,.68,.34),contact);
-        float mist=smoothstep(9.,24.,dst)*(.13+.23*drift(p*.38+time*.033));
-        gl_FragColor=vec4(mix(rock,vec3(.44,.465,.53),mist),1.);`)
+        wet*=(.72+.28*border)*(1.-lip);
+        gl_FragColor=vec4(clamp(rock,0.,1.),${wetTag});`)
       .replace('#include <colorspace_fragment>','')
       .replace('void main() {',WORLD_SHADOW_GLSL+'\nvoid main() {');
   };
@@ -231,16 +262,38 @@ function ruins(scene,time){
         float dist=length(wp-cameraPosition);
         // Hide the near lip if the orbit looks into the arena from outside.
         if(dist<2.8||dot(wp.xz,cameraPosition.xz)>dot(wp.xz,wp.xz))discard;
-        float l=.5+.5*dot(normalize(wn),vec3(-.61,.65,-.45));
+        vec3 n3=normalize(wn);
+        const vec3 sun=vec3(${eclipseDir.toArray().map(v=>v.toFixed(5)).join(',')});
+        // Two hard tones for form, a third where the eclipse grazes a face.
+        float form=dot(n3,normalize(vec3(-.61,.65,-.45)));
+        float tone=form>.45?1.30:form>-.10?.86:.50;
         float n=strata(wp.xz*1.4+wp.y);
-        vec3 rock=vec3(.115,.123,.166)*(.52+.91*l+.25*n)*k;
+        // Coursed blocks, laid on whichever side of the wall is showing.
+        vec2 face=abs(n3.y)>.6?wp.xz:vec2(dot(wp.xz,normalize(vec2(-n3.z,n3.x)+.0001)),wp.y);
+        vec2 brick=face*vec2(.92,1.75);
+        brick.x+=.5*mod(floor(brick.y),2.);
+        float id=grain(floor(brick)+3.);
+        vec2 gap=min(fract(brick),1.-fract(brick))/vec2(.92,1.75);
+        float near=1.-smoothstep(16.,46.,dist);
+        float mortar=step(min(gap.x,gap.y),.030+.0011*dist);
+        vec3 rock=vec3(.108,.120,.170)*tone*k*(.88+.34*step(.62,id)-.20*step(id,.2));
+        rock*=1.-.45*mortar*(.35+.65*near);
+        rock*=.86+.28*step(.52,n);
+        rock+=vec3(.44,.255,.12)*max(0.,dot(n3,normalize(sun+vec3(0.,.28,0.))))*.72*k;
         rock+=vec3(.41,.173,.039)*max(wn.y+.2,0.)*step(10.11,length(wp.xz))*step(length(wp.xz),11.32);
-        float courses=fract(wp.y*1.55+.05*n);
-        rock*=.76+.24*smoothstep(.015,.094,courses);
-        float mist=clamp(.78*smoothstep(16.,85.,dist)+.64*(1.-smoothstep(-4.,4.,wp.y+1.4*n)),0.,.96);
-        mist*=.85+.16*strata(wp.xz*.2+wp.y*.5+time*.057);
-        vec3 fog=mix(vec3(.19,.226,.293),vec3(.55,.565,.61),smoothstep(-15.,0.,wp.y));
-        gl_FragColor=vec4(mix(rock,fog,mist),1.);
+        // A handful of windows still burn in the far towers.
+        vec2 pane=vec2(face.x*1.1,wp.y*.62),room=floor(pane);
+        vec2 inside=abs(fract(pane)-.5);
+        float lamp=step(43.,length(wp.xz))*step(1.,wp.y)*step(.925,grain(room+11.))*step(abs(n3.y),.3)*
+          step(inside.x,.16)*step(inside.y,.27);
+        float mist=clamp(.80*smoothstep(20.,80.,dist)+.70*(1.-smoothstep(-5.,2.6,wp.y+1.4*n)),0.,.95);
+        mist*=.86+.16*strata(wp.xz*.2+wp.y*.5+time*.057);
+        vec3 toward=normalize(wp-cameraPosition);
+        vec3 fog=mix(vec3(.135,.165,.235),vec3(.37,.42,.49),smoothstep(-15.,1.,wp.y));
+        fog=mix(fog,vec3(.62,.38,.22),.75*pow(max(0.,dot(toward,sun)),14.));
+        rock=mix(rock,vec3(1.,.62,.26),lamp*(1.-.35*mist));
+        mist*=1.-.8*lamp;
+        gl_FragColor=vec4(mix(rock,fog,mist),${sceneryTag});
       }`
   }));
   mesh.name='심연의 회랑';
@@ -272,7 +325,9 @@ function embers(scene,time){
           p.y=5.2*(1.-u);
           p.x+=3.*u+sin(seed+time*.48)*.48;
           p.z+=sin(time*.63+seed)*.58;
-          tint=mix(vec3(.26,.28,.32),vec3(.68,.66,.61),sin(seed)*.5+.5);
+          tint=mix(vec3(.24,.27,.33),vec3(.58,.60,.62),sin(seed)*.5+.5);
+          // One flake in six is still alight.
+          if(fract(seed*.731)<.17)tint=vec3(.96,.52,.20);
         }else{
           p.y=1.27+u*(spark?1.61:.71+.26*sin(seed));
           p.xz+=vec2(cos(seed),sin(seed))*(spark?.33:.24*(1.-u))+.09*u*sin(seed+time*5.);
@@ -286,7 +341,7 @@ function embers(scene,time){
         if(-v.z<2.8||ash&&(u<.04||u>.95))gl_Position=vec4(2.,2.,2.,1.);
       }`,
     fragmentShader:`varying vec3 tint;
-      void main(){if(length(gl_PointCoord-.5)>.55)discard;gl_FragColor=vec4(tint,1.);}`
+      void main(){if(length(gl_PointCoord-.5)>.55)discard;gl_FragColor=vec4(tint,${sparkTag});}`
   }));
   points.frustumCulled=false;
   points.name='불씨와 낙진';

@@ -388,7 +388,8 @@ export class Player {
     }
   }
   startHit(vertical=false,amount=0,launch=false){
-    if(this.knockdown||shielded(this)) return;
+    if(launch&&amount===0)this.knockdown=0;
+    else if(this.knockdown||shielded(this)) return;
     this.hurt(amount);
     if(this.dead)return;
     this._clearCombat();
@@ -565,7 +566,7 @@ export class Player {
         }
       }
       water?.advance(this,step,channel);
-      if((water?.iron||water?.boxing)&&this.atk!=='power3')this._clearBoss();
+      if((water?.iron||water?.boxing||water?.giant)&&this.atk!=='power3')this._clearBoss();
     }
     this.orbs?.advance(this,advanced,origin);
     return advanced;

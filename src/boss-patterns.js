@@ -1,3 +1,6 @@
+import {firePhase} from './gmax-fire.js';
+import {giantPhase,growth,stampede} from './gmax.js';
+
 // All times in the authored score are beats measured from the first tell.
 // A move owns a visible posture, a final cue, and a guaranteed punish window.
 export const blastoiseScore={
@@ -262,6 +265,8 @@ export class PatternClock{
   get phase(){
     const t=this.time,m=this.move;
     if(t<0)return 'idle';
+    if(m.artillery)return firePhase(m,t);
+    if(m===growth||m===stampede)return giantPhase(m,t);
     if(m.deluge)return t<m.impact?'deluge':t<m.deluge.stop?'torrent':'recover';
     if(m.boxing){
       const {kind,split,strikes}=m.boxing;

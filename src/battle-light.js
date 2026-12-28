@@ -4,7 +4,7 @@ import {maxRadius} from './movement.js';
 const slots=6;
 export const brazierRadius=maxRadius+1.1;
 const colors={
-  lightning:[1,.51,.085],fever:[1,.45,.022],water:[.135,.6,1],guard:[.25,.86,1],
+  giant:[.81,.072,1],lightning:[1,.51,.085],fever:[1,.45,.022],water:[.135,.6,1],guard:[.25,.86,1],
   parry:[1,.77,.32],wound:[1,.085,.026],heal:[.32,1,.56]
 };
 

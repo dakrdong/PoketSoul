@@ -23,15 +23,4 @@ export const handheldGLSL=`
         l<.86?vec3(31,22,9):vec3(31,29,20);
     return mix(c,hot/31.,uHandheld?1.:.68);
   }
-  vec3 pocket(vec3 c,bool actor,vec2 uv){
-    if(!uHandheld)return clamp(c,0.,1.);
-    // Quantize light on the stone without assigning a brown ramp to mist,
-    // water or reflected fire. A shared luminance step avoids hue noise.
-    float y=dot(c,vec3(.273,.608,.119));
-    float checker=mod(dot(floor(uv/uTexel),vec2(1.)),2.)-.5;
-    float band=actor?24.:20.;
-    float l=floor(y*band+.5+(actor?0.:.42*checker))/band;
-    if(y<.12)c=mix(c,vec3(.059,.052,.094),.34);
-    return floor(clamp(c+(l-y)*.77,0.,1.)*31.+.5)/31.;
-  }
 `;

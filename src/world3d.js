@@ -2,6 +2,8 @@
 // G-buffer edges, handheld palette and depth-tested PixelFX.
 import {battleLight,radianceGLSL} from './battle-light.js';
 import {dotHeight,handheldGLSL} from './handheld.js';
+import {actorColors,courtColors,paletteLookGLSL,paletteTexture} from './souls-palette.js';
+import {airGLSL,createAir} from './souls-air.js';
 import * as T from 'three';
 import {shellShader} from './shell-sockets.js';
 import {spriteInkGLSL,spriteLightGLSL} from './sprite-ink.js';
@@ -69,13 +71,27 @@ const edgeVertexShader=`
     gl_Position=projectionMatrix*mvPos;
   }`;
 
+// The boss centre alone cannot predict tail or arm occlusion. Clip just
+// the part between the camera and the real, animated player silhouette.
+const heroSight=`
+  uniform bool uProtectHero;
+  uniform sampler2D uHeroDepth;
+  bool blocksHero(){
+    if(!uProtectHero)return false;
+    float d=texelFetch(uHeroDepth,ivec2(gl_FragCoord.xy),0).r;
+    return d<1. && gl_FragCoord.z<d;
+  }`;
 const edgeFragmentShader=`
+  ${heroSight}
   varying vec3 vNorm;
   varying vec3 vBindPos;
   varying float vLinDepth;
   varying float vStrength;
-  uniform float uActor;
+  uniform float uActor,uCover;
   void main(){
+    if(uActor==2. && blocksHero())discard;
+    // A boss that has faded out in front of the lens leaves no contour.
+    if(uCover>.5)discard;
     vec3 n=normalize(vNorm)*.5+.5;
     float d=max(.01,vLinDepth)*vStrength;
     // Mark Pikachu's front face (eyes/nose/mouth/cheeks) with negative signed depth so outer
@@ -104,6 +120,7 @@ const edgeDetectFragment=`
   uniform bool uCel;
   uniform sampler2D uSceneDepth;
   uniform vec2 uNearFar;
+  uniform float uLine;
   varying vec2 vUv;
 
   void main(){
@@ -150,8 +167,15 @@ const edgeDetectFragment=`
         else bgCard+=1.;
         if(dc>.005&&ds>.005){
           if(dc>ds){
-            depthStep=max(depthStep,dc-ds);
-            float relZ=(dc-ds)/max(.45,ds);
+            float gap=dc-ds;
+            if(pika){
+              // One distant dot spans a long stretch of a curved limb. A
+              // surface that keeps falling away beyond it is no overlap.
+              float beyond=abs(texture2D(uEdgeTex,vUv-vec2(float(i),float(j))*uTexel).a);
+              if(beyond>.005)gap-=(1.-uLine)*max(0.,beyond-dc);
+            }
+            depthStep=max(depthStep,gap);
+            float relZ=gap/max(.45,ds);
             maxBehindZ=max(maxBehindZ,relZ);
           }
           if((i==1&&j==0)||(i==0&&j==-1)){
@@ -177,6 +201,7 @@ const edgeDetectFragment=`
       outerE=clamp(.22+.14*actCard,0.,.54);
     }
 
+    if(pika)maxNDiff*=mix(.72,1.,uLine);
     // Whisper-thin 1px internal lines (hands on chest, foot-thigh joints, chin fold)
     float innerZ=smoothstep(.008,.025,maxBehindZ);
     float innerN=smoothstep(.26,.64,maxNDiff);
@@ -195,13 +220,13 @@ const edgeDetectFragment=`
     if(uDots && turtle){
       // The sheet draws on the far side of a seven-dot depth jump.
       // 178 source dots correspond to the rig's 3.986 world units.
-      innerE=step(7.*3.986/178.,depthStep);
+      innerE=nearPika?1.:step(7.*3.986/178.,depthStep);
       tag=btBody;
     }else if(uDots && dc<.005 && nearTurtle && !nearPika)tag=btOuter;
     if(uCel && dc>.005 && (pika||turtle)){
       // Only ink the far side of overlaps. Suppress little ripples on the
       // skinned surface, retaining the chin, elbow and shell boundaries.
-      float gap=turtle?.138:.054;
+      float gap=turtle?.138:mix(.088,.054,uLine);
       innerE=faceZone?0.:max(smoothstep(gap*.65,gap,depthStep),
         maxNDiff>.70&&depthStep>gap*.28?.65:0.);
     }
@@ -225,6 +250,14 @@ const compositeFragment=`
   ${handheldGLSL}
   varying vec2 vUv;
 
+  ${paletteLookGLSL}
+  ${airGLSL}
+  uniform vec2 uRimDir;
+  uniform float uBacklit;
+  // 1 beside the lens, 0 far away. A line is never thinner than one dot, so
+  // a small hero lets part of the paint behind the ink show through.
+  uniform float uLine;
+
   float distanceAt(vec2 st){
     return uPlanes.x*uPlanes.y/mix(uPlanes.y,uPlanes.x,texture2D(uDepth,st).r);
   }
@@ -238,9 +271,8 @@ const compositeFragment=`
     float power=smoothstep(.54,.99,max(max(e.g,e.r),.89*e.b));
     return power*e.rgb*e.rgb*(uDots?.53:1.);
   }
-  vec3 aura(vec2 st){
+  vec3 aura(vec2 st,float here){
     if(uGlow==0.)return vec3(0.);
-    float here=distanceAt(st);
     vec2 s=uTexel*max(1.,floor(.005/uTexel.y));
     vec3 light=vec3(0.);
     mat2 turn=mat2(1.);
@@ -254,99 +286,211 @@ const compositeFragment=`
     return light*uGlow;
   }
 
+  bool covered(vec2 st){return texture2D(uMaskTex,st).b>.5;}
+
+  // One dot of light on the side of the silhouette that faces the key. A
+  // lens looking away from the eclipse gets a thin cold edge from the sky.
+  vec3 rimDot(vec3 col,float body){
+    vec2 to=mix(vec2(0.,1.),uRimDir,smoothstep(.12,.5,uBacklit));
+    vec2 axis=abs(to.x)>abs(to.y)*.42?vec2(sign(to.x),0.):vec2(0.);
+    vec2 lift=abs(to.y)>abs(to.x)*.42?vec2(0.,sign(to.y)):vec2(0.);
+    bool open=(axis.x!=0.&&!covered(vUv+axis*uTexel))||(lift.y!=0.&&!covered(vUv+lift*uTexel));
+    if(!open)return col;
+    vec3 lit=mix(vec3(.60,.73,.88),vec3(1.,.80,.47),smoothstep(.15,.5,uBacklit));
+    return mix(col,max(col,lit),body*mix(.34,.92,uBacklit));
+  }
+
+  // Walk the mirrored ray through the depth buffer. Slate has no geometry
+  // of its own below the horizon, so a miss simply shows the pale air.
+  vec3 mirror(vec3 p,vec3 eyeRay,float wet){
+    float ripple=strata(p.xz*vec2(3.1,3.7)+uClock*.16)-.5;
+    vec3 ray=normalize(reflect(eyeRay,normalize(vec3(ripple*.022,1.,ripple*.03))));
+    vec3 seen=airColor(ray)*.62;
+    vec4 far=uProject*vec4(p+ray*100.,1.);
+    vec2 sky=far.xy/far.w*.5+.5;
+    if(far.w>0.&&sky.x>0.&&sky.x<1.&&sky.y<1.&&texture2D(uDepth,sky).r>.99999)seen=texture2D(uColorTex,sky).rgb;
+    float t=.10,last=0.;
+    for(int i=0;i<26;i++){
+      vec4 q=uProject*vec4(p+ray*t,1.);
+      if(q.w<=0.)break;
+      vec2 st=q.xy/q.w*.5+.5;
+      if(st.x<0.||st.x>1.||st.y<0.||st.y>1.)break;
+      float gap=q.w-distanceAt(st);
+      if(gap>.015&&gap<.25+(t-last)*1.4){
+        vec4 hit=texture2D(uColorTex,st);
+        if(hit.a>.93||hit.a<.55)seen=hit.rgb;
+        break;
+      }
+      last=t;
+      t*=1.255;
+    }
+    return seen;
+  }
+
+  // Carved edges for the galleries: a dark dot behind each nearer stone and
+  // a warm or pale dot along the stone that catches the light.
+  vec3 carve(vec3 col,float here,float air){
+    vec2 dx=vec2(uTexel.x,0.),dy=vec2(0.,uTexel.y);
+    float l=distanceAt(vUv-dx),r=distanceAt(vUv+dx),u=distanceAt(vUv+dy),d=distanceAt(vUv-dy);
+    float nearest=min(min(l,r),min(u,d));
+    if(here-nearest>.045*here&&nearest>9.)return col*mix(.50,1.,air);
+    vec2 to=uBacklit>.3?uRimDir:vec2(.3,1.);
+    float side=to.x>0.?r:l;
+    bool lit=side-here>.05*here||(u-here>.05*here&&to.y>.2);
+    if(lit)col+=mix(vec3(.10,.125,.16),vec3(.52,.31,.13),smoothstep(.3,.8,uBacklit))*(1.-air);
+    return col;
+  }
+
+  vec3 finish(vec3 col,bool fighter,float spread){
+    if(!uHandheld)return clamp(col,0.,1.);
+    vec2 grid=floor(vUv/uTexel);
+    // Plain shading has no ink steps; the sheet colours would turn its soft
+    // yellow shade into skin.
+    if(fighter)return uToon?swatch(uActorLut,col,0.,grid):clamp(col,0.,1.);
+    return swatch(uCourtLut,col,spread,grid);
+  }
+
   void main(){
     vec4 base=texture2D(uColorTex,vUv);
     vec3 col=base.rgb;
-    vec3 bloom=aura(vUv);
+    float z=texture2D(uDepth,vUv).r;
+    float here=uPlanes.x*uPlanes.y/mix(uPlanes.y,uPlanes.x,z);
+    vec3 bloom=aura(vUv,here);
+    vec3 haze=texture2D(uGlowTex,vUv).rgb;
     if(abs(base.a-.36)<.003){
-      gl_FragColor=vec4(pocket(col+.12*bloom,false,vUv),1.);
+      gl_FragColor=vec4(finish(col+.12*bloom+.35*haze,false,.02),1.);
       return;
     }
     if(abs(base.a-.5)<.003){
       vec3 graded=mix(fxInk(col),col,uDots?.12:.68);
-      gl_FragColor=vec4(graded+.14*bloom,1.);
+      gl_FragColor=vec4(graded+.14*bloom+.10*haze,1.);
       return;
     }
+    bool open=z>.99999,fighter=base.a>.9965,slate=base.a<.93;
+    vec3 p=placeAt(vUv,z),ray=normalize(p-uEye);
+    float air=open?0.:mistTo(p);
+
+    if(!fighter&&!open&&base.a>.965)col=carve(col,here,clamp(here/70.,0.,1.));
+    if(slate){
+      float wet=clamp((.92-base.a)/.30,0.,1.);
+      float graze=pow(1.-clamp(-ray.y,0.,1.),2.4);
+      if(wet>.02)col=mix(col,mirror(p,ray,wet)*vec3(.80,.86,.95),wet*(.16+.66*graze));
+    }
+
+    bool drawn=false;
     if(uToon){
       vec4 mC=texture2D(uMaskTex,vUv);
       if(uDots&&mC.a>.1){
+        fighter=true;
         if(abs(mC.a-btOuter)<.01){
           col=bt_ink;
+          drawn=true;
         }else if(abs(mC.a-btBody)<.01){
           if(uCel&&mC.r>.7){
             // Weight the lower contour while keeping the lit side one dot.
             bool lower=texture2D(uMaskTex,vUv-vec2(0.,uTexel.y)).b<.5;
             if(lower)col=blastoiseLine(col);
+            else col=rimDot(col,1.);
           }else if(mC.g>.5)col=blastoiseLine(col);
         }else if(mC.a<.85){
-          col=!uCel&&mC.a>.5 ? ink_warm : ink_ink;
+          col=mix(col,!uCel&&mC.a>.5 ? ink_warm : ink_ink,mix(.62,1.,uLine));
+          fighter=uLine>.99;
+          drawn=true;
         }else if(mC.r>.7 && col.g>.28 && col.b<.68){
           // A dark second pixel on the underside, a fine ochre rim on top.
           // Pick the lit side from the silhouette, not the mesh triangles.
           vec2 dx=vec2(uTexel.x,0.),dy=vec2(0.,uTexel.y);
           bool below=texture2D(uMaskTex,vUv-dy).b<.5;
           bool right=texture2D(uMaskTex,vUv+dx).b<.5;
-          col=below?ink_warm:right?ink_bark:(uCel?ink_amber:ink_ochre);
+          vec3 edge=below?ink_warm:right?ink_bark:(uCel?ink_amber:ink_ochre);
+          edge=mix(below?mix(col,ink_umber,.55):col,edge,uLine);
+          vec3 lit=rimDot(col,mix(.45,1.,uLine));
+          col=below||all(equal(lit,col))?edge:lit;
         }else if(mC.g>.33 && col.g>.28 && col.b<.68){
           // A shallow crease needs a second sample. Ignore isolated normal noise.
           vec2 dx=vec2(uTexel.x,0.),dy=vec2(0.,uTexel.y);
           float side=max(texture2D(uMaskTex,vUv+dx).g,texture2D(uMaskTex,vUv-dx).g);
           float vert=max(texture2D(uMaskTex,vUv+dy).g,texture2D(uMaskTex,vUv-dy).g);
           if(mC.g>.85 || max(side,vert)>.26)
-            col=mC.g>.80 ? ink_dark : mC.g>.54 ? ink_seam : ink_ochre;
+            col=mix(mC.g>.54?ink_umber:ink_amber,mC.g>.80?ink_dark:mC.g>.54?ink_seam:ink_ochre,uLine);
         }
-        gl_FragColor=vec4(pocket(col+bloom*.62,true,vUv),1.);
-        return;
-      }
-      vec4 mL=texture2D(uMaskTex,vUv+vec2(-uTexel.x,0.));
-      vec4 mR=texture2D(uMaskTex,vUv+vec2( uTexel.x,0.));
-      vec4 mU=texture2D(uMaskTex,vUv+vec2(0., uTexel.y));
-      vec4 mD=texture2D(uMaskTex,vUv+vec2(0.,-uTexel.y));
+      }else{
+        vec4 mL=texture2D(uMaskTex,vUv+vec2(-uTexel.x,0.));
+        vec4 mR=texture2D(uMaskTex,vUv+vec2( uTexel.x,0.));
+        vec4 mU=texture2D(uMaskTex,vUv+vec2(0., uTexel.y));
+        vec4 mD=texture2D(uMaskTex,vUv+vec2(0.,-uTexel.y));
 
-      // Outer silhouette: preserved tight 5-tap brush feather
-      float outerB=mC.r*.68+(mL.r+mR.r+mU.r+mD.r)*.08;
+        // Outer silhouette: preserved tight 5-tap brush feather
+        float outerB=mC.r*.68+(mL.r+mR.r+mU.r+mD.r)*.08;
 
-      // Sample nearest actor surface hue so edge ink matches Pikachu warm brown vs Blastoise deep slate
-      vec3 actorSum=vec3(0.);
-      float actorW=0.;
-      if(mC.b>.5){actorSum+=col*2.;actorW+=2.;}
-      if(mL.b>.5){actorSum+=texture2D(uColorTex,vUv+vec2(-uTexel.x,0.)).rgb;actorW+=1.;}
-      if(mR.b>.5){actorSum+=texture2D(uColorTex,vUv+vec2( uTexel.x,0.)).rgb;actorW+=1.;}
-      if(mU.b>.5){actorSum+=texture2D(uColorTex,vUv+vec2(0., uTexel.y)).rgb;actorW+=1.;}
-      if(mD.b>.5){actorSum+=texture2D(uColorTex,vUv+vec2(0.,-uTexel.y)).rgb;actorW+=1.;}
+        // Sample nearest actor surface hue so edge ink matches Pikachu warm brown vs Blastoise deep slate
+        vec3 actorSum=vec3(0.);
+        float actorW=0.;
+        if(mC.b>.5){actorSum+=col*2.;actorW+=2.;}
+        if(mL.b>.5){actorSum+=texture2D(uColorTex,vUv+vec2(-uTexel.x,0.)).rgb;actorW+=1.;}
+        if(mR.b>.5){actorSum+=texture2D(uColorTex,vUv+vec2( uTexel.x,0.)).rgb;actorW+=1.;}
+        if(mU.b>.5){actorSum+=texture2D(uColorTex,vUv+vec2(0., uTexel.y)).rgb;actorW+=1.;}
+        if(mD.b>.5){actorSum+=texture2D(uColorTex,vUv+vec2(0.,-uTexel.y)).rgb;actorW+=1.;}
 
-      // Protect crisp dark eyes & bright eye glints from inner-line smudge
-      float lumC=dot(col,vec3(.299,.587,.114));
-      float eyeProtect=smoothstep(.14,.28,lumC)*(1.-smoothstep(.88,.95,min(col.r,min(col.g,col.b))));
+        // Protect crisp dark eyes & bright eye glints from inner-line smudge
+        float lumC=dot(col,vec3(.299,.587,.114));
+        float eyeProtect=smoothstep(.14,.28,lumC)*(1.-smoothstep(.88,.95,min(col.r,min(col.g,col.b))));
 
-      float softOuter=max(mC.r*.92,outerB);
-      // Zero 5-tap blur widening on internal lines -> keeps hands & foot-thigh joints razor-thin 1px!
-      float softInner=mC.g*mC.b*eyeProtect*(1.-clamp(softOuter*1.35,0.,1.));
+        float softOuter=max(mC.r*.92,outerB);
+        // Zero 5-tap blur widening on internal lines -> keeps hands & foot-thigh joints razor-thin 1px!
+        float softInner=mC.g*mC.b*eyeProtect*(1.-clamp(softOuter*1.35,0.,1.));
 
-      // Preserved rich outer ink (.92) + delicate subtle internal ink (.46)
-      float inkW=clamp(softOuter*.92+softInner*.46,0.,.93);
+        // Preserved rich outer ink (.92) + delicate subtle internal ink (.46)
+        float inkW=clamp(softOuter*.92+softInner*.46,0.,.93);
 
-      if(inkW>.02&&actorW>.001){
-        vec3 surf=actorSum/actorW;
-        float warm=clamp((surf.r-surf.b)*2.2+.38,0.,1.);
-        vec3 warmInk=mix(surf*vec3(.34,.16,.05),vec3(.20,.09,.035),.55);
-        vec3 coolInk=mix(surf*vec3(.22,.28,.40),vec3(.075,.11,.185),.58);
-        vec3 inkCol=mix(coolInk,warmInk,warm);
+        if(inkW>.02&&actorW>.001){
+          vec3 surf=actorSum/actorW;
+          float warm=clamp((surf.r-surf.b)*2.2+.38,0.,1.);
+          vec3 warmInk=mix(surf*vec3(.34,.16,.05),vec3(.20,.09,.035),.55);
+          vec3 coolInk=mix(surf*vec3(.22,.28,.40),vec3(.075,.11,.185),.58);
+          vec3 inkCol=mix(coolInk,warmInk,warm);
 
-        // Delicate warmer ochre-brown for thin internal hand/ankle/chin lines
-        float isInner=clamp(softInner-softOuter*.65,0.,1.);
-        vec3 thinWarm=mix(surf*vec3(.52,.27,.075),vec3(.36,.18,.055),.36);
-        vec3 thinCool=mix(surf*vec3(.36,.42,.54),vec3(.14,.18,.28),.36);
-        inkCol=mix(inkCol,mix(thinCool,thinWarm,warm),isInner*.72);
+          // Delicate warmer ochre-brown for thin internal hand/ankle/chin lines
+          float isInner=clamp(softInner-softOuter*.65,0.,1.);
+          vec3 thinWarm=mix(surf*vec3(.52,.27,.075),vec3(.36,.18,.055),.36);
+          vec3 thinCool=mix(surf*vec3(.36,.42,.54),vec3(.14,.18,.28),.36);
+          inkCol=mix(inkCol,mix(thinCool,thinWarm,warm),isInner*.72);
 
-        col=mix(col,inkCol,inkW);
+          col=mix(col,inkCol,inkW);
+          drawn=inkW>.5;
+        }
       }
     }
 
-    vec2 corners=2.*vUv-1.;
-    float vignette=1.-.16*smoothstep(.52,1.82,dot(corners,corners));
-    col=pocket(col*uExposure*vignette+bloom,false,vUv);
-    gl_FragColor=vec4(col,1.);
+    if(!drawn){
+      col=mix(col,airColor(ray),air*(fighter?.32:slate?1.:.30));
+      float shaft=texture2D(uBeamTex,vUv).r*uBeam;
+      float depth=open?.62:1.-exp(-here*(fighter?.026:.055));
+      col+=vec3(.66,.40,.19)*smoothstep(.05,.62,shaft)*depth;
+    }
+    col+=bloom*(fighter?.62:1.)+haze*(fighter?.20:.62)*(drawn?.3:1.);
+    if(!fighter){
+      vec2 corners=2.*vUv-1.;
+      col*=uExposure*(1.-.34*smoothstep(.42,1.9,dot(corners,corners)));
+    }
+    gl_FragColor=vec4(finish(col,fighter,open?.013:.010),1.);
+  }`;
+
+// The dot grid rarely divides the window evenly. Blend only the one screen
+// pixel on each seam, so every dot keeps the same width.
+const enlargeFragment=`
+  uniform sampler2D uPicture;
+  uniform vec2 uGrid,uScreen;
+  uniform bool uCrisp;
+  varying vec2 vUv;
+  void main(){
+    vec2 st=vUv;
+    if(uCrisp){
+      vec2 p=vUv*uGrid,cell=floor(p),off=p-cell-.5,per=max(vec2(1.),uScreen/uGrid);
+      vec2 flat2=.5-.5/per;
+      st=(cell+.5+(off-clamp(off,-flat2,flat2))*per)/uGrid;
+    }
+    gl_FragColor=vec4(texture2D(uPicture,st).rgb,1.);
   }`;
 
 // Character cel-shading GLSL palettes (2D 정본 Pikachu & Blastoise colors, crisp facial features)
@@ -492,6 +636,9 @@ export function createWorld3D(scene,renderer,style,calm=false){
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   // One shared uniform switches the shading, not the actors or camera.
   const cel={value:false};
+  const sight={uProtectHero:{value:false},uHeroDepth:{value:null}};
+  let playerRoot,playerMesh,heroRT;
+  const depthOnly=new T.MeshDepthMaterial({colorWrite:false});
 
   // Pale backlight, cool open shadows and a faint bronze bounce.
   const sun=new T.DirectionalLight(0xfde2bb,1.46);
@@ -523,7 +670,9 @@ export function createWorld3D(scene,renderer,style,calm=false){
     const mat=new T.MeshLambertMaterial({map});
     const extra={
       ...light.uniforms,
+      ...sight,
       uSunDir:{value:WORLD_SUN_DIR.clone()},
+      uGiant:{value:false},
       uToon:{value:true},
       uSpriteInk:{value:false},
       uCel:cel,
@@ -570,9 +719,12 @@ export function createWorld3D(scene,renderer,style,calm=false){
           uniform bool uToon;
           uniform bool uCel;
           uniform float uCharge,uBoost,uSteel,uFade,uCover;
+          uniform bool uGiant;
+          ${heroSight}
           ${kind==='blastoise'?blastoisePaletteGLSL+shellShader:pikachuPaletteGLSL}`)
         .replace('#include <opaque_fragment>',`
-          // Camera-behind translucent dither for giant boss
+          if(uGiant && blocksHero())discard;
+          // Regular opponents retain the free-camera fade.
           if(uCover>.02){
             vec2 px=mod(floor(gl_FragCoord.xy),2.);
             float dt=px.x+px.y*2.;
@@ -589,6 +741,8 @@ export function createWorld3D(scene,renderer,style,calm=false){
           }
 
           vec3 rawAlbedo=sRGBTransferOETF(vec4(diffuseColor.rgb,1.)).rgb;
+          if(uGiant && rawAlbedo.r>rawAlbedo.b+.032 && rawAlbedo.r<.41)
+            rawAlbedo=rawAlbedo*vec3(1.84,1.46,1.3)+vec3(.008,.024,.034);
           vec3 wn=normalize(vWorldNormal3D);
           vec3 vn=normalize(vViewNormal3D);
           float shMask=1.;
@@ -648,7 +802,12 @@ export function createWorld3D(scene,renderer,style,calm=false){
           float skyFill=smoothstep(-.84,.55,wn.y);
           float keyLight=.68*sideKey+.32*skyFill;
           if(uToon)keyLight=floor(keyLight*3.+.45)/3.;
-          vec3 ambient=mix(vec3(.71,.685,.75),vec3(1.03,.97,.89),keyLight);
+${kind==='blastoise'?`
+          // A heavy body sits in the dark from the knees down. The belly and
+          // the underside of the arms turn away from the only open light.
+          float mass=smoothstep(-.35,uGiant?4.6:2.3,vLitPoint.y+.55*wn.y);
+          mass=uToon?floor(mass*4.+.5)/4.:mass;`:'const float mass=1.;'}
+          vec3 ambient=mix(${kind==='pikachu'?'vec3(.93,.84,.70)':'vec3(.71,.685,.75)'},vec3(1.03,.97,.89),keyLight)*mix(vec3(.60,.60,.72),vec3(1.),mass);
           vec3 bounce=courtLight(vLitPoint,wn);
           float rimPower=pow(1.-clamp(facing,0.,1.),2.);
           vec3 edgeLight=mix(vec3(.32,.55,.9),vec3(1.,.75,.38),sideKey);
@@ -657,6 +816,7 @@ export function createWorld3D(scene,renderer,style,calm=false){
           float fire=fireLight(vLitPoint);
           col=col*ambient+skin*(vec3(.045,.039,.045)+edgeLight*grazing*(.17+.38*sideKey)
             +bounce*(.69+.53*rimPower)+fire*vec3(.56,.21,.054));
+          ${kind==='pikachu'?'if(uProtectHero)col+=skin*vec3(.115,.084,.014)*(1.-.55*keyLight);':''}
           // Iron Defense animated steel glint on Blastoise brown shell scutes!
           float glint=0.;
           bool scute=rawAlbedo.r<.74&&rawAlbedo.r-rawAlbedo.g>.11&&rawAlbedo.g<rawAlbedo.r*.78&&rawAlbedo.r>rawAlbedo.b+.14;
@@ -684,12 +844,12 @@ export function createWorld3D(scene,renderer,style,calm=false){
 
   // 3. Edge-Data G-Buffer & Soft Brushed Ink Post-Process Pipeline
   const edgeMatCache=new Map();
-  function getEdgeMaterial(strength,kind){
-    const key=strength.toFixed(2)+'_'+kind;
+  function getEdgeMaterial(strength,kind,cover){
+    const key=cover??strength.toFixed(2)+'_'+kind;
     if(!edgeMatCache.has(key)){
       edgeMatCache.set(key,new T.ShaderMaterial({
         uniforms:{
-          uEdgeStrength:{value:strength},
+          ...sight,uEdgeStrength:{value:strength},uCover:cover??{value:0},
           uActor:{value:kind==='pikachu'?1:kind==='blastoise'?2:0},
         },
         vertexShader:edgeVertexShader,
@@ -702,6 +862,10 @@ export function createWorld3D(scene,renderer,style,calm=false){
   const outlined=[];
   function registerOutlined(object,strength=1,kind='generic'){
     outlined.push({object,strength,kind});
+    if(kind==='pikachu'){
+      playerRoot=object;
+      playerMesh=object.getObjectByProperty('isSkinnedMesh',true);
+    }
   }
 
   let rtW=320,rtH=180;
@@ -710,12 +874,13 @@ export function createWorld3D(scene,renderer,style,calm=false){
   const edgeRT=new T.WebGLRenderTarget(rtW,rtH,{...nearest,type:T.HalfFloatType,depthBuffer:true});
   const maskRT=new T.WebGLRenderTarget(rtW,rtH,{...nearest,depthBuffer:false});
 
+  const line={value:1};
   const quadGeo=new T.PlaneGeometry(2,2);
   const quadCam=new T.OrthographicCamera(-1,1,1,-1,0,1);
 
   const detectMat=new T.ShaderMaterial({
     uniforms:{uEdgeTex:{value:edgeRT.texture},uTexel:{value:new T.Vector2(1/rtW,1/rtH)},uDots:{value:true},
-      uCel:cel,uSceneDepth:{value:colorRT.depthTexture},uNearFar:{value:new T.Vector2()}},
+      uCel:cel,uSceneDepth:{value:colorRT.depthTexture},uNearFar:{value:new T.Vector2()},uLine:line},
     depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:edgeDetectFragment,
@@ -723,8 +888,11 @@ export function createWorld3D(scene,renderer,style,calm=false){
   const detectScene=new T.Scene();
   detectScene.add(new T.Mesh(quadGeo,detectMat));
 
+  const air=createAir(renderer);
   const compMat=new T.ShaderMaterial({
     uniforms:{
+      ...air.uniforms,
+      uCourtLut:{value:paletteTexture(courtColors)},uActorLut:{value:paletteTexture(actorColors,2.2)},
       uColorTex:{value:colorRT.texture},
       uDepth:{value:colorRT.depthTexture},uPlanes:detectMat.uniforms.uNearFar,
       uGlow:{value:0},
@@ -733,7 +901,7 @@ export function createWorld3D(scene,renderer,style,calm=false){
       uToon:{value:true},
       uDots:{value:true},
       uHandheld:{value:true},uExposure:{value:.94},
-      uCel:cel,
+      uCel:cel,uLine:line,
     },
     depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -741,6 +909,17 @@ export function createWorld3D(scene,renderer,style,calm=false){
   });
   const compScene=new T.Scene();
   compScene.add(new T.Mesh(quadGeo,compMat));
+  // Finish on the dot grid first. The window only ever enlarges that picture.
+  const pictureRT=new T.WebGLRenderTarget(rtW,rtH,{...linear,depthBuffer:false});
+  const enlargeMat=new T.ShaderMaterial({
+    uniforms:{uPicture:{value:pictureRT.texture},uGrid:{value:new T.Vector2(rtW,rtH)},
+      uScreen:{value:new T.Vector2(1,1)},uCrisp:{value:true}},
+    depthTest:false,depthWrite:false,
+    vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:enlargeFragment,
+  });
+  const enlargeScene=new T.Scene();
+  enlargeScene.add(new T.Mesh(quadGeo,enlargeMat));
 
   const clearCol=new T.Color();
   const savedMats=[];
@@ -751,7 +930,7 @@ export function createWorld3D(scene,renderer,style,calm=false){
     // - 도트 OFF: crisp native HD (up to 1080p)
     const targetH=style.dots
       ?dotHeight(style)
-      :Math.min(1080,Math.max(480,canvasH));
+      :Math.min(900,Math.max(480,canvasH));
     const aspect=canvasW/Math.max(1,canvasH);
     const w=Math.max(160,Math.round(targetH*aspect));
     const h=Math.max(120,targetH);
@@ -760,6 +939,8 @@ export function createWorld3D(scene,renderer,style,calm=false){
       colorRT.setSize(w,h);
       edgeRT.setSize(w,h);
       maskRT.setSize(w,h);
+      pictureRT.setSize(w,h);
+      enlargeMat.uniforms.uGrid.value.set(w,h);
       detectMat.uniforms.uTexel.value.set(1/w,1/h);
       compMat.uniforms.uTexel.value.set(1/w,1/h);
     }
@@ -772,14 +953,40 @@ export function createWorld3D(scene,renderer,style,calm=false){
     }
   }
 
-  function render(camera,hasEffects=false){
+  function render(camera,hasEffects=false,protect=false){
     compMat.uniforms.uGlow.value=hasEffects?(calm?.42:1.):0;
     const size=renderer.getSize(new T.Vector2());
     ensureSize(size.x,size.y);
+    air.setSize(rtW,rtH);
+    air.aim(camera,WORLD_SUN_DIR,light.uniforms.courtClock.value);
+    enlargeMat.uniforms.uScreen.value.copy(size);
+    enlargeMat.uniforms.uCrisp.value=!!style.dots;
     cel.value=!!(style.cel&&style.toon);
     detectMat.uniforms.uNearFar.value.set(camera.near,camera.far);
     const ink=cel.value||(style.dots&&style.spriteInk!==false);
+    // Dots per world unit at the hero, who stands about one unit tall.
+    const reach=playerRoot?camera.position.distanceTo(playerRoot.position):1;
+    line.value=T.MathUtils.smoothstep(.5*rtH*camera.projectionMatrix.elements[5]/Math.max(.1,reach),36,62);
 
+    // One extra skinned draw for G-Max only. World depth, shadows and FX
+    // stay intact. The ink pass reads the same mask as the colour pass.
+    sight.uProtectHero.value=!!(protect&&playerMesh&&playerRoot.visible);
+    if(sight.uProtectHero.value){
+      if(!heroRT){
+        heroRT=new T.WebGLRenderTarget(rtW,rtH,{...nearest,depthBuffer:true});
+        heroRT.depthTexture=new T.DepthTexture(rtW,rtH);
+        sight.uHeroDepth.value=heroRT.depthTexture;
+      }
+      heroRT.setSize(rtW,rtH);
+      const old=playerMesh.material,shadows=renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate=false;
+      playerMesh.material=depthOnly;
+      renderer.setRenderTarget(heroRT);
+      renderer.clearDepth();
+      renderer.render(playerRoot,camera);
+      playerMesh.material=old;
+      renderer.shadowMap.autoUpdate=shadows;
+    }
     // 1. Main 3D world + 3D characters + PixelFX color pass
     renderer.setRenderTarget(colorRT);
     renderer.render(scene,camera);
@@ -801,7 +1008,7 @@ export function createWorld3D(scene,renderer,style,calm=false){
         obj.traverse(node=>{
           if(node.isMesh&&node.visible&&!node.userData.noEdge){
             savedMats.push([node,node.material]);
-            node.material=getEdgeMaterial(entry.strength,entry.kind);
+            node.material=getEdgeMaterial(entry.strength,entry.kind,node.material.userData?.extra?.uCover);
           }
         });
       }
@@ -832,9 +1039,21 @@ export function createWorld3D(scene,renderer,style,calm=false){
     compMat.uniforms.uDots.value=ink;
     compMat.uniforms.uHandheld.value=style.dots;
     compMat.uniforms.uExposure.value=style.toon?.95:.90;
-    renderer.setRenderTarget(null);
+    air.render(colorRT);
+    renderer.setRenderTarget(pictureRT);
     renderer.render(compScene,quadCam);
+    renderer.setRenderTarget(null);
+    renderer.render(enlargeScene,quadCam);
   }
 
-  return {sun,hemi,rim,light,height:()=>rtH,sunDir:WORLD_SUN_DIR,createCharacterMaterial,registerOutlined,render};
+  // Telescoping sleeves are separate instanced draws, but still part of
+  // the boss for camera occlusion.
+  function protectHero(material){
+    material.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,sight);
+      shader.fragmentShader=heroSight+'\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
+        'if(blocksHero())discard;\n#include <opaque_fragment>');
+    };
+  }
+  return {sun,hemi,rim,light,protectHero,height:()=>rtH,sunDir:WORLD_SUN_DIR,createCharacterMaterial,registerOutlined,render};
 }

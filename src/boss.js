@@ -16,7 +16,8 @@ export class Blastoise extends Opponent {
   // impact animation, after the hit has been resolved at the marked point.
   get clearance(){
     const w=this.water;
-    if(w.airborne)return 0;
+    if(w.airborne||w.rushing&&w.clock.phase==='chargeRun')return 0;
+    if(w.giant)return 1.5+(w.scale-1)*.98;
     if(w.shell&&w.clock.time>=w.shell.crash)
       return 1.5*MathUtils.smoothstep(w.clock.time-w.shell.crash,0,.18);
     return 1.5;
@@ -26,12 +27,12 @@ export class Blastoise extends Opponent {
 // Azimuth points from the opponent back to the camera. Once acquired,
 // follow lateral travel exactly; limit the turn through a piercing dash.
 export function bossCamera(){
-  let mix=0;
+  let mix=0,closeUp=0;
   return {
-    reset(){mix=0;},
+    reset(){mix=closeUp=0;},
     sample(az,player,boss,locked,dt,aspect){
       mix=MathUtils.clamp(mix+(locked?dt:-dt)/.32,0,1);
-      if(!mix||!boss)return null;
+      if(!mix||!boss){closeUp=0;return null;}
       const w=boss.water,s=w?.shell,age=w?.clock.time;
       // Let the shell travel across the frame before recentring it. Otherwise
       // exact lock tracking makes the hero appear to slide in the other direction.
@@ -59,15 +60,20 @@ export function bossCamera(){
       const flight=s?shellFraming(w):0;
       const jets=w?.hydro?MathUtils.smoothstep(age,0,w.hydro.open)*(1-MathUtils.smoothstep(age,w.hydro.stop,w.hydro.stop+.7)):0;
       const tide=w?.surf?MathUtils.smoothstep(age,0,.95)*(1-MathUtils.smoothstep(age,w.clock.move.impact+.45,w.clock.move.recover)):0;
-      const distance=Math.max(7.05+near*1.85,8.6/aspect-gap*.96)+raise*1.85+overhead*1.5+flight*10+jets*2.8+tide*3.1;
-      const pitch=.025+.29/(1+Math.max(gap,1.5)*.4)+near*.055+.25*overhead-.09*flight+.19*jets+.33*tide;
+      const zoom=w?.zoom??0;
+      // A high three-quarter view separates the player from the planted tail.
+      // Low-pass this extra lift so a rush past the lens cannot snap it up.
+      const close=zoom*(1-MathUtils.smoothstep(gap,2.8,6.8));
+      closeUp=MathUtils.damp(closeUp,close,5.6,dt);
+      const distance=zoom*Math.max(13.25+1.43*near,16/aspect)+Math.max(7.05+near*1.85,8.6/aspect-gap*.96)+raise*1.85+overhead*1.5+flight*10+jets*2.8+tide*3.1;
+      const pitch=closeUp*.18+zoom*.19+.025+.29/(1+Math.max(gap,1.5)*.4)+near*.055+.25*overhead-.09*flight+.19*jets+.33*tide;
       // On a close pass the player can cross the boss faster than the
       // camera turns. Orbit the boss until the player comes back in line.
       // Keep distant acquisitions local to the player.
       const orbit=1-MathUtils.smoothstep(gap,4,6);
       const x=player.position.x+orbit*(gap*Math.sin(az)-dx);
       const z=player.position.z+orbit*(gap*Math.cos(az)-dz);
-      return {az,weight:MathUtils.smoothstep(mix,0,1),distance,pitch,gap,x,z,raise,flight,overhead,tide};
+      return {az,weight:MathUtils.smoothstep(mix,0,1),distance,pitch,gap,x,z,raise,flight,overhead,tide,zoom,closeUp};
     }
   };
 }
@@ -104,5 +110,5 @@ export function lockOffset(frame,tanHalfFov){
   const {distance,pitch,gap}=frame;
   const c=Math.cos(pitch),s=Math.sin(pitch),depth=distance+gap*c;
   const foot=.5+(.97*c-gap*s)/(2*tanHalfFov*(depth+.97*s));
-  return foot-(.435+3.16/depth+.044*(frame.raise??0)+.184*(frame.flight??0)-.06*(frame.overhead??0)-.14*(frame.tide??0));
+  return foot-(.435-(frame.closeUp??0)*.038+3.16*(1+1.69*(frame.zoom??0))/depth+.044*(frame.raise??0)+.184*(frame.flight??0)-.06*(frame.overhead??0)-.14*(frame.tide??0));
 }

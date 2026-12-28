@@ -72,7 +72,7 @@ export function trackPunch(mesh,group,stage){
   }
   const point=new Vector3(),tip=new Vector3(),trail=[];
   let event='';
-  return {tip,fx,ports,mouth,palm,claw,tail,shoulder,back,streak:()=>fx?.streak(trail),get event(){return event;},update({clip,u},time){
+  return {tip,fx,ports,mouth,palm,claw,tail,shoulder,back,streak:()=>fx?.streak(trail),get event(){return event;},update({clip,u},time,giant=null){
     const next=clip==='iron_bash_slap'&&u>.5?'slap':clip==='shell_01_sweep_retract'?'shell':
       clip==='hammer_slam'&&u>.45&&u<.67?'hammer':clip==='boxing_jab'?'jab':clip==='boxing_cross'?'cross':
       clip==='boxing_spin_combo'&&u>.27&&u<.49?'hook':'';
@@ -80,16 +80,25 @@ export function trackPunch(mesh,group,stage){
     event=next;
     if(!clip)return;
     group.updateMatrixWorld(true);
-    if(clip==='boxing_spin_combo'||clip==='boxing_low_tail'||clip==='boxing_roll')sample(tailTip,tail);
-    if(clip==='boxing_spin_combo'||clip==='barrage_shoulder')sample(upperArm,shoulder);
-    if(clip==='iron_bash_slap'||clip==='boxing_roll')sample(plates,back);
-    if(/^(water_|hydro_|barrage_|shell_|surf_)/.test(clip)){
-      guns.forEach((ids,i)=>sample(ids,ports[i]));
-      sample(jaw,mouth);
-    }
-    if(/^(hammer_|iron_|shell_|boxing_)/.test(clip)){
-      sample(right,palm);
-      sample(left,claw);
+    if(giant){
+      const {arms,tail:base,trunk}=giant.userData.joints;
+      palm.set(-.159,-.156,.187).applyMatrix4(arms[0].matrixWorld);
+      claw.set(.159,-.156,.187).applyMatrix4(arms[1].matrixWorld);
+      shoulder.set(-.08,-.009,.041).applyMatrix4(arms[0].matrixWorld);
+      tail.set(0,-.065,-.196).applyMatrix4(base.matrixWorld);
+      back.set(0,.20,-.273).applyMatrix4(trunk.matrixWorld);
+    }else{
+      if(clip==='boxing_spin_combo'||clip==='boxing_low_tail'||clip==='boxing_roll')sample(tailTip,tail);
+      if(clip==='boxing_spin_combo'||clip==='barrage_shoulder')sample(upperArm,shoulder);
+      if(clip==='iron_bash_slap'||clip==='boxing_roll')sample(plates,back);
+      if(/^(water_|hydro_|barrage_|shell_|surf_)/.test(clip)){
+        guns.forEach((ids,i)=>sample(ids,ports[i]));
+        sample(jaw,mouth);
+      }
+      if(/^(hammer_|iron_|shell_|boxing_)/.test(clip)){
+        sample(right,palm);
+        sample(left,claw);
+      }
     }
     if(!event)return;
     tip.copy(event==='cross'||event==='slap'||event==='hammer'?palm:claw);

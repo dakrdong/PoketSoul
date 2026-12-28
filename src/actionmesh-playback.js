@@ -1,4 +1,5 @@
 import {MathUtils,Quaternion,Vector3} from 'three';
+import {recoilPatches} from './hit-recoil.js';
 import {createPoseTicker} from './world3d.js';
 import {bossScale,cannonRig,windHammer} from './turtle-aim.js';
 
@@ -188,12 +189,19 @@ export function createPosePlayer(scene,mesh,animations,style){
     if(bind&&pose.clip==='hammer_slam')windHammer(bones,bind,pose.u);
     if(bind)aimContact(pose);
     if(pose.layers)for(const layer of pose.layers)sample(layer,layer.weight);
+    if(bind&&pose.rest){
+      for(let i=1;i<bones.length;i++){
+        bones[i].position.lerp(bind[i],pose.rest);
+        bones[i].quaternion.slerp(q.identity(),pose.rest);
+      }
+    }
     faceTarget(pose);
     aimCannons?.(pose.cannons);
     if(duration>0 && t-start<duration){
       const old=1-MathUtils.smoothstep(t-start,0,duration);
       blendPose(old);
     }else duration=0;
+    recoilPatches(bones,pose.hit);
     scene.updateMatrixWorld(true);
   }
   return {

@@ -14,6 +14,7 @@ import {worldAura} from './world-aura.js';
 import {worldPixelStage} from './world-pixels.js';
 import {sealPosition} from './deluge.js';
 import {drawSeals} from './deluge-fx.js';
+import {createGiantFX} from './gmax-fx.js';
 import {sanctuaryFX} from './sanctuary-fx.js';
 import {pixelStage} from './pixel-stage.js';
 import {lockMark} from './lock-mark.js';
@@ -247,6 +248,8 @@ if(drawOrbs){
 }
 const night=isNight?nightMeadow(scene):null;
 // The lamp owns the centre. Leave both its base and the character visible.
+const drill=useWorld3D&&['salvo','radial','laser','arsenal'].includes(query.get('pattern'))?query.get('pattern'):null;
+const giantPreview=useWorld3D&&(query.get('pattern')==='gmax'||!!drill);
 const shellPreview=query.get('pattern')==='shell';
 const hydroPreview=query.get('pattern')==='hydro';
 const barragePreview=query.get('pattern')==='barrage';
@@ -295,7 +298,17 @@ function placeBoss(){
   bossDir=undefined;
   player.combat.targets.push(boss);
   if(!dueling)return;
-  boss.water.think();
+  boss.water.think(Math.random,useWorld3D);
+  if(giantPreview)boss.hp=boss.maxHp*.2;
+  if(drill){
+    const m=boss.water.mind;
+    m.giant=m.enraged=m.awake=true;
+    m.phase=2;
+    boss.water.field.seals.length=0;
+    m.practice=drill==='arsenal'?['salvo','radial','laser']:[drill];
+    boss.position.copy(startPosition).z-=query.has('close')?2.5:7;
+    boss.yaw=0;
+  }
   player.mortal=true;
   // Keep the starting reserve for the first exchange.
   player.combat.energy=40;
@@ -321,6 +334,7 @@ const scarecrow3d=useWorld3D?createScarecrow3D(scene,world3d,style):null;
 const field=world3d?ashenCourt(scene,root,world3d):meadow(scene,root,plants,night,caster);
 if(world3d)stage.emit=world3d.light.emit;
 if(world3d&&encounter)stage.sanctuary=sanctuaryFX(scene,calm);
+const giantFx=world3d&&encounter?createGiantFX(scene,calm,world3d.protectHero):null;
 const fx=particles(stage,plants,!night&&!world3d);
 const slash=attackTrails(stage);
 const discharge=electricFX(stage);
@@ -403,6 +417,9 @@ function resize(){
   // every dot of the live face must have at least one screen sample.
   const samples=turtle&&mode===3?Math.min(864,Math.ceil(392*Math.max(1,(tracking?1.16:framingWidth)*innerHeight/innerWidth))):0;
   output.resize(mode,wantsModel && !turtle && mode===0 ? Math.ceil(180*framingWidth) : 0,
+    // The 3D world is finished on its own dot grid. Give the final enlargement
+    // real screen pixels, or the browser stretches some dots wider than others.
+    useWorld3D?Math.min(1440,Math.max(360,Math.round(innerHeight*Math.min(2,devicePixelRatio)))):
     wantsModel?Math.min(900,Math.max(360,innerHeight)):samples);
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
@@ -507,7 +524,7 @@ function reset(){
   az=homeAz;viewDir=undefined;selectHeight(initialDegrees,false);
   if(useHomePitch)elevation=homeElevation;
   range=homeRange;cheer=targetCheer=0;orbit=false;orbitDelay=0;
-  if(patternPreview&&!query.has('dir'))toggleLock();
+  if((patternPreview||giantPreview)&&!query.has('dir'))toggleLock();
   keys.clear();
 }
 function previewElectric(){
@@ -870,8 +887,14 @@ function overlays(dt){
   if(duel.encore&&again.hidden)leavePlay();
   again.hidden=!duel.encore;
   const mind=boss.water.mind;
-  sound.play(duel.state==='lost'?'defeat':duel.state==='won'?(duel.encore?'field':duel.age>1?'victory':null):
-    player.combat.targets[0]===boss&&mind.awake?(mind.enraged?'fury':'battle'):'field',duel.state==='won'?.5:1.1);
+  let track='field';
+  if(duel.state==='lost')track='defeat';
+  else if(duel.state==='won')track=duel.encore?'field':duel.age>1?'victory':null;
+  else if(player.combat.targets[0]===boss&&mind.awake){
+    track=mind.enraged?'fury':'battle';
+    if(mind.giant)track=boss.water.growing&&boss.water.clock.time<3.42?null:'giant';
+  }
+  sound.play(track,duel.state==='won'?.5:1.1);
 }
 const probe=query.has('profile')?frameProbe(canvas):null;
 function tick(now){
@@ -981,6 +1004,8 @@ function tick(now){
     const pad=shell.clock.time>=shell.shell.launch?shell.origin:target.position;
     eye.lerp(pad.clone().setY(eye.y),.5*flight);
   }
+  const giantZoom=subject?.water?.zoom??0;
+  distance+=giantZoom*Math.max(11.55,14/camera.aspect);
   if(frame){
     const k=frame.weight;
     distance=T.MathUtils.lerp(distance,frame.distance,k);
@@ -997,7 +1022,13 @@ function tick(now){
   const jet=target?.water?.hydro,clock=target?.water?.clock;
   const cross=locked&&useWorld3D&&jet&&!calm?T.MathUtils.smoothstep(clock.time,jet.close,clock.move.impact-.35)*
     (1-T.MathUtils.smoothstep(clock.time,jet.stop,jet.stop+.82)):0;
-  shotOffset=T.MathUtils.damp(shotOffset,side*(calm?.53:1.04)+cross*.46,6,frozen?0:rawDt);
+  const sweep=locked&&clock?.move.id==='laser'&&!calm?T.MathUtils.smoothstep(clock.time,0,2.1)*
+    (1-T.MathUtils.smoothstep(clock.time,clock.move.stop,clock.move.recover)):0;
+  if(sweep){
+    eye.x=T.MathUtils.lerp(eye.x,target.position.x,.43*sweep);
+    eye.z=T.MathUtils.lerp(eye.z,target.position.z,.43*sweep);
+  }
+  shotOffset=T.MathUtils.damp(shotOffset,side*(calm?.53:1.04)+cross*.46+sweep*.66,6,frozen?0:rawDt);
   if(cross){
     eye.x=T.MathUtils.lerp(eye.x,target.position.x,.36*cross);
     eye.z=T.MathUtils.lerp(eye.z,target.position.z,.36*cross);
@@ -1064,7 +1095,7 @@ function tick(now){
   const dir=subject?facing(subject.yaw,shotAz,subject.isBoss?bossDir:undefined):0;
   const gaze=subject?.isBoss?subject.gaze(subject,player,dt,shotAz,dir):null;
   if(subject?.isBoss)bossDir=dir;
-  const cover=subject?.isBoss?bossCover(player.position,subject.position,shotAz,cameraPitch,distance):0;
+  const cover=subject?.isBoss&&!subject.water?.giant?bossCover(player.position,subject.position,shotAz,cameraPitch,distance):0;
   displayTarget(subject,dir,pitch,locked||!!state.look,gaze?.step,cover);
   canvas.dataset.boss=String(!!subject?.isBoss);
   canvas.dataset.gaze=String(Math.round(gaze?.degrees??0));
@@ -1090,9 +1121,17 @@ function tick(now){
     const projected=.5+look.y/(2*tanHalfFov*(horiz+camY*slope));
     const feet=turtle?Math.min(tracking?(camera.aspect<1?.57:.69):.91,.60+.235*homeRange/distance):Math.min(.86,.62+.15*6.32/distance)-.05*frameWide-.055*training;
     const inset=contactInset[pitch]*6.32/(180*(distance+(eye.y-.97)*Math.sin(cameraPitch)));
-    const shift=projected-feet+inset-flight*.145;
+    const shift=projected-feet+inset-flight*.145-giantZoom*.146;
     const base=frame?T.MathUtils.lerp(shift,lockOffset(frame,tanHalfFov),frame.weight):shift;
-    const offset=T.MathUtils.lerp(base,projected-.68,wide);
+    let offset=T.MathUtils.lerp(base,projected-.68,wide);
+    if(giantZoom){
+      // The over-shoulder laser camera moves the look point away from the
+      // player. Project the actual feet, including the lateral camera arc.
+      const along=(player.position.x-eye.x)*Math.sin(shotAz)+(player.position.z-eye.z)*Math.cos(shotAz);
+      const s=Math.sin(cameraPitch),c=Math.cos(cameraPitch);
+      const feetY=.5+(eye.y*c+along*s)/(2*tanHalfFov*Math.max(.1,distance+eye.y*s-along*c));
+      offset+=giantZoom*Math.max(0,feetY-.824-offset);
+    }
     camera.setViewOffset(innerWidth,innerHeight,0,Math.round(offset*innerHeight),innerWidth,innerHeight);
   }else if(camera.view?.enabled)camera.clearViewOffset();
   camera.position.set(eye.x+Math.sin(shotAz)*horiz,camY,eye.z+Math.cos(shotAz)*horiz);
@@ -1204,9 +1243,10 @@ function tick(now){
   if(drawWater){
     const water=target?.water?.active?target.water:null;
     const fieldWater=target?.water&&!target.water.disabled&&target.hp>0?target.water:null;
-    stage.sanctuary?.begin(fieldWater,player);
+    stage.sanctuary?.begin(fieldWater?.giant?null:fieldWater,player);
     updateSeal(fieldWater?.field,player);
-    if(fieldWater)drawSeals(stage,fieldWater,player);
+    giantFx?.(fieldWater,t,stage);
+    if(fieldWater&&!fieldWater.giant)drawSeals(stage,fieldWater,player);
     const lead=water?.parryLead(player)??null;
     drawWater(water,shotAz,dir,pitch,player,cover,boxingHand,lead);
     canvas.dataset.pattern=water?.clock.move.id??'';
@@ -1228,7 +1268,7 @@ function tick(now){
     canvas.dataset.stun=boss.stun.toFixed(2);
     canvas.dataset.gap=gapToBoss.toFixed(2);
     canvas.dataset.duel=duel.state;
-    canvas.dataset.phase=boss.water.mind?.phase??'';
+    canvas.dataset.phase=boss.water.giant?'gmax':boss.water.mind?.phase??'';
     canvas.dataset.parryMiss=player.parryMiss.toFixed(3);
     canvas.dataset.wall=String(player.wallContact>0);
     canvas.dataset.parry=String(lead!==null);
@@ -1238,13 +1278,13 @@ function tick(now){
   markLock(frozen?0:rawDt,!sheet&&!player.dead&&wide<.6&&(locked||state.look)?target:null,dir,pitch);
   stage.end();
   probe?.split(3);
-  if(world3d)world3d.render(camera,stage.active);
+  if(world3d)world3d.render(camera,stage.active,!!(subject?.water?.giant&&useModel));
   else output.render(scene,camera);
   probe?.end();
   requestAnimationFrame(tick);
 }
 modelReady.then(({hero,boss:bossRenderer})=>{
-  if(patternPreview&&!query.has('dir'))toggleLock();
+  if((patternPreview||giantPreview)&&!query.has('dir'))toggleLock();
   drawModel=hero;
   drawBoss=bossRenderer;
   if(hero)player.strides=hero.strides??modelStrides;

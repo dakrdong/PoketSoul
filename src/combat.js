@@ -32,14 +32,16 @@ export class Opponent{
       this.quiet-=5*steps;
     }
   }
-  receive(amount,volts,angle){
+  receive(amount,volts,angle,point=null){
+    if(this.water?.growing)return;
+    this.hitPoint=point;
     this.lastDamage=amount;
     this.totalDamage=Math.round((this.totalDamage+amount)*10)/10;
     this.hp=Math.max(0,Math.round((this.hp-amount)*10)/10);
     this.hits++;
     this.kick=angle;
     this.hitAge=0;
-    if(!volts||this.water?.flood&&this.water.clock.time<this.water.flood.stop)return;
+    if(!volts||this.water?.rushing&&this.water.clock.phase!=='kneel'||this.water?.flood&&this.water.clock.time<this.water.flood.stop)return;
     this.quiet=0;
     this.shock+=volts;
     if(this.shock>=100){
@@ -111,20 +113,20 @@ export class Combat{
   powerImpact(player,spec,from,step=0,targets=this.targets){
     const boost=this.powered,amount=spec.damage*(boost?1.5:1);
     const hits=targets.filter(target=>{
-      if(target.hp<=0||target.water?.height>1.2)return false;
+      if(target.hp<=0||target.water?.growing||target.water?.height>1.2)return false;
       if(!from)return connects(player,target);
       if(player.crossed.has(target))return false;
       // Swept capsule, including the end caps on a short frame.
       const path=player.position.clone().sub(from);
       const delta=target.position.clone().sub(from);
       const u=Math.max(0,Math.min(1,delta.dot(path)/(path.lengthSq()||1)));
-      if(delta.addScaledVector(path,-u).lengthSq()>(target.isBoss?1.37:.65)**2)return false;
+      if(delta.addScaledVector(path,-u).lengthSq()>(target.isBoss?1.37+.96*((target.water?.scale??1)-1):.65)**2)return false;
       player.crossed.add(target);
       return true;
     }).filter(target=>!catchesIron(target.water,step,from??player.position));
     if(!hits.length)return;
     const volts=boost?15:10;
-    for(const target of hits)target.receive(amount,volts,player.yaw);
+    for(const target of hits)target.receive(amount,volts,player.yaw,from?surfacePoint(player.position,target,.46):pikachuContact(player,target));
     const point=from?surfacePoint(player.position,hits[0],.46):pikachuContact(player,hits[0]);
     this.strike={time:this.time,action:player.atk,boost,volts,hits,amount,point};
     player.impactAge=0;
@@ -143,7 +145,7 @@ export class Combat{
     const hits=targets.filter(target=>target.hp>0&&
       !(player.parrying&&target.water)&&
       connects(player,target)&&!catchesIron(target.water,step,player.position));
-    for(const target of hits)target.receive(amount,volts,player.yaw);
+    for(const target of hits)target.receive(amount,volts,player.yaw,pikachuContact(player,target));
     if(hits.length||!player.sweepConnected){
       const point=hits.length?pikachuContact(player,hits[0]):null;
       this.strike={time:this.time,action:player.atk,boost,volts,hits,amount,point};

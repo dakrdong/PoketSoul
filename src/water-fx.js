@@ -322,7 +322,25 @@ export function waterEffects(stage,calm=false){
     const {time:t,move,phase}=w.clock;
     const pos=w.boss.position,foot=project(pos,0),depth=project(pos,.97).depth;
     const visible=depth>.5&&(stage.world||cover<=.7);
-    const dot=unit*6.32/Math.max(2,depth);
+    const dot=w.scale*unit*6.32/Math.max(2,depth);
+    if(w.growing)return;
+    if(w.artillery){
+      if(cue&&w.ports){
+        // The central bore may turn away during the radial. Place its gold
+        // signal on the approaching side of the rotating shell.
+        const tip=move.id==='radial'?w.ports.reduce((a,b)=>
+          a.tip.distanceToSquared(player.position)<b.tip.distanceToSquared(player.position)?a:b).tip:w.ports[0].tip;
+        cue(stage.project(tip),1.09);
+      }
+      return;
+    }
+    if(w.rushing){
+      if(cue){
+        const p=fist?stage.project(fist.shoulder):stage.local(w.boss,-.86,2.59,1.7);
+        cue(p,1.14);
+      }
+      return;
+    }
     if(w.flood){
       delugeEffects(stage,w,foot,dot,dir,pitch,player,{sockets,fist,gather});
       return;

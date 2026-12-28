@@ -40,7 +40,7 @@ export function windHammer(bones,bind,u){
 // writes to aim, to a projectile or to the registered hit clock.
 export function cannonAim(w,player){
   const {time:t,move:m}=w.clock;
-  if(!w.active||t<0||!player)return null;
+  if(w.giant||!w.active||t<0||!player)return null;
   const envelope=(start,on,off,end)=>smooth(t,start,on)*(1-smooth(t,off,end));
   if(w.far){
     const lob=m.markers.filter(k=>k.event==='lob');

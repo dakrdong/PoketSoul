@@ -14,7 +14,7 @@ export function worldPoint(actor,x,y,z){
 export function surfacePoint(origin,target,y){
   const p=origin.clone().sub(target.position).setY(0);
   const gap=p.length();
-  return p.setLength(Math.min(gap,target.isBoss?.96:.24)).add(target.position).setY(y);
+  return p.setLength(Math.min(gap,target.isBoss?.96*(target.water?.scale??1):.24)).add(target.position).setY(y);
 }
 
 // The slash is an active extension of the paw/tail. Its leading edge and
@@ -57,10 +57,11 @@ export function clawTime(player,target,pass){
 
 export function pikachuContact(p,target){
   const {x,z}=localOffset(p,target.position),gap=Math.hypot(x,z);
+  if(target.water?.growing)return null;
   const base=target.water?.height??0;
   const boss=target.isBoss;
   const action=p.atk,angle=Math.abs(Math.atan2(x,z));
-  const reach=boss?.96:.24;
+  const reach=boss?.96*(target.water?.scale??1):.24;
   const h=p.height||0;
   let y,ok=false;
   if(action==='atk_heavy'){

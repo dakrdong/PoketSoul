@@ -370,6 +370,7 @@ export class Player {
       }
       if(this.strafe)this.spendStamina(dodgeCost);
       this.roll=.001;
+      this.water?.onDodge();
       this.lock=this.backstep?.38:.63;
       this.stance=this.speed=0;
     }

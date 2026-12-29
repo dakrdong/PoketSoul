@@ -1,4 +1,5 @@
 import {Vector3} from 'three';
+import {beatSeconds} from './boss-rhythm.js';
 import {amethyst as plume,edge,rim,disc} from './strike-fx.js';
 import {clamp,tau,ice,earth,gold,star} from './pixel-stage.js';
 import {guardBreak,danger} from './guard-break.js';
@@ -82,14 +83,15 @@ function fault(stage,w,p,cue,foot,dot){
   const {clock:{time:t,move:m}}=w;
   for(const {at,i} of m.beats){
     const age=t-at;
-    if(age<-.51||age>.32)continue;
+    if(age< -beatSeconds||age>.32)continue;
     const b=bandIndex(i),lo=bands[b],hi=bands[b+1],c=i===3?danger:plume;
-    const k=clamp(1+age/.49)*clamp(1-age/.32);
+    const k=clamp(1+age/beatSeconds)*clamp(1-age/.32);
     for(let j=0;j<4;j++){
       const axis={position:{x:0,z:0},yaw:gapAngle(i)+(j+.5)*PI/2};
       const half=PI/4-(i===3?0:safeHalf);
       const r=i<3?hi-(hi-lo)*k:lo+(hi-lo)*k;
-      for(const radius of [lo,hi])if(radius&&radius<19.5)rim(stage,axis,radius,.125,half,.12,k,c);
+      const border=i===3&&age<0?Math.max(.65,k):k;
+      for(const radius of [lo,hi])if(radius&&radius<19.5)rim(stage,axis,radius,.125,half,.12,border,c);
       if(age<0&&r>.1)rim(stage,axis,r,.155,half,.09,k,c);
       if(i!==3)for(const s of [-1,1]){
         const end=d=>stage.local(axis,d*sin(s*half),.122,d*cos(half));

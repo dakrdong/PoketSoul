@@ -4,6 +4,7 @@ import {tau,water,groundArc,clamp,earth,gold,ice,star,ripple,streak} from './pix
 import {guardBreak,danger,brokenRim} from './guard-break.js';
 import {ironArt,ironFrame,bellyYaw,cycloneYaw} from './iron.js';
 import {sheetTime} from './boss-patterns.js';
+import {beatSeconds} from './boss-rhythm.js';
 
 function shards(p,at,r,u,c){
   if(u<0||u>=1)return;
@@ -64,8 +65,8 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist){
     shards(shell,back,65*dot,(t-m.signal)/.25,ice);
     guardBreak(stage,foot,dot,fist?stage.project(fist.back):back,w,cue);
     const axis={position:w.end,yaw:w.boss.yaw};
-    if(stage.world&&first>-.52){
-      const [,reach,r]=lanes.bash,s=w.scale,k=clamp((first+.52)/.18);
+    if(stage.world&&first>=-beatSeconds-1e-9){
+      const [,reach,r]=lanes.bash,s=w.scale,k=.68+.32*clamp((first+beatSeconds)/.18);
       rim(stage,axis,r*s,.062,Math.PI/2,.098,k,danger,reach*s);
       for(const x of [-r*s,r*s]){
         edge(stage,stage.local(axis,x,.062,-.1*s),stage.local(axis,x,.062,reach*s),.082,danger,k);

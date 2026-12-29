@@ -1,4 +1,5 @@
 import {disc} from './strike-fx.js';
+import {beatSeconds} from './boss-rhythm.js';
 import {clamp,water,gold,tau,star,ripple} from './pixel-stage.js';
 import {guardBreak,danger,brokenRim} from './guard-break.js';
 import {surfArt,surfFrame,waveRadius} from './surf.js';
@@ -204,9 +205,9 @@ export function surfEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,j
     const r=waveRadius(w);
     cue(stage.local(axis,sin(a)*r,1.23,cos(a)*r));
   }
-  disc(stage,w.origin,s.blast,age,.46,danger);
+  disc(stage,w.origin,s.blast,age,beatSeconds,danger);
   if(t>=s.gather&&age<0){
-    if(!stage.world||age<-.46){
+    if(!stage.world||age< -beatSeconds){
       ring(stage,axis,s.blast,t,danger,true);
       ring(stage,axis,Math.max(.28,s.blast*(-age)/(m.impact-s.gather)),t,water);
     }

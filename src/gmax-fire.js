@@ -156,7 +156,7 @@ function record(w,player,i,inside,damage){
     w.outcome='parry';
     boss.receive(m===arsenal.laser?damage:damage/4,0,boss.yaw+Math.PI);
   }else if(!inside)w.outcome='miss';
-  else if(player.roll&&player.roll<.8)w.outcome='evade';
+  else if(w.dodgedBreaker||player.roll&&player.roll<.8)w.outcome='evade';
   else if(!m.breaker&&w.frontal(player)&&player.blockImpact(.24))w.outcome='block';
   else{
     w.outcome='hit';

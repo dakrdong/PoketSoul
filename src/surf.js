@@ -74,7 +74,7 @@ export function surfHit(w,player,i,damage){
     w.outcome='parry';
     w.boss.receive(damage,0,w.boss.yaw+Math.PI);
   }else if(i===2&&gap>blast)w.outcome='miss';
-  else if(player.roll&&player.roll<.8)w.outcome='evade';
+  else if(w.dodgedBreaker||player.roll&&player.roll<.8)w.outcome='evade';
   else if(i!==2&&w.frontal(player)&&player.blockImpact(.28,20))w.outcome='block';
   else{
     w.outcome='hit';

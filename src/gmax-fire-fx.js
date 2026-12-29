@@ -1,4 +1,5 @@
 import {outerRadius,between,blockRay} from './giant-arena.js';
+import {beatSeconds} from './boss-rhythm.js';
 import * as T from 'three';
 import {arsenal,beamRadius,sweepReach,sweepStart,radialFront,salvoWidth,focus} from './gmax-fire.js';
 import {guardBreak,danger} from './guard-break.js';
@@ -311,7 +312,7 @@ export function fireEffects(scene,calm,protectHero){
       heat.position.copy(at).addScaledVector(n,start+span*.5).setY(.051);
       heat.rotation.set(-Math.PI/2,Math.atan2(n.x,n.z)+Math.PI,0,'YXZ');
       heat.scale.set(beamRadius*2,span,1);
-      heat.material.uniforms.amp.value=t<m.release?.43+.57*u:.64;
+      heat.material.uniforms.amp.value=a>=0?.64:a>=-beatSeconds?1:.43+.24*u;
       heat.material.uniforms.time.value=calm?0:t;
       const power=.18+.54*u*u;
       spark(core,tip,up,power,power,0xffefbb);

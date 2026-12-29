@@ -6,6 +6,7 @@ import {arsenal,fireEvent,fireAdvance,fireLead,counterFire} from './gmax-fire.js
 import {growth,stampede,giantThreshold,startGrowth,giantEvent,advanceGiant,rushArrival} from './gmax.js';
 import {MathUtils,Vector3} from 'three';
 import {blastoiseScore,compileScore,marchAt,PatternClock} from './boss-patterns.js';
+import {beatSeconds} from './boss-rhythm.js';
 import {parryWindow} from './practice-orbs.js';
 import {landingStance} from './shell-motion.js';
 import {hydroRange,pressure,curtainContact} from './hydro.js';
@@ -82,6 +83,7 @@ export class WaterCannon{
     this.walked=0;
     this.slide=0;
     this.stopped=false;
+    this.breakerDodgeAt=-Infinity;
     this.counter=-1;
     this.contacts.length=0;
     this.shells.length=0;
@@ -166,6 +168,23 @@ export class WaterCannon{
       this.slamAim.distanceToSquared(player.position)<=slamRadius**2;
     return this.active&&(phase==='flight'||phase==='rush')&&!this.parry&&
       this.remaining<=parryWindow+1e-9&&this.inRange(player);
+  }
+  // Called only when the player actually starts a roll or backstep. Keep
+  // the last beat of a red hit forgiving without extending ordinary i-frames.
+  onDodge(){
+    const {time,move}=this.clock;
+    if(!this.active||!move.breaker||move.hydro||time<move.breaker.hit-beatSeconds-1e-9)return;
+    this.breakerDodgeAt=time;
+    // A lateral roll must be able to leave the laser's painted lane.
+    // Without a dodge the cannon still tracks right up to ignition.
+    if(move===arsenal.laser&&this.fire)this.fire.locked=true;
+  }
+  get dodgedBreaker(){
+    const {time,move}=this.clock;
+    // The laser can arrive much later at range. Count from the actual
+    // crossing, not ignition. Other attacks resolve on one fixed beat.
+    return time-this.breakerDodgeAt<=beatSeconds+1e-9&&
+      (move===arsenal.laser||time===move.breaker?.hit);
   }
   // incoming() also drives evasion checks. Filter only the actual red
   // contact here, so earlier and later hits of the same combo still work.
@@ -280,7 +299,7 @@ export class WaterCannon{
       this.outcome='parry';
       this.boss.receive(returnDamage,0,this.boss.yaw+Math.PI);
     }else if(!this.shellRange(player,i))this.outcome='miss';
-    else if(player.roll&&player.roll<.8)this.outcome='evade';
+    else if(this.dodgedBreaker||player.roll&&player.roll<.8)this.outcome='evade';
     else if(i!==3&&this.frontal(player)&&player.blockImpact(.25))this.outcome='block';
     else{
       this.outcome='hit';

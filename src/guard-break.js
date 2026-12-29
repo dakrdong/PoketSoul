@@ -1,4 +1,5 @@
 import {shieldReach,shieldHeight} from './guard.js';
+import {beatSeconds} from './boss-rhythm.js';
 import {ramp,clamp,ice,tau,star} from './pixel-stage.js';
 
 export const danger=ramp('2a1027 541329 961934 d72343 ff3947 ff715a ffc598 fffde6');
@@ -36,14 +37,18 @@ export function guardBreak(stage,foot,dot,source,w,cue){
   const x=Math.round(foot.x+lift*(76*dot+15*size)*(foot.x>stage.width*.62?-1:1));
   const y=Math.round(Math.max(18*size,foot.y-166*dot-size*10)*(1-lift)+
     Math.max(stage.height*.22,foot.y-81*dot)*lift);
-  p.glow(x,y,14*size,danger[4],.52);
+  // The shield tightens and brightens for the final beat. Keep gold
+  // exclusive to parries, including the ordinary hits in a red combo.
+  const lastBeat=left<=beatSeconds+1e-9;
+  p.glow(x,y,(lastBeat?20:14)*size,danger[4],lastBeat?.87:.52);
   for(const [i,row] of shield.entries())for(let j=0;j<row.length;j++){
     if(row[j]!=='.')p.rect(x+(j-8)*size,y+(i-7)*size,size,size,danger[+row[j]]);
   }
   for(const s of [-1,1]){
-    const dx=s*size*(10+5*(1-u));
-    p.beam(x+dx,y,x+dx+s*size*4,y-size*4,size*2,danger[4]);
-    p.beam(x+dx,y,x+dx+s*size*4,y+size*4,size*2,danger[4]);
+    const dx=s*size*(lastBeat?9:10+5*(1-u));
+    const ink=danger[lastBeat?7:4];
+    p.beam(x+dx,y,x+dx+s*size*4,y-size*4,size*2,ink);
+    p.beam(x+dx,y,x+dx+s*size*4,y+size*4,size*2,ink);
   }
   if(source.depth<.45)return;
   // Draw inward-moving embers through the whole windup. The final warning

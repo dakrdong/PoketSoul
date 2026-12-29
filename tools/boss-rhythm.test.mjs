@@ -35,6 +35,39 @@ function setup(name,giant){
   else if(name!=='barrage')c['openWith'+name[0].toUpperCase()+name.slice(1)]=true;
   return {p,b,w,c,times};
 }
+test('붉은 단발 공격은 마지막 반 초의 회피만 인정하고 앞뒤 일반 타격에는 적용하지 않는다',()=>{
+  for(const [id,giant,i] of [['surf',false,2],['iron',false,0],['iron',true,0],['fault',true,3]]){
+    for(const hz of [24,60,144])for(const lead of [.51,.5,.35,.01]){
+      const {p,w,c,times}=setup(id,giant);
+      p.mortal=true;
+      const hit=id==='iron'?times[0]:times.at(-1);
+      let triggered=false;
+      function until(t){
+        while(c.time<t-1e-9){
+          if(id==='iron'&&!triggered&&c.time>=.84){
+            p.lightAttack(keys,0);
+            triggered=true;
+          }
+          if(w.parryLead(p)!=null)p.attemptParry();
+          p.advance(Math.min(1/hz,t-c.time),keys,0);
+        }
+      }
+      until(hit-lead);
+      assert.equal(c.move.breaker.hit,hit);
+      const hp=p.hp;
+      // Stay inside the footprint even when the backstep has ended.
+      p.dodge(new Set([id==='fault'?'KeyS':'KeyW']),0);
+      assert.ok(p.roll);
+      until(hit+.02);
+      assert.equal(w.contacts[i],lead>.5?'hit':'evade',[id,giant,hz,lead].join('/'));
+      assert.equal(p.hp===hp,lead<=.5);
+      if(id==='iron'&&lead===.5){
+        until(times[1]+.02);
+        assert.notEqual(w.contacts[1],'evade');
+      }
+    }
+  }
+});
 test('최단 간격은 회전과 성공 잠금보다 길고, 다음 금빛의 첫 프레임도 열려 있다',()=>{
   assert.ok(minSpacing>Math.max(parryWindow+parryRearm,parrySpin));
   assert.equal(parryRecovery,.55);

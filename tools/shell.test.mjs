@@ -270,6 +270,41 @@ test('정점에서 고정한 피카츄 방향으로만 급강하하며 바로 �
   }
 });
 
+test('착지 0.5초 전 원이 고정되는 순간부터 구르기와 백스텝으로 급강하를 피한다',()=>{
+  for(const keys of [['KeyA'],['KeyD'],['KeyW'],['KeyS'],[],['ShiftLeft','KeyD']]){
+    for(const delay of [0,1/60,.2,.49]){
+      const {p,w,until}=setup();
+      p.mortal=true;
+      until(9);
+      near(w.clock.time,w.shell.lock);
+      near(w.shell.crash-w.shell.lock,.5);
+      const mark=w.aim.clone(),hp=p.hp;
+      until(9+delay);
+      p.dodge(new Set(keys),0);
+      assert.ok(p.roll);
+      until(9.5);
+      assert.ok(w.aim.equals(mark));
+      assert.equal(w.outcome,'evade',JSON.stringify({keys,delay}));
+      assert.equal(p.hp,hp);
+      assert.equal(w.contacts.length,4);
+    }
+  }
+});
+
+test('고정 전 회피나 지쳐서 나가지 않은 회피는 급강하를 무효화하지 않는다',()=>{
+  for(const early of [true,false]){
+    const {p,w,until}=setup();
+    until(early?9-1/60:9);
+    if(!early)p.exhausted=1;
+    const hp=p.hp;
+    p.dodge(new Set(['KeyA']),0);
+    assert.equal(!!p.roll,early);
+    until(9.5);
+    assert.equal(w.outcome,'hit');
+    assert.equal(hp-p.hp,36);
+  }
+});
+
 test('고정된 지점에 서 있으면 맞고, 0.3초 남았을 때 옆구르기로 피하면 착지점이 따라오지 않는다',()=>{
   for(const roll of [false,true]){
     const {p,boss,w,until}=setup();

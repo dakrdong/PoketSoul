@@ -161,7 +161,7 @@ export function fortEvent(w,p,event,i,damage){
     f.wins++;
     if(!orb)boss.receive(m.id==='echo'&&i<3?damage/4:damage,0,boss.yaw+Math.PI);
   }else if(!threat(w,p,i))w.outcome='miss';
-  else if(shielded(p)||p.knockdown||p.roll&&p.roll<.8)w.outcome='evade';
+  else if(shielded(p)||p.knockdown||w.dodgedBreaker||p.roll&&p.roll<.8)w.outcome='evade';
   else if(!(m.breaker&&m.breaker.hit===t)&&w.frontal(p)&&p.blockImpact(.24))w.outcome='block';
   else{
     w.outcome='hit';

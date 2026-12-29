@@ -300,7 +300,31 @@ test('일제 사격의 조준을 벗어나면 빗나가며 전방위는 뒤에�
     assert.equal(w.contacts[0],id==='salvo'?'miss':'hit');
   }
 });
-test('주포는 정확히 3초 뒤에 조준을 고정하고 바닥을 한 번 휩쓴다',()=>{
+test('주포는 마지막 반 초에 옆으로 구른 자리를 추적하지 않는다',()=>{
+  for(const gap of [2.6,6,12,17])for(const key of ['KeyA','KeyD']){
+    const {w,p,step}=drill('laser',gap);
+    while(w.clock.time<2.5-1e-9)step();
+    const ray=w.fire.n.clone();
+    p.dodge(new Set([key]),0);
+    while(w.clock.time<w.clock.move.stop)step();
+    assert.ok(w.fire.n.equals(ray));
+    assert.deepEqual(w.contacts,['miss']);
+    assert.equal(p.hp,100);
+  }
+});
+test('너무 일찍 굴렀거나 탈진해서 구르지 못하면 주포는 계속 추적한다',()=>{
+  for(const tired of [true,false]){
+    const {w,p,step}=drill('laser',6);
+    while(w.clock.time<(tired?2.6:2.4))step();
+    if(tired)p.exhausted=1;
+    p.dodge(new Set(['KeyD']),0);
+    assert.equal(!!p.roll,!tired);
+    assert.equal(w.fire.locked,false);
+    while(w.clock.time<w.clock.move.stop)step();
+    assert.deepEqual(w.contacts,['hit']);
+  }
+});
+test('회피하지 않으면 주포는 정확히 3초 뒤에 조준을 고정하고 바닥을 한 번 휩쓴다',()=>{
   for(const choice of ['hit','parry','evade','miss']){
     const {w,p,step,b}=drill('laser');
     const m=w.clock.move;

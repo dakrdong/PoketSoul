@@ -1,6 +1,7 @@
 // Unified 3D World Lighting, Real ShadowMap, 2D-Authentic Character Shaders,
 // G-buffer edges, handheld palette and depth-tested PixelFX.
 import {battleLight,radianceGLSL} from './battle-light.js';
+import {heroWindow,projectWindow,windowGLSL} from './hero-window.js';
 import {dotHeight,handheldGLSL} from './handheld.js';
 import {actorColors,courtColors,paletteLookGLSL,paletteTexture} from './souls-palette.js';
 import {airGLSL,createAir} from './souls-air.js';
@@ -71,13 +72,15 @@ const edgeVertexShader=`
     gl_Position=projectionMatrix*mvPos;
   }`;
 
-// The boss centre alone cannot predict tail or arm occlusion. Clip just
-// the part between the camera and the real, animated player silhouette.
+// Open a round window only on surfaces in front of the player. Keep the
+// depth silhouette as a fallback for ears and feet outside the clear core.
 const heroSight=`
+  ${windowGLSL}
   uniform bool uProtectHero;
   uniform sampler2D uHeroDepth;
   bool blocksHero(){
     if(!uProtectHero)return false;
+    if(gl_FragCoord.z<uWindow.w&&clearDot())return true;
     float d=texelFetch(uHeroDepth,ivec2(gl_FragCoord.xy),0).r;
     return d<1. && gl_FragCoord.z<d;
   }`;
@@ -87,11 +90,9 @@ const edgeFragmentShader=`
   varying vec3 vBindPos;
   varying float vLinDepth;
   varying float vStrength;
-  uniform float uActor,uCover;
+  uniform float uActor;
   void main(){
     if(uActor==2. && blocksHero())discard;
-    // A boss that has faded out in front of the lens leaves no contour.
-    if(uCover>.5)discard;
     vec3 n=normalize(vNorm)*.5+.5;
     float d=max(.01,vLinDepth)*vStrength;
     // Mark Pikachu's front face (eyes/nose/mouth/cheeks) with negative signed depth so outer
@@ -114,6 +115,8 @@ const shellTags=`
 // Pass A: Preserve crisp 1px outer contour + make internal creases razor-thin 1px one-sided lines.
 const edgeDetectFragment=`
   ${shellTags}
+  uniform bool uProtectHero;
+  uniform vec4 uWindow;
   uniform sampler2D uEdgeTex;
   uniform vec2 uTexel;
   uniform bool uDots;
@@ -229,6 +232,13 @@ const edgeDetectFragment=`
       float gap=turtle?.138:mix(.088,.054,uLine);
       innerE=faceZone?0.:max(smoothstep(gap*.65,gap,depthStep),
         maxNDiff>.70&&depthStep>gap*.28?.65:0.);
+    }
+    // A gap in the ordered dots is not an exterior ink edge. Preserve the
+    // small player's outline and the normal seams farther out on the shell.
+    if(uProtectHero&&!pika&&!nearPika&&(turtle||nearTurtle)&&
+       length(gl_FragCoord.xy-uWindow.xy)<uWindow.z+1.){
+      if(!turtle){gl_FragColor=vec4(0.);return;}
+      outerE=0.;
     }
     gl_FragColor=vec4(outerE,innerE,actorMask,tag);
   }`;
@@ -636,7 +646,7 @@ export function createWorld3D(scene,renderer,style,calm=false){
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   // One shared uniform switches the shading, not the actors or camera.
   const cel={value:false};
-  const sight={uProtectHero:{value:false},uHeroDepth:{value:null}};
+  const sight={...heroWindow(),uProtectHero:{value:false},uHeroDepth:{value:null}};
   let playerRoot,playerMesh,heroRT;
   const depthOnly=new T.MeshDepthMaterial({colorWrite:false});
 
@@ -665,7 +675,7 @@ export function createWorld3D(scene,renderer,style,calm=false){
   rim.position.set(10,6,-11);
   scene.add(rim);
 
-  // 2. Shared 3D Character Cel Material factory (with real shadow reception, steel glint, flash, fade, cover)
+  // 2. Shared 3D character material with shadow reception and silhouette protection.
   function createCharacterMaterial(kind,map){
     const mat=new T.MeshLambertMaterial({map});
     const extra={
@@ -681,7 +691,6 @@ export function createWorld3D(scene,renderer,style,calm=false){
       uSteel:{value:-1},
       uRetract:{value:0},
       uFade:{value:0},
-      uCover:{value:0},
     };
     mat.userData.extra=extra;
     mat.onBeforeCompile=shader=>{
@@ -718,18 +727,12 @@ export function createWorld3D(scene,renderer,style,calm=false){
           uniform vec3 uSunDir;
           uniform bool uToon;
           uniform bool uCel;
-          uniform float uCharge,uBoost,uSteel,uFade,uCover;
+          uniform float uCharge,uBoost,uSteel,uFade;
           uniform bool uGiant;
           ${heroSight}
           ${kind==='blastoise'?blastoisePaletteGLSL+shellShader:pikachuPaletteGLSL}`)
         .replace('#include <opaque_fragment>',`
-          if(uGiant && blocksHero())discard;
-          // Regular opponents retain the free-camera fade.
-          if(uCover>.02){
-            vec2 px=mod(floor(gl_FragCoord.xy),2.);
-            float dt=px.x+px.y*2.;
-            if(dt<uCover*4.)discard;
-          }
+          ${kind==='blastoise'?'if(blocksHero())discard;':''}
           // Defeat burning-ember dissolution from top down
           float ember=0.;
           if(uFade>0.){
@@ -844,12 +847,12 @@ ${kind==='blastoise'?`
 
   // 3. Edge-Data G-Buffer & Soft Brushed Ink Post-Process Pipeline
   const edgeMatCache=new Map();
-  function getEdgeMaterial(strength,kind,cover){
-    const key=cover??strength.toFixed(2)+'_'+kind;
+  function getEdgeMaterial(strength,kind){
+    const key=strength.toFixed(2)+'_'+kind;
     if(!edgeMatCache.has(key)){
       edgeMatCache.set(key,new T.ShaderMaterial({
         uniforms:{
-          ...sight,uEdgeStrength:{value:strength},uCover:cover??{value:0},
+          ...sight,uEdgeStrength:{value:strength},
           uActor:{value:kind==='pikachu'?1:kind==='blastoise'?2:0},
         },
         vertexShader:edgeVertexShader,
@@ -879,7 +882,8 @@ ${kind==='blastoise'?`
   const quadCam=new T.OrthographicCamera(-1,1,1,-1,0,1);
 
   const detectMat=new T.ShaderMaterial({
-    uniforms:{uEdgeTex:{value:edgeRT.texture},uTexel:{value:new T.Vector2(1/rtW,1/rtH)},uDots:{value:true},
+    uniforms:{uWindow:sight.uWindow,uProtectHero:sight.uProtectHero,
+      uEdgeTex:{value:edgeRT.texture},uTexel:{value:new T.Vector2(1/rtW,1/rtH)},uDots:{value:true},
       uCel:cel,uSceneDepth:{value:colorRT.depthTexture},uNearFar:{value:new T.Vector2()},uLine:line},
     depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -1015,10 +1019,11 @@ ${kind==='blastoise'?`
     const reach=playerRoot?camera.position.distanceTo(playerRoot.position):1;
     line.value=T.MathUtils.smoothstep(.5*rtH*camera.projectionMatrix.elements[5]/Math.max(.1,reach),36,62);
 
-    // One extra skinned draw for G-Max only. World depth, shadows and FX
+    // One extra skinned draw on possible overlap. World depth, shadows and FX
     // stay intact. The ink pass reads the same mask as the colour pass.
     sight.uProtectHero.value=!!(protect&&playerMesh&&playerRoot.visible);
     if(sight.uProtectHero.value){
+      projectWindow(sight,playerRoot.position,camera,rtW,rtH);
       if(!heroRT){
         heroRT=new T.WebGLRenderTarget(rtW,rtH,{...nearest,depthBuffer:true});
         heroRT.depthTexture=new T.DepthTexture(rtW,rtH);
@@ -1060,7 +1065,7 @@ ${kind==='blastoise'?`
         obj.traverse(node=>{
           if(node.isMesh&&node.visible&&!node.userData.noEdge){
             savedMats.push([node,node.material]);
-            node.material=getEdgeMaterial(entry.strength,entry.kind,node.material.userData?.extra?.uCover);
+            node.material=getEdgeMaterial(entry.strength,entry.kind);
           }
         });
       }

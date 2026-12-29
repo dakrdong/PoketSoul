@@ -613,7 +613,6 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       ex.uSteel.value=worldExtras?.steel??-1;
       ex.uCharge.value=worldExtras?.charge??0;
       ex.uFade.value=boss.fade??0;
-      ex.uCover.value=worldExtras?.cover??0;
       if(enlarged&&(water.artillery||water.clock.move.fortress))water.ports=giant.userData.ports;
       fist.update(pose,t,enlarged?giant:null);
       return pose.clip;
@@ -667,7 +666,6 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       ex.uSteel.value=worldExtras?.steel??-1;
       ex.uCharge.value=worldExtras?.charge??0;
       ex.uFade.value=player.fade??0;
-      ex.uCover.value=0;
       fist.update(pose,t,null);
       return pose.clip;
     }

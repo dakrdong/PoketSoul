@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {PNG} from 'pngjs';
 import {PerspectiveCamera,Vector3} from 'three';
 import {Player} from '../src/movement.js';
-import {Blastoise,bossCamera,bossCover,lockOffset} from '../src/boss.js';
+import {Blastoise,bossCamera,bossCover,freeBossFrame,lockOffset} from '../src/boss.js';
+import {heroWindow,projectWindow} from '../src/hero-window.js';
 import {facing} from '../src/animation.js';
 import {headSteps,headDegrees} from '../src/companion-look.js';
 
@@ -88,6 +89,45 @@ test('뒤쪽에서도 락온하고 거리에 따라 화면 중앙과 세로 화�
   }
 });
 
+test('자유 시점에서 보스가 앞을 막을 때만 렌즈가 물러나고 좌우 조작은 유지된다',()=>{
+  const eye=new Vector3(2,.97,-1),boss=new Vector3();
+  for(const aspect of [16/9,1,390/810])for(let i=0;i<8;i++){
+    const az=i*Math.PI/4,dir=new Vector3(Math.sin(az),0,Math.cos(az));
+    for(const gap of [1.55,2.5,4,6.25]){
+      boss.copy(eye).addScaledVector(dir,gap).setY(0);
+      const f=freeBossFrame(eye,boss,az,0,6.32,aspect);
+      assert.ok(f.distance>=gap+9.8);
+      assert.ok(f.pitch>0&&f.pitch<Math.PI/4);
+      assert.equal(f.weight,1);
+      const cam=new PerspectiveCamera(35,aspect,.08,155);
+      cam.position.setFromSphericalCoords(f.distance,Math.PI/2-f.pitch,az).add(eye);
+      cam.lookAt(eye);
+      cam.updateMatrixWorld();
+      near(boss.clone().project(cam).y,-f.footSlope*cam.projectionMatrix.elements[5]);
+      assert.equal(freeBossFrame(eye,boss,az,0,6.32,aspect,0),null);
+      assert.equal(freeBossFrame(eye,boss,az+Math.PI,0,6.32,aspect),null);
+    }
+  }
+});
+test('원형 투명 영역은 시점과 화면 비율이 바뀌어도 피카츄에 맞고 가로세로 반경이 같다',()=>{
+  const feet=new Vector3(1,.21,-3),u=heroWindow();
+  for(const [w,h] of [[320,180],[390,810],[1280,720]]){
+    const c=new PerspectiveCamera(35,w/h,.08,155);
+    c.position.set(2,3.2,7);
+    c.lookAt(feet);
+    c.setViewOffset(w,h,0,-.1*h,w,h);
+    c.updateMatrixWorld();
+    projectWindow(u,feet,c,w,h);
+    const center=feet.clone().setY(feet.y+.54),p=center.clone().project(c);
+    const window=u.uWindow.value;
+    near(window.x,(1+p.x)*w/2);near(window.y,(1+p.y)*h/2);
+    near(window.w,(1+p.z)/2);
+    for(const axis of [new Vector3(1,0,0),new Vector3(0,1,0)]){
+      const edge=center.clone().add(axis.applyQuaternion(c.quaternion)).project(c);
+      near(Math.hypot((edge.x-p.x)*w,(edge.y-p.y)*h)/2,window.z);
+    }
+  }
+});
 test('전광석화가 거북왕을 관통해도 회전 제한을 지키면서 보스를 중앙에 둔다',()=>{
   const {player,boss}=setup(),framing=bossCamera();
   let az=0;

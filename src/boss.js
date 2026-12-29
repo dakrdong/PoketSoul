@@ -91,8 +91,25 @@ export function shellFraming(w,free=false){
   return MathUtils.smoothstep(t,launch-.34,launch+.77)*(1-MathUtils.smoothstep(t,crash-.38,crash+.27));
 }
 
-// In free orbit the camera may pass behind the shell. Keep the player
-// visible through it until the boss clears the line of sight.
+// In free orbit keep the lens outside a foreground shell without steering
+// the player's yaw. Blend away before the boss leaves the camera corridor.
+export function freeBossFrame(eye,boss,az,pitch,distance,aspect,weight=1){
+  const dx=boss.x-eye.x,dz=boss.z-eye.z,s=Math.sin(az),c=Math.cos(az);
+  const along=dx*s+dz*c,side=Math.abs(dx*c-dz*s);
+  const k=weight*MathUtils.smoothstep(along,0,1.4)*(1-MathUtils.smoothstep(side,1.2,4.4))
+    *(1-MathUtils.smoothstep(along,distance+1,distance+5))*(1-MathUtils.smoothstep(pitch,.74,1.17));
+  if(k<=0)return null;
+  distance+=k*Math.max(0,along+Math.max(9.85,5.8/aspect)-distance);
+  pitch+=k*Math.max(0,.48-pitch);
+  // Project the boss's feet separately. The nearer actor can extend much
+  // lower in the picture than the player, especially on a high camera.
+  const sin=Math.sin(pitch),cos=Math.cos(pitch);
+  const depth=Math.max(.1,distance+eye.y*sin-along*cos);
+  return {distance,pitch,weight:k,footSlope:(eye.y*cos+along*sin)/depth};
+}
+
+// Fraction of the camera-to-player corridor occupied by the boss. This
+// is an occlusion hint, never the opacity of the whole 3D character.
 export function bossCover(hero,boss,az,pitch,distance){
   const dx=boss.x-hero.x,dz=boss.z-hero.z;
   const along=dx*Math.sin(az)+dz*Math.cos(az);

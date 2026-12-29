@@ -1,4 +1,5 @@
 import {echoTexture} from './pixel-stage.js';
+import {heroWindow,projectWindow,windowGLSL} from './hero-window.js';
 import bossLow from '../sprites/companion/tripo/look_-30.png';
 import bossEye from '../sprites/companion/tripo/look_0.png';
 import bossMid from '../sprites/companion/tripo/look_30.png';
@@ -112,7 +113,7 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
   function create() {
     const uniforms={echoMask:{value:echoMask},...night?.uniforms,artScale:{value:1},compareLight:{value:0},relief:{value:blank},useRelief:{value:0},ghost:{value:0},echo:{value:0},whipping:{value:false},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
       cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0},
-      fade:{value:0},boss:{value:false},cover:{value:0},steel:{value:-1},poseOffset:{value:new T.Vector2()}};
+      ...heroWindow(),fade:{value:0},boss:{value:false},cover:{value:0},steel:{value:-1},poseOffset:{value:new T.Vector2()}};
     // 발바닥을 3D 좌표에 투영하고 화면 도트 하나에 고정한다.
     // 원근과 깊이 검사는 유지하되 그림 자체는 카메라를 향한다.
     const node=new T.Mesh(geometry,new T.ShaderMaterial({
@@ -181,6 +182,7 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
         uniform float charge;
         uniform sampler2D echoMask;
         uniform float ghost,echo,cover,steel,fade;
+        ${windowGLSL}
         uniform vec4 index;
         uniform bool whipping;
         #ifdef NIGHT
@@ -225,9 +227,8 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
         void main(){
           vec4 pixel=texture2D(atlas,coord);
           if(whipping&&pixel.a<.9)discard;
-          float opacity=1.-cover;
           if(pixel.a<.5)discard;
-          if(opacity<.001)discard;
+          if(cover>0.&&gl_FragCoord.z<uWindow.w&&clearDot())discard;
           // Come apart dot by dot from the top, along a burning edge.
           float ember=0.;
           if(fade>0.){
@@ -258,7 +259,7 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
           #endif
           pixel.rgb+=glint;
           pixel.rgb=mix(pixel.rgb,vec3(1.,.83,.36),ember);
-          gl_FragColor=vec4(pixel.rgb+charge*vec3(.074,.083,.18),opacity);
+          gl_FragColor=vec4(pixel.rgb+charge*vec3(.074,.083,.18),1.);
         }`
     }));
     node.frustumCulled=false;
@@ -314,8 +315,10 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
     mark.renderOrder=3;
   }
   dummy.renderOrder=3.5;
-  // Blend without leaving the opaque pass, so that a boss that fades in
-  // front of the player still lies beneath the cues drawn on its body.
+  dummy.onBeforeRender=(_renderer,_scene,camera)=>{
+    const u=dummy.material.uniforms;
+    if(u.cover.value)projectWindow(u,root.position,camera,canvas.width,canvas.height);
+  };
   dummy.material.blending=T.CustomBlending;
   dummy.material.blendSrcAlpha=T.OneFactor;
   function displayTarget(target,dir,pitch,locked=false,neck=0,cover=0){
@@ -334,7 +337,6 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
     shadow.position.copy(target.position).y=.018;
     const u=dummy.material.uniforms;
     u.steel.value=-1;
-    dummy.material.depthWrite=cover===0;
     u.cover.value=cover;
     u.boss.value=!!target.isBoss;
     u.poseOffset.value.set(0,0);

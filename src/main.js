@@ -27,7 +27,7 @@ import {orbEffects} from './orb-fx.js';
 import {waterEffects} from './water-fx.js';
 import {Opponent} from './combat.js';
 import {lookStep} from './companion-look.js';
-import {Blastoise,bossCamera,lockOffset,bossCover,shellFraming} from './boss.js';
+import {Blastoise,bossCamera,lockOffset,bossCover,freeBossFrame,shellFraming} from './boss.js';
 import {battleHud,sealKey} from './hud.js';
 import {battleEvents} from './battle-events.js';
 import {timeHold} from './time-hold.js';
@@ -1019,6 +1019,13 @@ function tick(now){
     eye.z=T.MathUtils.lerp(eye.z,(player.position.z+target.position.z)/2,side);
     eye.y=T.MathUtils.lerp(eye.y,1.32,side);
   }
+  const foreground=subject?.isBoss&&!sheet&&ruler.hidden&&!entering&&
+    freeBossFrame(eye,subject.position,shotAz,cameraPitch,distance,camera.aspect,
+      (1-(frame?.weight??0))*(1-giantZoom)*(1-flight)*(1-wide));
+  if(foreground){
+    distance=foreground.distance;
+    cameraPitch=foreground.pitch;
+  }
   // A grounded character cannot show its underside.
   const actorPitch=wantsModel?Math.max(0,cameraPitch):cameraPitch;
   // Snap only the actor. Camera orbit, steering and combat still use the continuous angles.
@@ -1071,7 +1078,8 @@ function tick(now){
   const dir=subject?facing(subject.yaw,shotAz,subject.isBoss?bossDir:undefined):0;
   const gaze=subject?.isBoss?subject.gaze(subject,player,dt,shotAz,dir):null;
   if(subject?.isBoss)bossDir=dir;
-  const cover=subject?.isBoss&&!subject.water?.giant?bossCover(player.position,subject.position,shotAz,cameraPitch,distance):0;
+  const overlap=subject?.isBoss?bossCover(player.position,subject.position,shotAz,cameraPitch,distance):0;
+  const cover=useWorld3D?0:overlap;
   displayTarget(subject,dir,pitch,locked||!!state.look,gaze?.step,cover);
   canvas.dataset.boss=String(!!subject?.isBoss);
   canvas.dataset.gaze=String(Math.round(gaze?.degrees??0));
@@ -1100,6 +1108,10 @@ function tick(now){
     const shift=projected-feet+inset-flight*.145-giantZoom*.146;
     const base=frame?T.MathUtils.lerp(shift,lockOffset(frame,tanHalfFov),frame.weight):shift;
     let offset=T.MathUtils.lerp(base,projected-.68,wide);
+    if(foreground){
+      const feetY=.5+foreground.footSlope/(2*tanHalfFov);
+      offset+=foreground.weight*Math.max(0,Math.min(projected-.33,feetY-.80)-offset);
+    }
     if(giantZoom){
       // The over-shoulder laser camera moves the look point away from the
       // player. Project the actual feet, including the lateral camera arc.
@@ -1200,7 +1212,7 @@ function tick(now){
     // Gaze follows the portrait lens while waiting. Return it to the player during the cut.
     const follow=split?.follow??1;
     const bossClip=drawBoss(subject,t,dir,bossPitchDeg,displayBossModel,previewBossClip,(gaze?.degrees??0)*follow,{
-      steel:du.steel.value,charge:du.charge.value,cover,az:shotAz,opponent:player,level:gaze?.level
+      steel:du.steel.value,charge:du.charge.value,az:shotAz,opponent:player,level:gaze?.level
     });
     canvas.dataset.bossSource='actionmesh';
     if(canvas.dataset.bossMotion!==bossClip)canvas.dataset.bossMotion=bossClip;
@@ -1218,7 +1230,7 @@ function tick(now){
   if(showTrails&&!sheet)fx(t,dt,player,camera,screwHeight>.03);
   else fx(t,dt,{...player,atk:null,landing:null},camera);
   discharge(player,showTrails&&!sheet&&!turtle,tip);
-  pixels(player,state,dt,showTrails&&!sheet&&!turtle,!cover&&stage.heroBehind);
+  pixels(player,state,dt,showTrails&&!sheet&&!turtle,!overlap&&stage.heroBehind);
   drawOrbs?.(player.orbs,player,t);
   if(!sheet)impacts.draw(paused?0:rawDt*timeScale,boss,cameraPitch,drawModel?.tailTip,boxingHand);
   if(drawWater){
@@ -1262,7 +1274,7 @@ function tick(now){
   if(canvas.dataset.bgm!==sound.track)canvas.dataset.bgm=sound.track;
   stage.end();
   probe?.split(3);
-  if(world3d)world3d.render(camera,stage.active,!!(subject?.water?.giant&&useModel),split);
+  if(world3d)world3d.render(camera,stage.active,!!(useModel&&(subject?.water?.giant||overlap)),split);
   else output.render(scene,camera);
   if(entering)opening.ready();
   probe?.end();

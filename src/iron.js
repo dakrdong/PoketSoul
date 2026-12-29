@@ -1,3 +1,4 @@
+import {bossTravel} from './giant-arena.js';
 import {boxingContains} from './turtle-contact.js';
 import {sheetTime} from './boss-patterns.js';
 import {MathUtils} from 'three';
@@ -48,7 +49,7 @@ export function startCounter(w,player){
   boss.yaw=Math.atan2(dx,dz);
   w.origin.copy(boss.position);
   w.aim.copy(player.position);
-  const travel=MathUtils.clamp(Math.hypot(dx,dz)-boss.clearance,0,1.85);
+  const travel=bossTravel(w,MathUtils.clamp(Math.hypot(dx,dz)-boss.clearance,0,1.85));
   w.end.copy(boss.position);
   w.end.x+=travel*Math.sin(boss.yaw);
   w.end.z+=travel*Math.cos(boss.yaw);
@@ -60,7 +61,7 @@ export function moveIron(w){
   const push=smooth(t,m.release,m.impact);
   const coil=.95*smooth(t,m.signal,m.release)*(1-push);
   const bounce=(w.contacts[0]==='parry'?.64:.19)*smooth(t,m.impact,m.impact+.29);
-  const shift=origin.distanceTo(end)*push-coil-bounce;
+  const shift=bossTravel(w,origin.distanceTo(end)*push-coil-bounce);
   boss.position.copy(origin);
   boss.position.x+=Math.sin(boss.yaw)*shift;
   boss.position.z+=Math.cos(boss.yaw)*shift;

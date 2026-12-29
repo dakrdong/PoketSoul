@@ -1,10 +1,10 @@
-import {maxRadius} from './movement.js';
+import {arenaRadius} from './giant-arena.js';
 import {earth,clamp} from './pixel-stage.js';
 
 // Only the rim nearest the player rises into view. Fixed world spacing keeps
 // the brass posts planted when the camera rotates or the player slides.
 export function rimWarning(stage,player,t,calm){
-  const d=player.position.length();
+  const d=player.position.length(),maxRadius=arenaRadius(player.water);
   if(d<maxRadius-1.55)return;
   const k=clamp((d-maxRadius+1.55)/1.55),pressure=clamp(player.wallContact*6);
   const step=Math.PI/112,center=Math.atan2(player.position.x,player.position.z);

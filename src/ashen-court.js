@@ -7,6 +7,8 @@ import {seedRandom} from './meadow.js';
 import {WORLD_SHADOW_GLSL} from './world3d.js';
 import {radianceGLSL,brazierRadius as fireRadius} from './battle-light.js';
 import {eclipseDir,sceneryTag,sparkTag,stoneNoise,wetTag} from './souls-air.js';
+import {giantCourt,risingSlabs} from './giant-court.js';
+import {liftTime} from './giant-arena.js';
 
 const tau=Math.PI*2;
 function eclipse(scene,time){
@@ -74,17 +76,20 @@ function eclipse(scene,time){
   return sky;
 }
 
-function flagstones(scene,world,hero,time,contact){
+function flagstones(scene,world,hero,time,contact,field){
   const floor=new T.MeshLambertMaterial();
   floor.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,world.light.uniforms,{hero:{value:hero.position},time,contact});
+    Object.assign(shader.uniforms,world.light.uniforms,{hero:{value:hero.position},time,contact,rise:field.rise,courtLimit:field.limit});
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec3 vStone;')
+      .replace('#include <common>','#include <common>\nvarying vec3 vStone;attribute vec2 slab;varying vec2 vSlab;uniform float rise;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vSlab=slab;
+        transformed.y-=5.5*(1.-smoothstep(0.,${liftTime},rise-slab.x));`)
       .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvStone=(modelMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
-        varying vec3 vStone;
-        uniform float time;
+        varying vec3 vStone;varying vec2 vSlab;
+        uniform float time,courtLimit,rise;
         uniform vec3 hero;
         uniform float contact;
         ${radianceGLSL}
@@ -126,7 +131,7 @@ function flagstones(scene,world,hero,time,contact){
         // Film of water: darker stone first, the mirror pass does the rest.
         rock*=1.-.36*wet;
         // The fight is the brightest part of the stage.
-        rock*=mix(1.16,.66,smoothstep(3.4,9.4,r));
+        rock*=mix(1.16,.66,smoothstep(3.4,9.4,r))+.26*smoothstep(10.,12.,r);
         // A worn radial seal, inlaid brass pins and a broken double fillet.
         float band=min(abs(r-3.65),abs(r-8.95));
         float lines=traceLine(band-.12,.014,aa)+.4*traceLine(band-.052,.008,aa);
@@ -141,9 +146,9 @@ function flagstones(scene,world,hero,time,contact){
         float petals=abs(sin(angle*4.))*r*.24;
         float diamonds=traceLine(petals-.09*max(0.,1.-abs(r-1.11)/.61),.012,aa)*step(abs(r-1.11),.61);
         rock=mix(rock,vec3(.65,.49,.31),min(1.,max(center,diamonds))*(.28+.56*weather)*border);
-        float lip=smoothstep(9.42,9.53,r);
+        float lip=smoothstep(9.42,9.53,r)*(1.-smoothstep(9.9,10.06,r))+smoothstep(18.93,19.2,r);
         rock=mix(rock,vec3(.16,.165,.205)*(.7+.54*grain(vec2(floor(angle*16.),1.))),lip);
-        rock+=traceLine(r-9.5,.018,aa)*vec3(.52,.29,.095);
+        rock+=traceLine(r-9.5,.018,aa)*vec3(.52,.29,.095)*(1.-.78*smoothstep(9.5,10.5,courtLimit));
         float shade=worldShadow();
         rock*=mix(vec3(.43,.47,.59),vec3(1.),shade);
         rock*=1.-.27*(1.-smoothstep(.11,.49,length(p-hero.xz)))*(1.-smoothstep(.08,.78,hero.y));
@@ -153,11 +158,17 @@ function flagstones(scene,world,hero,time,contact){
         float haze=smoothstep(5.7,9.9,r)*smoothstep(.38,.82,wisp);
         rock=mix(rock,vec3(.48,.51,.57),haze*.26);
         float rim=length(hero.xz);
-        float edgeHeat=smoothstep(7.75,9.49,rim)*(1.-smoothstep(.7,2.85,length(p-hero.xz)));
-        float lipLight=traceLine(r-${maxRadius},.048,aa);
-        float teeth=step(.72,cos(angle*112.))*smoothstep(9.18,9.41,r)*step(r,9.5);
-        rock+=edgeHeat*(lipLight+teeth*.68+.30*traceLine(r-9.48,.18,.16))*
+        float edgeHeat=smoothstep(courtLimit-1.75,courtLimit-.01,rim)*(1.-smoothstep(.7,2.85,length(p-hero.xz)));
+        float lipLight=traceLine(r-courtLimit,.048,aa);
+        float teeth=step(.72,cos(angle*112.))*smoothstep(courtLimit-.32,courtLimit-.09,r)*step(r,courtLimit);
+        rock+=edgeHeat*(lipLight+teeth*.68+.30*traceLine(r-courtLimit+.02,.18,.16))*
           mix(vec3(.54,.28,.10),vec3(1.,.68,.34),contact);
+        if(vSlab.x>0.){
+          float fire=1.-smoothstep(.0,.36,abs(rise-vSlab.x-${liftTime}));
+          rock*=vSlab.y;
+          rock+=vec3(.60,.32,.13)*traceLine(r-19.,.031,aa);
+          if(vSlab.y<.7)rock+=vec3(.65,.33,1.)*fire*exp(min(0.,vStone.y+1.));
+        }
         wet*=(.72+.28*border)*(1.-lip);
         gl_FragColor=vec4(clamp(rock,0.,1.),${wetTag});`)
       .replace('#include <colorspace_fragment>','')
@@ -165,19 +176,28 @@ function flagstones(scene,world,hero,time,contact){
   };
   floor.customProgramCacheKey=()=>'court-slate';
   const plane=new T.Mesh(new T.CircleGeometry(maxRadius+.56,144).rotateX(-Math.PI/2),floor);
+  const data=new Float32Array(plane.geometry.attributes.position.count*2);
+  for(let i=0;i<data.length;i+=2){data[i]=-2;data[i+1]=1;}
+  plane.geometry.setAttribute('slab',new T.BufferAttribute(data,2));
   plane.receiveShadow=true;
   plane.name='석판과 황동 상감';
-  scene.add(plane);
+  const slabs=new T.Mesh(risingSlabs(),floor);
+  slabs.name='떠오르는 외곽 석판';
+  slabs.receiveShadow=true;
+  scene.add(plane,slabs);
+  return slabs;
 }
 
 // Broken galleries are real geometry out across the void. The lowest
 // camera can see through their arches. Nothing tall is inside the play area.
-function ruins(scene,time){
+function ruins(scene,time,field){
+  let shift=0;
   const random=seedRandom(127),pieces=[];
   const add=(geo,k=1)=>{
     const g=geo.index?geo.toNonIndexed():geo;
     g.deleteAttribute('uv');
     g.setAttribute('tone',new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k),1));
+    g.setAttribute('shift',new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(shift),1));
     pieces.push(g);
   };
   const box=(x,y,z,w,h,d,a=0,k=1)=>add(new T.BoxGeometry(w,h,d).rotateY(a).translate(x,y,z),k);
@@ -227,6 +247,7 @@ function ruins(scene,time){
       box(x+c*2.9,base+3.36,z,.74,1.13,1.2,a,1.33);
     }
   }
+  shift=-1;
   // Thin broken pillars rise from directly below the lip.
   for(let j=0;j<20;j++){
     const a=tau*(j+.23*random())/20,d=15+random()*8;
@@ -235,13 +256,16 @@ function ruins(scene,time){
     shaft(x,z,.47,18+y,y*.5-9,9,.94);
     shaft(x,z,.62,.23,y,9,1.3);
   }
+  shift=0;
   shaft(0,0,maxRadius+.53,11,-5.54,144,.96);
+  shift=-1;
   for(let j=0;j<72;j++){
     const a=tau*j/72,r=maxRadius+.38;
     box(r*Math.sin(a),.042,r*Math.cos(a),.843,.10+random()*.035,.36,a,.94+random()*.25);
   }
   for(let j=0;j<8;j++){
     const a=tau*j/8-.055,x=fireRadius*Math.sin(a),z=fireRadius*Math.cos(a);
+    shift=1+j;
     shaft(x,z,.42,9,-3.95,8,.84);
     shaft(x,z,.56,.14,.51,8,1.6);
     shaft(x,z,.24,.43,.79,8,1.16);
@@ -250,13 +274,18 @@ function ruins(scene,time){
     for(let i=0;i<5;i++)box(x+.43*Math.sin(i*tau/5),1.33,z+.43*Math.cos(i*tau/5),.057,.29,.057,0,1.1);
   }
   const mesh=new T.Mesh(mergeGeometries(pieces),new T.ShaderMaterial({
-    uniforms:{time},
-    vertexShader:`attribute float tone;varying float k;varying vec3 wp,wn;
+    uniforms:{time,rise:field.rise,spread:field.spread},
+    vertexShader:`attribute float tone,shift;uniform float rise,spread;varying float k;varying vec3 wp,wn;
       void main(){
         wp=position;wn=normal;k=tone;
-        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+        if(shift<0.)wp.y-=4.*smoothstep(.12,.92,rise);
+        if(shift>0.){
+          float a=(shift-1.)*.78539816-.055;
+          wp.xz+=${maxRadius}*spread*vec2(sin(a),cos(a));
+        }
+        gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
-    fragmentShader:`varying float k;varying vec3 wp,wn;uniform float time;
+    fragmentShader:`varying float k;varying vec3 wp,wn;uniform float time,spread;
       ${stoneNoise}
       void main(){
         float dist=length(wp-cameraPosition);
@@ -280,7 +309,7 @@ function ruins(scene,time){
         rock*=1.-.45*mortar*(.35+.65*near);
         rock*=.86+.28*step(.52,n);
         rock+=vec3(.44,.255,.12)*max(0.,dot(n3,normalize(sun+vec3(0.,.28,0.))))*.72*k;
-        rock+=vec3(.41,.173,.039)*max(wn.y+.2,0.)*step(10.11,length(wp.xz))*step(length(wp.xz),11.32);
+        rock+=vec3(.41,.173,.039)*max(wn.y+.2,0.)*step(10.11+${maxRadius}*spread,length(wp.xz))*step(length(wp.xz),11.32+${maxRadius}*spread);
         // A handful of windows still burn in the far towers.
         vec2 pane=vec2(face.x*1.1,wp.y*.62),room=floor(pane);
         vec2 inside=abs(fract(pane)-.5);
@@ -300,7 +329,7 @@ function ruins(scene,time){
   scene.add(mesh);
 }
 
-function embers(scene,time){
+function embers(scene,time,spread){
   const rand=seedRandom(663);
   const items=[];
   for(let i=0;i<8;i++){
@@ -313,8 +342,8 @@ function embers(scene,time){
   geometry.setAttribute('position',new T.InterleavedBufferAttribute(data,3,0));
   geometry.setAttribute('flame',new T.InterleavedBufferAttribute(data,2,3));
   const points=new T.Points(geometry,new T.ShaderMaterial({
-    uniforms:{time,screen:{value:192}},
-    vertexShader:`attribute vec2 flame;uniform float time,screen;varying vec3 tint;
+    uniforms:{time,spread,screen:{value:192}},
+    vertexShader:`attribute vec2 flame;uniform float time,screen,spread;varying vec3 tint;
       void main(){
         float seed=flame.y*628.;
         bool ash=flame.x<.5;
@@ -329,6 +358,7 @@ function embers(scene,time){
           // One flake in six is still alight.
           if(fract(seed*.731)<.17)tint=vec3(.96,.52,.20);
         }else{
+          p.xz+=${maxRadius}*spread*normalize(p.xz);
           p.y=1.27+u*(spark?1.61:.71+.26*sin(seed));
           p.xz+=vec2(cos(seed),sin(seed))*(spark?.33:.24*(1.-u))+.09*u*sin(seed+time*5.);
           p.x+=u*u*(spark?.56:.15);
@@ -352,10 +382,13 @@ function embers(scene,time){
 export function ashenCourt(scene,hero,world){
   const time={value:0},contact={value:0};
   const dome=eclipse(scene,time);
-  flagstones(scene,world,hero,time,contact);
-  ruins(scene,time);
-  const ash=embers(scene,time);
-  return (t,camera,pressure=0)=>{
+  const field={rise:{value:0},limit:{value:maxRadius},spread:{value:0}};
+  const slabs=flagstones(scene,world,hero,time,contact,field);
+  const expand=giantCourt(scene,world,hero,time,slabs,field);
+  ruins(scene,time,field);
+  const ash=embers(scene,time,field.spread);
+  return (t,camera,pressure=0,w)=>{
+    expand(w);
     contact.value=Math.min(1,pressure*6);
     time.value=t;
     dome.position.copy(camera.position);

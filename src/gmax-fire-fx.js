@@ -1,3 +1,4 @@
+import {outerRadius,between,blockRay} from './giant-arena.js';
 import * as T from 'three';
 import {arsenal,beamRadius,sweepReach,sweepStart} from './gmax-fire.js';
 import {guardBreak} from './guard-break.js';
@@ -59,17 +60,32 @@ export function fireEffects(scene,calm,protectHero){
     batch.setMatrixAt(batch.count,tmp.matrix);
     batch.setColorAt(batch.count++,tone.setHex(color));
   }
-  const pulseRing=new T.Mesh(new T.RingGeometry(.978,1,96),
+  const wave=new T.RingGeometry(.978,1,256);
+  const vertices=wave.attributes.position;
+  const range=new T.BufferAttribute(new Float32Array(vertices.count),1);
+  wave.setAttribute('range',range);
+  // The rotating shell stays planted. Sample its screen of cover once
+  // per attack so the three rings do not run through a protected lane.
+  function cutWave(origin){
+    const reach=outerRadius*2;
+    for(let i=0;i<vertices.count;i++){
+      const x=vertices.getX(i),z=-vertices.getY(i),k=reach/Math.hypot(x,z);
+      range.setX(i,reach*(blockRay(origin.x,origin.z,x*k,z*k)?.t??1));
+    }
+    range.needsUpdate=true;
+  }
+  const pulseRing=new T.Mesh(wave,
     new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{opacity:{value:0}},
-      vertexShader:`varying vec2 floorPos;
+      vertexShader:`attribute float range; varying vec2 floorPos;varying float beyond;
         void main(){
           vec4 at=modelMatrix*vec4(position,1.);
           floorPos=at.xz;
+          beyond=length(at.xz-modelMatrix[3].xz)-range;
           gl_Position=projectionMatrix*viewMatrix*at;
         }`,
-      fragmentShader:`uniform float opacity;varying vec2 floorPos;
+      fragmentShader:`uniform float opacity;varying vec2 floorPos;varying float beyond;
         void main(){
-          if(length(floorPos)>10.5)discard;
+          if(length(floorPos)>${outerRadius+.4}||beyond>0.)discard;
           gl_FragColor=vec4(.91,.45,1.,opacity);
         }`
     }));
@@ -117,18 +133,20 @@ export function fireEffects(scene,calm,protectHero){
     const sec=t-m.release;
     // An outward compression wave singles out each of the three harmful
     // volleys from the continuous counter-rotating stream of rounds.
-    const front=(sec-.39)%1;
-    if(radial&&sec>=.39&&sec<3&&front<.28){
+    const front=(sec-.31)%1;
+    if(radial&&sec>=.31&&sec<3&&front<.57){
       pulseRing.visible=true;
       pulseRing.position.copy(w.boss.position).y=.073;
-      pulseRing.scale.setScalar(2.3+front*45);
-      pulseRing.material.uniforms.opacity.value=(calm?.39:.8)*(1-front/.28);
+      pulseRing.scale.setScalar(2.3+front*67);
+      pulseRing.material.uniforms.opacity.value=(calm?.39:.8)*(1-front/.57);
     }
+    const block=radial?null:between(w.boss.position,w.fire.target);
     const pulse=Math.exp(-(((sec%1-.5)*9)**2));
     for(const [i,{tip,direction}] of w.ports.entries()){
       const size=i===0?.27:.13;
       if(sec<0){
-        const a=smooth(sec,-.48,-.05);
+        const a=.48*smooth(t,0,.48)+.52*smooth(sec,-1,0);
+        if(i<2)stage.emit(tip,radial?'giant':'fever',a*1.36,2.48);
         spark(core,tip,direction,size*a,size*a,hot);
         spark(halo,tip,direction,2*size*a,2.5*size*a,edge);
         continue;
@@ -140,8 +158,23 @@ export function fireEffects(scene,calm,protectHero){
         ticks[i]=step;
         const q=pool[cursor++%pool.length];
         q.at=t;q.origin.copy(tip);q.dir.copy(direction);q.big=i===0;
-        q.speed=radial?31:Math.max(12,q.origin.distanceTo(w.fire.target)/.245);
-        q.life=radial?.54:Math.min(.48,(tip.y-.035)/Math.max(.02,-q.dir.y*q.speed));
+        q.speed=radial?67:Math.max(12,q.origin.distanceTo(w.fire.target)/.245);
+        q.life=radial?.57:Math.min(.48,(tip.y-.035)/Math.max(.02,-q.dir.y*q.speed));
+        const travel=q.life*q.speed;
+        const over=between(w.boss.position,tip);
+        const hit=blockRay(tip.x,tip.z,travel*q.dir.x,travel*q.dir.z);
+        q.impact=over||hit||block;
+        if(q.impact){
+          // A wide battery can overhang a nearby obstacle. Even those
+          // rounds must end on the incoming side of the parapet.
+          if(over)end.lerpVectors(w.boss.position,tip,over.t).setY(tip.y);
+          else if(hit)end.copy(tip).addScaledVector(q.dir,travel*hit.t);
+          else end.lerpVectors(w.boss.position,w.fire.target,block.t).setY(1.48);
+          end.y=Math.min(q.impact.wall.height-.12,Math.max(.14,end.y));
+          if(over)q.origin.copy(end);
+          q.life=q.dir.subVectors(end,q.origin).length()/q.speed;
+          q.dir.normalize();
+        }
       }
       const a=1-smooth(age%period,0,.075);
       p.copy(tip).addScaledVector(direction,.19*a);
@@ -154,19 +187,26 @@ export function fireEffects(scene,calm,protectHero){
       if(q.at<0||dt<0||dt>q.life+.14)continue;
       const r=(q.big?.108:.065)*(1+.36*pulse);
       p.copy(q.origin).addScaledVector(q.dir,Math.min(dt,q.life)*q.speed);
-      if(p.x*p.x+p.z*p.z>10.68**2)continue;
+      if(p.x*p.x+p.z*p.z>(outerRadius+.5)**2)continue;
       if(dt<q.life){
-        spark(core,p,q.dir,r,.5+3*r,hot);
-        spark(halo,p,q.dir,2.5*r,.8+3*r,edge);
-      }else if(p.y<.18){
+        const remaining=(q.life-dt)*q.speed;
+        spark(core,p,q.dir,r,Math.min(remaining,.5+3*r),hot);
+        spark(halo,p,q.dir,2.5*r,Math.min(remaining,.8+3*r),edge);
+      }else if(q.impact||p.y<.18){
         const k=(dt-q.life)/.14;
+        if(q.impact){
+          p.x+=q.impact.nx*(.04+.24*k);
+          p.z+=q.impact.nz*(.04+.24*k);
+          if(k<.25)stage.emit(p,radial?'giant':'fever',1.8,2.6);
+        }
         p.y+=k*.34;
         spark(core,p,up,r*(1-k),.36*(1-k),hot);
         spark(halo,p,up,.29*(1-k),.42*(1-k),edge);
       }
     }
     if(!radial&&sec>0&&t<m.stop){
-      stage.emit(w.fire.target,'fever',.53+2*pulse,2.22);
+      if(block)end.lerpVectors(w.boss.position,w.fire.target,block.t).setY(1.48);
+      stage.emit(block?end:w.fire.target,'fever',.53+2*pulse,2.22);
     }
   }
   function laser(w,stage,t,m){
@@ -228,6 +268,7 @@ export function fireEffects(scene,calm,protectHero){
     const {move:m,time:t}=w.clock;
     if(last!==w.fire){
       last=w.fire;
+      if(m===arsenal.radial)cutWave(w.boss.position);
       ticks.fill(-1);
       for(const q of pool)q.at=-1;
     }

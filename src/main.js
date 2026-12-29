@@ -1,3 +1,4 @@
+import {arenaRadius,between} from './giant-arena.js';
 import {rimWarning} from './arena-rim.js';
 import {createMouseLook} from './mouse-look.js';
 import {frameProbe} from './frame-probe.js';
@@ -260,7 +261,8 @@ const boxPreview=new Map([['boxroll','roll'],['boxspin','spin'],['boxing','mix']
 const patternPreview=shellPreview||hydroPreview||delugePreview||barragePreview||ironPreview||surfPreview||boxPreview;
 // The real fight. Drills, model studies and ?mind=0 keep the written order.
 const dueling=!turtle&&!query.has('demo')&&!patternPreview&&query.get('mind')!=='0';
-const startPosition=delugePreview?sealPosition(0):night?new T.Vector3(patternPreview?-4.5:-1.36,0,1.32):new T.Vector3();
+const shelterDrill=drill&&query.get('cover')==='1';
+const startPosition=shelterDrill?new T.Vector3(0,0,13.45):delugePreview?sealPosition(0):night?new T.Vector3(patternPreview?-4.5:-1.36,0,1.32):new T.Vector3();
 player.position.copy(startPosition);
 const encounter=!turtle&&!query.has('demo');
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -306,7 +308,8 @@ function placeBoss(){
     m.phase=2;
     boss.water.field.seals.length=0;
     m.practice=drill==='arsenal'?['salvo','radial','laser']:[drill];
-    boss.position.copy(startPosition).z-=query.has('close')?2.5:7;
+    if(shelterDrill)boss.position.set(0,0,0);
+    else boss.position.copy(startPosition).z-=query.has('close')?2.5:7;
     boss.yaw=0;
   }
   player.mortal=true;
@@ -1014,6 +1017,16 @@ function tick(now){
     eye.z=T.MathUtils.lerp(eye.z,frame.z,k);
     eye.y=T.MathUtils.lerp(eye.y,.97,k);
   }
+  // Show the new routes while the shell is inside the water, then return
+  // to the player's sightline for the roar. Do not change steering yaw.
+  if(subject?.water?.growing&&!calm){
+    const t=subject.water.clock.time;
+    const reveal=T.MathUtils.smoothstep(t,.16,1.67)*(1-T.MathUtils.smoothstep(t,2.06,3.72));
+    distance+=Math.max(0,Math.max(33,48/camera.aspect)-distance)*reveal;
+    cameraPitch+=Math.max(0,.71-cameraPitch)*reveal;
+    eye.x*=1-.55*reveal;
+    eye.z*=1-.55*reveal;
+  }
   const flood=target?.water?.flood;
   const wide=flood?T.MathUtils.smoothstep(flood.time,0,.75)*(1-T.MathUtils.smoothstep(flood.time,flood.stop,flood.stop+1.35)):0;
   // Move the lens off the boss–wall axis without rotating lock-on movement.
@@ -1198,7 +1211,7 @@ function tick(now){
   if(!sheet)rimWarning(stage,player,t,calm);
   const tip=slash(state,player,showTrails&&!sheet&&!turtle);
   if(world3d){
-    field(t,camera,player.wallContact);
+    field(t,camera,player.wallContact,player.water);
     if(!sheet&&showTrails){
       const hue=combat.powered?'fever':'lightning';
       if(glow>0)stage.emit(stage.local(player,0,player.height+.58,.42).world,
@@ -1249,6 +1262,8 @@ function tick(now){
     if(fieldWater&&!fieldWater.giant)drawSeals(stage,fieldWater,player);
     const lead=water?.parryLead(player)??null;
     drawWater(water,shotAz,dir,pitch,player,cover,boxingHand,lead);
+    canvas.dataset.radius=arenaRadius(player.water).toFixed(2);
+    canvas.dataset.shelter=water?.artillery&&!water.clock.move.breaker&&between(water.boss.position,player.position)?'1':'0';
     canvas.dataset.pattern=water?.clock.move.id??'';
     canvas.dataset.attack=water?.clock.phase??'';
     const breaker=water?.clock.move.breaker;

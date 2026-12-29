@@ -418,7 +418,6 @@ export class WaterCannon{
       else boss.position.lerpVectors(this.origin,this.end,this.diveProgress);
     }
     else if(this.shell&&clock.time<this.shell.launch)this.slideAfterSweep(player);
-    if(this.giant&&(this.iron||this.boxing))boss.position.clampLength(0,8.4);
     if(this.far&&clock.time<clock.move.release)this.approach(player);
     if(clock.phase==='rush'){
       const u=1-this.remaining/(clock.move.impact-clock.move.release);

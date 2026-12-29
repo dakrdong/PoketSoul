@@ -1,3 +1,4 @@
+import {bossTravel} from './giant-arena.js';
 import {boxingContains} from './turtle-contact.js';
 import {MathUtils} from 'three';
 import boxingArt from '../sprites/companion/tripo/boxing.json' with {type:'json'};
@@ -46,7 +47,7 @@ export function moveBoxing(w){
     const {yaw,turn}=w.boxTurn;
     w.boss.yaw=yaw+turn*MathUtils.smoothstep(w.clock.time-w.boxing.pivot,0,.21);
   }
-  const d=travel(w,w.clock.time)*w.scale;
+  const d=bossTravel(w,travel(w,w.clock.time)*w.scale);
   w.boss.position.copy(w.origin);
   w.boss.position.x+=d*Math.sin(w.boss.yaw);
   w.boss.position.z+=d*Math.cos(w.boss.yaw);
@@ -84,9 +85,8 @@ export function boxingRange(w,player,i){
   if((event==='jab'||event==='cross')&&player.height>1)return false;
   if(event==='low')return boxingContains(event,0,w.boss.position.distanceTo(player.position)/w.scale,player.height);
   const s=Math.sin(w.boss.yaw),c=Math.cos(w.boss.yaw);
-  const d=travel(w,at)*w.scale,tx=w.origin.x+d*s,tz=w.origin.z+d*c;
-  const clip=w.giant?Math.min(1,8.4/Math.max(.01,Math.hypot(tx,tz))):1;
-  const dx=player.position.x-tx*clip,dz=player.position.z-tz*clip;
+  const d=bossTravel(w,travel(w,at)*w.scale);
+  const dx=player.position.x-w.origin.x-d*s,dz=player.position.z-w.origin.z-d*c;
   const x=(dx*c-dz*s)/w.scale,z=(dx*s+dz*c)/w.scale;
   // Include the portion swept by the rolling shell, but never the rear.
   const back=event==='tumble'?travel(w,2.65)-travel(w,at):0;

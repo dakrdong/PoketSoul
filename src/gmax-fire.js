@@ -1,9 +1,15 @@
+import {outerRadius,between} from './giant-arena.js';
 // The tracer cadence is cosmetic. These three contact markers, not the
 // number of ports or rendered rounds, own all the damage from a burst.
 import {MathUtils,Vector3} from 'three';
 
 export const sweepStart=2.48,sweepSeconds=1.15,beamRadius=.93,salvoWidth=1.05;
 const focus=.32;
+// Shared firing sector measured from the centre of the seated shell. Each
+// muzzle still converges on its own line to the point inside this sector.
+export const salvoLimit=MathUtils.degToRad(35),salvoReady=1.75;
+const slew=MathUtils.degToRad(200);
+const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 function burst(id,release,harm){
   const stop=release+3,recover=stop+1.16;
   const markers=[];
@@ -17,8 +23,8 @@ function burst(id,release,harm){
 }
 const laserTime=3,stop=laserTime+sweepSeconds;
 export const arsenal={
-  salvo:burst('salvo',1.48,12),
-  radial:burst('radial',1.6,7),
+  salvo:burst('salvo',3,12),
+  radial:burst('radial',3,7),
   laser:{id:'laser',effect:'laser',artillery:true,harm:32,release:laserTime,impact:laserTime,stop,
     recover:stop+1.47,next:stop+1.47,poses:[[0,1]],
     breaker:{start:0,release:laserTime,hit:laserTime},markers:[{at:laserTime,event:'ignite'},{at:stop,event:'extinguish'}]}
@@ -28,23 +34,64 @@ export function firePhase(m,t){
   return t<m.stop?m.id:'recover';
 }
 
+// Finish a committed pair even while the firing solution is locked. Never
+// start another pair from player movement during the dodge window.
+function plantSalvo({boss,fire,clock:{time:t}}){
+  const step=fire.step;
+  if(!step)return;
+  step.u=MathUtils.clamp((t-step.start)/step.duration,0,1);
+  step.weight=MathUtils.smoothstep(step.u,.055,.945);
+  boss.yaw=step.from+step.arc*step.weight;
+  if(step.u===1)fire.step=null;
+}
+
+function aimSalvo({boss,fire,clock:{time:t,move:m}},dt){
+  const dx=fire.target.x-boss.position.x,dz=fire.target.z-boss.position.z;
+  const range=Math.hypot(dx,dz);
+  if(range<.001)return;
+  const wanted=wrap(Math.atan2(dx,dz)-boss.yaw);
+  const goal=MathUtils.clamp(wanted,-salvoLimit,salvoLimit);
+  // Traverse relative to the moving rack. The exact same reachable point
+  // drives all 16 bones, tracers, cover and damage, including on a fast dash.
+  const prev=fire.traverse??0;
+  const angle=fire.traverse=MathUtils.clamp(goal,prev-slew*dt,prev+slew*dt);
+  const bearing=boss.yaw+angle;
+  fire.target.x=boss.position.x+range*Math.sin(bearing);
+  fire.target.z=boss.position.z+range*Math.cos(bearing);
+
+  if(t<salvoReady||t>=m.stop||fire.step||Math.abs(angle)<salvoLimit)return;
+  const excess=Math.abs(wanted)-salvoLimit;
+  const duration=.35-.11*MathUtils.smoothstep(excess,0,.45);
+  if(t+duration>m.stop+.13)return;
+  // Reopen some traverse so a target at the stop won't cause tiny shuffles.
+  const arc=Math.sign(angle)*Math.min(.335,.23+excess);
+  fire.step={from:boss.yaw,arc,start:t,duration,u:0,weight:0};
+}
+
 export function sightLine(w,player){
   const {boss,clock}=w,m=clock.move;
   const fire=w.fire??={n:new Vector3(),target:new Vector3(),last:sweepStart,locked:false};
+  if(m===arsenal.salvo)plantSalvo(w);
   if(m===arsenal.radial||clock.time>m.stop)return;
-  if(fire.locked){fire.turnTime=clock.time;return;}
-  fire.target.copy(player.position).setY(0);
+  const dt=Math.max(0,clock.time-(fire.aimTime??0));
+  fire.aimTime=clock.time;
+  if(fire.locked){
+    if(m===arsenal.salvo)fire.traverse=wrap(Math.atan2(fire.n.x,fire.n.z)-boss.yaw);
+    return;
+  }
+  fire.target.copy(player.position).setY(m===arsenal.salvo?.62+(player.height??0):0);
+  if(fire.resume){
+    const u=MathUtils.smoothstep(clock.time-fire.resumeAt,0,.14);
+    fire.target.lerp(fire.resume,1-u);
+    if(u===1)fire.resume=null;
+  }
+  if(m===arsenal.salvo)aimSalvo(w,dt);
   fire.n.subVectors(fire.target,boss.position).setY(0).normalize();
   if(!fire.n.lengthSq())fire.n.set(Math.sin(boss.yaw),0,Math.cos(boss.yaw));
-  if(m===arsenal.salvo){
-    const turn=Math.atan2(fire.n.x,fire.n.z)-boss.yaw;
-    const step=Math.max(0,clock.time-(fire.turnTime??0))*3.25;
-    boss.yaw+=MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-step,step);
-    fire.turnTime=clock.time;
-  }else boss.yaw=Math.atan2(fire.n.x,fire.n.z);
   if(m===arsenal.laser){
+    boss.yaw=Math.atan2(fire.n.x,fire.n.z);
     const d=boss.position.dot(fire.n);
-    fire.length=Math.max(sweepStart+.15,-d+Math.sqrt(Math.max(0,d*d+10.6**2-boss.position.lengthSq())));
+    fire.length=Math.max(sweepStart+.15,-d+Math.sqrt(Math.max(0,d*d+(outerRadius+.6)**2-boss.position.lengthSq())));
   }
 }
 function offset(w,player){
@@ -66,7 +113,7 @@ export function fireLead(w,player){
   if(!f||t<0||t>m.stop)return Infinity;
   if(m!==arsenal.laser){
     const k=m.markers[cursor];
-    if(k?.event!=='burst'||w.counter===k.i||!inSpray(w,player))return Infinity;
+    if(k?.event!=='burst'||w.counter===k.i||!inSpray(w,player)||between(w.boss.position,player.position))return Infinity;
     return Math.max(0,k.at-t);
   }
   if(w.contacts.length||w.counter===0)return Infinity;
@@ -115,7 +162,14 @@ export function fireEvent(w,player,event,i,damage){
     sightLine(w,player);
     w.fire.locked=true;
   }else if(event==='burst'){
-    record(w,player,i,inSpray(w,player),damage);
+    // Recheck at contact, even after the aim locked. Coming out of cover
+    // between volleys must expose the player to the next one.
+    if(between(w.boss.position,player.position))w.contacts[i]=w.outcome='cover';
+    else record(w,player,i,inSpray(w,player),damage);
+    if(w.fire.locked){
+      w.fire.resume=w.fire.target.clone();
+      w.fire.resumeAt=w.clock.time;
+    }
     w.fire.locked=false;
   }else if(event==='extinguish'){
     fireAdvance(w,player,damage);

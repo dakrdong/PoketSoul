@@ -1,3 +1,4 @@
+import {baseRadius,arenaRadius,slide} from './giant-arena.js';
 import {sweepTime,sweepAngle,clawTime} from './contact.js';
 import {powers,quickDistance,quickHeight,landingAge,landingDuration} from './power.js';
 import {enragedHarm} from './boss-mind.js';
@@ -9,7 +10,7 @@ import {Combat} from './combat.js';
 import {airWindows,fourthLanding} from './animation.js';
 import {pilot,attackTravel,electric,inElectricRange} from './attacks.js';
 
-export const maxRadius=9.5,parryRecovery=.55;
+export const maxRadius=baseRadius,parryRecovery=.55;
 // World distance per complete cycle. The sprite sheets retain their own cadence.
 export {strides as modelStrides} from './field-clips.js';
 export const sheetStrides={walk:1.16,run:1.16};
@@ -171,6 +172,15 @@ export class Player {
     return !!(this.dead||this.drink||this.roll||this.spark||this.dashFwd||this.dashSide||this.hit||this.knockdown||this.atk);
   }
   _clampStep(dx,dz){
+    const maxRadius=arenaRadius(this.water);
+    if(maxRadius>baseRadius){
+      if(slide(this.position,dx,dz))this.wallContact=.22;
+      if(this.position.lengthSq()>maxRadius**2){
+        this.position.setLength(maxRadius);
+        this.wallContact=.22;
+      }
+      return;
+    }
     const nx=this.position.x+dx, nz=this.position.z+dz;
     const r=Math.hypot(nx,nz);
     if(r>maxRadius){
@@ -189,6 +199,7 @@ export class Player {
     const x=this.position.x-boss.position.x,z=this.position.z-boss.position.z;
     const distance=Math.hypot(x,z);
     if(distance>=boss.clearance)return;
+    const maxRadius=arenaRadius(this.water),px=this.position.x,pz=this.position.z;
     const yaw=distance>1e-6?Math.atan2(x,z):this.yaw+Math.PI;
     this.position.x=boss.position.x+boss.clearance*Math.sin(yaw);
     this.position.z=boss.position.z+boss.clearance*Math.cos(yaw);
@@ -202,6 +213,11 @@ export class Player {
         const theta=Math.atan2(boss.position.x,boss.position.z)+(side<0?-a:a);
         this.position.set(maxRadius*Math.sin(theta),0,maxRadius*Math.cos(theta));
       }else this.position.setLength(maxRadius);
+    }
+    if(maxRadius>baseRadius){
+      const dx=this.position.x-px,dz=this.position.z-pz;
+      this.position.set(px,0,pz);
+      this._clampStep(dx,dz);
     }
   }
   _snapInputDir(keys,azimuth){

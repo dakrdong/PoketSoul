@@ -14,7 +14,7 @@ export function battleLight(calm=false){
   const at=Array.from({length:slots},()=>new Vector4());
   const tint=at.map(()=>new Vector3());
   const weights=new Float32Array(slots);
-  const uniforms={sources:{value:at},radiance:{value:tint},courtClock:{value:0}};
+  const uniforms={fireRadius:{value:brazierRadius},sources:{value:at},radiance:{value:tint},courtClock:{value:0}};
   function begin(t){
     uniforms.courtClock.value=t;
     weights.fill(0);
@@ -33,7 +33,7 @@ export function battleLight(calm=false){
 }
 
 export const radianceGLSL=`
-  uniform float courtClock;
+  uniform float courtClock,fireRadius;
   uniform vec4 sources[${slots}];
   uniform vec3 radiance[${slots}];
   vec3 courtLight(vec3 pos,vec3 normal){
@@ -50,7 +50,7 @@ export const radianceGLSL=`
   float fireLight(vec3 p){
     if(dot(p.xz,p.xz)<40.)return 0.;
     float a=floor((atan(p.x,p.z)+.055)*1.27323954+.5)*.78539816-.055;
-    vec3 delta=vec3(sin(a)*${brazierRadius},1.57,cos(a)*${brazierRadius})-p;
+    vec3 delta=vec3(sin(a)*fireRadius,1.57,cos(a)*fireRadius)-p;
     float k=max(0.,1.-dot(delta,delta)*.054);
     return k*k*(.81+.10*sin(courtClock*7.+a*8.)+.09*sin(13.*courtClock+a*4.));
   }`;

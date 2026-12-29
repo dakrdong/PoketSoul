@@ -20,6 +20,8 @@ import {localOffset} from './contact.js';
 import {lowPhase} from './turtle-contact.js';
 import {trackPunch} from './boxing-hand.js';
 import {bindGiant,poseGiant,swapTime} from './gmax-rig.js';
+import {alignPorts} from './gmax-ports.js';
+import {arsenal} from './gmax-fire.js';
 import {giantPose} from './gmax.js';
 import giantModel from '../models/blastoise-gmax-game.glb';
 import model from '../models/blastoise-actionmesh-game.glb';
@@ -579,15 +581,20 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
         recoil.age=boss.hitAge;
         pose.hit=recoil;
       }
+      const salvo=enlarged&&water.clock.move===arsenal.salvo&&water.fire;
+      const nextPose=enlarged&&giantTick(t/Math.min(1,style.timeScale??1),style.animFps??60,
+        (salvo?'salvo':pose.group??pose.clip)+boss.hits);
+      // Keep the planted foot and shell on the same animation frame. The
+      // turrets still solve from that exact pose each time a round is drawn.
+      const yaw=salvo&&!nextPose?worldGroup.rotation.y:boss.yaw;
       if(enlarged){
         worldGroup.position.copy(boss.position);
-        worldGroup.rotation.y=boss.yaw;
+        worldGroup.rotation.y=yaw;
         worldGroup.updateWorldMatrix(true,false);
       }
       if(!enlarged)applyPose(pose,t);
-      else if(giantTick(t/Math.min(1,style.timeScale??1),style.animFps??60,(pose.group??pose.clip)+boss.hits)){
-        poseGiant(giant,water,pose,t);
-      }
+      else if(nextPose)poseGiant(giant,water,pose,t);
+      else if(salvo)alignPorts(giant,water,giant.userData.deployment);
       // No silhouette from the edge-only pass can leak out of the opaque water.
       worldGroup.userData.activeVisible=!(water?.growing&&water.clock.time>1.59&&water.clock.time<2.49);
       const rattle=(boss.rattle??0)*.005;
@@ -597,7 +604,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
         boss.position.z
       );
       // Smooth 360 deg real 3D boss yaw (or quantized to 5-deg slider steps relative to camera!)
-      worldGroup.rotation.y=water?.active?boss.yaw+(enlarged?0:pose.spin??0):snapCameraAngle(boss.yaw,worldExtras?.az,style.angleStep);
+      worldGroup.rotation.y=water?.active?yaw+(enlarged?0:pose.spin??0):snapCameraAngle(boss.yaw,worldExtras?.az,style.angleStep);
       const ex=(enlarged?giant.material:worldMat).userData.extra;
       syncStyle(ex);
       ex.uSteel.value=worldExtras?.steel??-1;

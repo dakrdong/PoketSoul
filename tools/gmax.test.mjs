@@ -5,8 +5,9 @@ import {DataTexture,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Player} from '../src/movement.js';
 import {Blastoise,bossCamera,lockOffset} from '../src/boss.js';
-import {arsenal,sightLine,sweepReach} from '../src/gmax-fire.js';
+import {arsenal,salvoLimit,salvoReady,sightLine,sweepReach} from '../src/gmax-fire.js';
 import {cueSheet} from '../src/cue-sheet.js';
+import {arenaRadius,coverStones,between,runway,expanded} from '../src/giant-arena.js';
 import {growth,stampede,giantPose} from '../src/gmax.js';
 import {bindGiant,crownSpan,poseGiant,swapTime} from '../src/gmax-rig.js';
 import {createPosePlayer} from '../src/actionmesh-playback.js';
@@ -309,4 +310,237 @@ test('밀착 시 카메라가 서서히 올라가고 양쪽 화면비에서 발 
     const feet=.5+.97*Math.cos(last.pitch)/(2*tan*(last.distance+.97*Math.sin(last.pitch)))-lockOffset(last,tan);
     assert.ok(feet>.58&&feet<.94,String(feet));
   }
+});
+
+test('변신과 함께 석판이 안쪽부터 닫히고 이동 지름은 19에서 38로 늘어난다',()=>{
+  const {w,p,step}=encounter();
+  assert.equal(arenaRadius(w),9.5);
+  p._clampStep(0,24);
+  assert.equal(p.position.z,9.5);
+  let last=arenaRadius(w);
+  for(let i=0;i<240;i++){
+    step();
+    const radius=arenaRadius(w);
+    assert.ok(radius>=last&&radius<=19);
+    if(w.clock.time<1.25)assert.equal(radius,9.5);
+    if(w.clock.time>expanded)assert.equal(radius,19);
+    last=radius;
+  }
+  assert.equal(last,19);
+  p.position.set(0,0,0);
+  const a=Math.PI/16;
+  p._clampStep(Math.sin(a)*24,Math.cos(a)*24);
+  assert.ok(Math.abs(p.position.length()-19)<1e-6);
+  w.think();
+  assert.equal(arenaRadius(w),9.5);
+});
+test('모든 방벽과 석주에서 전후 사선, 고속 이동, 어깨 돌진과 옆 미끄러짐을 같은 위치로 제한한다',()=>{
+  const {p,b}=drill('salvo');
+  for(const wall of coverStones){
+    const n=new Vector3(wall.s,0,wall.c);
+    const foot=new Vector3(wall.x,0,wall.z);
+    const out=foot.clone().addScaledVector(n,2);
+    assert.equal(between(b.position,out)?.wall,wall);
+    assert.equal(between(out,b.position)?.wall,wall);
+    assert.ok(runway(b.position,n)<foot.length()-wall.depth);
+    p.position.set(0,0,0);
+    p._clampStep(out.x,out.z);
+    assert.ok(Math.abs(p.position.length()-foot.length()+wall.depth+.38)<.001);
+    assert.equal(between(b.position,p.position),null);
+    const x=p.position.x,z=p.position.z;
+    p._clampStep(n.x+n.z*.35,n.z-n.x*.35);
+    assert.ok(Math.abs(Math.hypot(p.position.x-x,p.position.z-z)-.35)<.001);
+  }
+});
+for(const id of ['salvo','radial']){
+  test(id+' 준비 3초, 발사 3초, 방벽과 석주 뒤에서는 세 타격과 패링 신호가 모두 차단된다',()=>{
+    for(const stone of [coverStones[0],coverStones[9]]){
+      const {w,p,b,step}=drill(id);
+      p.position.set(stone.x+stone.s*2,0,stone.z+stone.c*2);
+      const m=w.clock.move;
+      assert.equal(m.release,3);
+      assert.equal(m.stop,6);
+      const hp=p.hp;
+      for(let i=0;i<450&&w.clock.time<m.stop;i++){
+        assert.equal(w.incoming(p),false);
+        assert.equal(w.parryLead(p),null);
+        assert.equal(w.deflect(p),false);
+        step();
+      }
+      assert.deepEqual(w.contacts,['cover','cover','cover']);
+      assert.equal(p.hp,hp);
+      assert.equal(b.hits,0);
+    }
+  });
+  test(id+' 매 타격에 엄폐를 다시 확인하고 바깥에서는 맞거나 패링할 수 있다',()=>{
+    const {w,p,b,step}=drill(id,13.5);
+    const hp=p.hp;
+    for(let i=0;i<450&&w.clock.time<6;i++){
+      if(w.contacts.length===1)p.position.x=3.9;
+      if(w.contacts.length===2&&w.incoming(p))assert.ok(w.deflect(p));
+      step();
+    }
+    assert.deepEqual(w.contacts,['cover','hit','parry']);
+    assert.equal(p.hp,hp-(id==='salvo'?15:9));
+    assert.equal(b.hits,1);
+  });
+}
+test('주포 레이저는 확장 영역까지 닿고 방벽으로 막히지 않는다',()=>{
+  const {w,step}=drill('laser',18.6);
+  for(let i=0;i<320&&!w.contacts.length;i++)step();
+  assert.deepEqual(w.contacts,['hit']);
+});
+for(const id of ['salvo','radial']){
+  test(id+' 락온 근접전에서 0.4초 뒤 달리기 시작해 발사 전에 벽을 돌아 숨을 수 있다',()=>{
+    const {w,p,b,step}=drill(id,2.6);
+    p.lockTarget=b;
+    p.strides={walk:.56,run:1.44,sideWalk:.56,pace:{walk:2.35,run:4.75}};
+    for(let i=0;i<24;i++)step();
+    const sprint=(frames,...directions)=>{
+      const buttons=new Set(['ShiftLeft',...directions]);
+      for(let i=0;i<frames;i++){
+        const yaw=Math.atan2(p.position.x-b.position.x,p.position.z-b.position.z);
+        p.advance(dt,buttons,yaw);
+      }
+    };
+    sprint(11,'KeyS','KeyD');
+    sprint(121,'KeyS');
+    sprint(21,'KeyA');
+    assert.ok(w.clock.time<3);
+    assert.equal(between(b.position,p.position)?.wall,coverStones[0],p.position.toArray().join(','));
+    for(let i=0;i<200;i++)step();
+    assert.deepEqual(w.contacts,['cover','cover','cover']);
+  });
+}
+
+test('일제사격은 양쪽 한계 직전까지 발을 고정한 채 16개 포신으로 좌우와 높이를 조준한다',()=>{
+  const {w,p,b}=drill('salvo',7),parent=giant.parent;
+  const saved=parent.scale.clone();
+  parent.scale.setScalar(2*bossScale*giant.userData.ratio);
+  try{
+    w.clock.time=2;
+    sightLine(w,p);
+    poseGiant(giant,w,{clip:'idle'},w.clock.time);
+    const {ports}=giant.userData;
+    assert.equal(new Set(ports.map(port=>port.bone)).size,16);
+    const rest=ports.map(({bone})=>({base:bone.position.clone(),angle:bone.quaternion.clone()}));
+    const edge=7*Math.tan(salvoLimit-.001);
+    for(const x of [1.55,edge,-1.55,-edge]){
+      w.clock.time+=.27;
+      p.position.x=x;p.height=.47;
+      sightLine(w,p);
+      poseGiant(giant,w,{clip:'idle'},w.clock.time);
+      assert.equal(b.yaw,0);
+      assert.ok(!w.fire.step);
+      for(const [i,{bone,tip,direction}] of ports.entries()){
+        assert.ok(bone.isBone&&bone.position.distanceTo(rest[i].base)<1e-7);
+        assert.ok(bone.quaternion.angleTo(rest[i].angle)>.05);
+        const target=p.position.clone().setY(.62+p.height);
+        assert.ok(direction.dot(target.sub(tip).normalize())>.99999);
+      }
+    }
+  }finally{parent.scale.copy(saved);}
+});
+
+test('일제사격은 급격한 방향 전환에도 포신 전개와 실제 선회가 끝나야 잰걸음을 시작한다',()=>{
+  for(const sign of [-1,1]){
+    const {w,b,p}=drill('salvo',7);
+    b.yaw=sign*(Math.PI-.1);
+    const initial=b.yaw;
+    const move=angle=>p.position.set(7*Math.sin(angle),0,7*Math.cos(angle));
+    move(initial+sign*1.3);
+    w.clock.time=salvoReady-.04;
+    sightLine(w,p);
+    assert.ok(!w.fire.step);
+    move(initial);
+    w.clock.time=2.1;
+    sightLine(w,p);
+    move(initial+sign*1.3);
+    for(let i=1;i<=11;i++){
+      w.clock.time=2.1+i*dt;
+      sightLine(w,p);
+      const reached=i===11;
+      assert.equal(b.yaw,initial);
+      assert.equal(!!w.fire.step,reached);
+      assert.equal(w.fire.traverse===sign*salvoLimit,reached);
+      const az=Math.atan2(w.fire.n.x,w.fire.n.z)-initial;
+      const expected=sign*Math.min(salvoLimit,i*dt*200*Math.PI/180);
+      assert.ok(Math.abs(Math.atan2(Math.sin(az),Math.cos(az))-expected)<1e-7);
+    }
+    w.clock.time+=.1;
+    sightLine(w,p);
+    assert.ok(sign*(b.yaw-initial)>0);
+    assert.ok(Math.abs(w.fire.traverse)<=salvoLimit);
+  }
+});
+
+test('일제사격 조준 고정 중 도망가는 목표를 따라 새 걸음을 떼지 않는다',()=>{
+  const {w,p,b,step}=drill('salvo',7);
+  while(!w.fire.locked)step();
+  const yaw=b.yaw;
+  p.position.set(7,0,0);
+  while(w.fire.locked){
+    step();
+    assert.equal(b.yaw,yaw);
+    assert.ok(!w.fire.step);
+  }
+  assert.deepEqual(w.contacts,['miss']);
+  for(let i=0;i<20;i++)step();
+  assert.ok(b.yaw>yaw);
+});
+
+test('일제사격 잰걸음은 양쪽 모두 한쪽 발을 딛고 다른 발을 옮기며 발사 직전에는 사선을 지킨다',()=>{
+  const parent=giant.parent,scale=parent.scale.clone(),yaw=parent.rotation.y;
+  const {position,skinIndex}=giant.geometry.attributes;
+  const local=new Vector3(),feet=[];
+  parent.scale.setScalar(2*bossScale*giant.userData.ratio);
+  try{
+    for(const sign of [-1,1]){
+      const {w,p,b,step}=drill('salvo',7);
+      while(w.clock.time<2.96)step();
+      const foot=id=>giant.getVertexPosition(id,new Vector3()).applyMatrix4(giant.matrixWorld);
+      poseGiant(giant,w,{clip:'idle'},w.clock.time);
+      if(!feet.length)for(const joint of [6,7]){
+        let y=Infinity,key;
+        for(let i=0;i<position.count;i++)if(skinIndex.getX(i)===joint&&giant.getVertexPosition(i,local).y<y){
+          y=local.y;key=i;
+        }
+        feet.push(key);
+      }
+      const lead=sign>0?1:0,planted=foot(feet[1-lead]),start=b.yaw;
+      let landed,target,lifts=[0,0],plants=0;
+      p.position.x=sign*5.8;
+      for(let i=0;i<36;i++){
+        step();
+        if(!w.fire.step)assert.equal(b.yaw,start);
+        else if(w.fire.step.u===0)assert.equal(w.fire.traverse,sign*salvoLimit);
+        parent.rotation.y=b.yaw;
+        poseGiant(giant,w,{clip:'idle'},w.clock.time);
+        if(w.fire.locked){
+          target??=w.fire.target.clone();
+          p.position.x-=sign*.05;
+          assert.ok(target.distanceTo(w.fire.target)<1e-8);
+          for(const port of giant.userData.ports){
+            assert.ok(port.direction.dot(target.clone().sub(port.tip).normalize())>.99999);
+          }
+        }
+        const turn=w.fire.step;
+        if(!turn)continue;
+        const pair=feet.map(foot);
+        for(let k=0;k<2;k++)lifts[k]=Math.max(lifts[k],pair[k].y);
+        if(turn.u<.5)assert.ok(pair[1-lead].distanceTo(planted)<.065);
+        else{
+          landed??=pair[lead];
+          assert.ok(pair[lead].distanceTo(landed)<.065);
+        }
+        assert.ok(Math.min(pair[0].y,pair[1].y)<.025);
+        if(turn.u>.94)plants++;
+        if(landed&&turn.u>.94)break;
+      }
+      assert.ok(target&&plants&&lifts.every(height=>height>.29));
+      assert.ok((b.yaw-start)*sign>.30);
+      assert.ok(b.position.length()<1e-7);
+      parent.rotation.y=yaw;
+    }
+  }finally{parent.scale.copy(scale);parent.rotation.y=yaw;}
 });

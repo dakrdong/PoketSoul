@@ -1,10 +1,11 @@
+import {runway,between} from './giant-arena.js';
 // Final form uses the normal encounter clock. No projectile state is carried
 // across the shell change. Every lane is committed before the first footfall.
 import {MathUtils,Vector3} from 'three';
 
 export const giantThreshold=.2;
 const smooth=MathUtils.smoothstep;
-const arena=8.4,contact=2.54;
+const contact=2.54;
 export const growth={
   id:'growth',effect:'growth',poses:[[0,1]],release:2.7,impact:3.14,recover:5.22,next:5.22,
   markers:[{at:.09,event:'shove'},{at:2.7,event:'steam'},{at:3.14,event:'roar'}]
@@ -54,8 +55,7 @@ export function giantEvent(w,player,event,i,damage){
   if(event==='lane'){
     const n=new Vector3(Math.sin(boss.yaw),0,Math.cos(boss.yaw));
     const p=boss.position;
-    const d=p.dot(n);
-    const length=Math.max(0,-d+Math.sqrt(Math.max(0,d*d+arena*arena-p.lengthSq())));
+    const length=runway(p,n);
     w.lane={...rushes[i],n,origin:p.clone(),length,hit:false,parried:false};
   }
   if(event==='stop'){
@@ -70,7 +70,7 @@ export function rushArrival(w,p){
   const dx=p.position.x-r.origin.x,dz=p.position.z-r.origin.z;
   const lateral=dx*r.n.z-dz*r.n.x;
   const along=dx*r.n.x+dz*r.n.z;
-  if(Math.abs(lateral)>2.02||along<0)return Infinity;
+  if(Math.abs(lateral)>2.02||along<0||between(r.origin,p.position))return Infinity;
   const dist=Math.max(0,along-Math.sqrt(contact**2-lateral**2));
   return dist<=r.length?r.go+(r.end-r.go)*dist/Math.max(.001,r.length):Infinity;
 }
@@ -91,9 +91,10 @@ export function advanceGiant(w,player,damage){
       // If the previous charge pinned the target at the edge, step back
       // into the court while turning so the next pass has a real runway.
       w.turnOrigin=p.clone();
-      const n=player.position.clone().sub(p).normalize(),d=p.dot(n);
-      const room=-d+Math.sqrt(Math.max(0,d*d+arena*arena-p.lengthSq()));
-      w.turnBack=p.clone().addScaledVector(n,-Math.max(0,5.6-room)).clampLength(0,arena);
+      const n=player.position.clone().sub(p).normalize();
+      const back=Math.max(0,5.6-runway(p,n));
+      n.negate();
+      w.turnBack=p.clone().addScaledVector(n,Math.min(back,runway(p,n)));
     }
     p.lerpVectors(w.turnOrigin,w.turnBack,smooth(t-r.start,0,.66));
     const delta=Math.atan2(player.position.x-p.x,player.position.z-p.z)-w.turnStart;
@@ -110,7 +111,7 @@ export function advanceGiant(w,player,damage){
   if(lane.hit)return;
   const dx=player.position.x-p.x,dz=player.position.z-p.z;
   const side=dx*lane.n.z-dz*lane.n.x,z=dx*lane.n.x+dz*lane.n.z;
-  const struck=Math.abs(side)<=2.02&&Math.hypot(side,Math.max(0,z))<=contact&&z>=before-p.dot(lane.n)-.01;
+  const struck=Math.abs(side)<=2.02&&!between(p,player.position)&&Math.hypot(side,Math.max(0,z))<=contact&&z>=before-p.dot(lane.n)-.01;
   if(lane.parried&&t>=lane.at-1e-8){
     w.outcome='parry';
     boss.receive(damage,0,boss.yaw+Math.PI);

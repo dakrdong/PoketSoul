@@ -1,3 +1,4 @@
+import {between} from './giant-arena.js';
 import * as T from 'three';
 import {arsenal,sweepReach,sweepStart} from './gmax-fire.js';
 
@@ -5,6 +6,8 @@ const smooth=T.MathUtils.smoothstep;
 const v=(...a)=>new T.Vector3(...a),tmp=v(),dir=v(),pivot=v();
 const spokes=[0,8,-3,3,-4,4,-7,7,-1,1,-2,2,-5,5,-6,6];
 const up=v(0,1,0),rot=new T.Quaternion(),inv=new T.Matrix4();
+// Fixed rail in carapace coordinates, at the seated shell's resting pitch.
+const rail=v(0,Math.sin(.675+.077),-Math.cos(.675+.077));
 // Muzzle centres and rings at the shell sockets in the shipped GLB's bind
 // coordinates. Both flanks share a layout. Port zero is the main bore.
 function sockets(){
@@ -95,15 +98,20 @@ export function alignPorts(mesh,w,blend){
   const {ports,joints:{trunk}}=mesh.userData;
   const {move:m,time:t}=w.clock;
   const active=blend>0&&w.fire;
+  const block=active&&m===arsenal.salvo?between(w.boss.position,w.fire.target):null;
   if(active)inv.copy(trunk.matrixWorld).invert();
   for(let i=0;i<ports.length;i++){
     const {bone,axis,reach,tip,direction,socket,joint}=ports[i];
+    if(m===arsenal.salvo){
+      bone.position.copy(bone.userData.rest);
+      bone.quaternion.identity();
+    }
     socket.copy(bone.position).applyMatrix4(trunk.matrixWorld);
     if(active&&(m!==arsenal.laser||!i)){
       if(m===arsenal.radial){
         // Fan out in the flattened, rotating shell's own equatorial plane.
         const angle=spokes[i]*Math.PI/8;
-        dir.set(Math.sin(angle),-.34,Math.cos(angle));
+        dir.set(Math.sin(angle),-.045,Math.cos(angle));
         dir.applyQuaternion(trunk.parent.parent.getWorldQuaternion(rot));
         dir.applyAxisAngle(up,trunk.parent.rotation.y);
         dir.transformDirection(inv);
@@ -112,11 +120,16 @@ export function alignPorts(mesh,w,blend){
         // The hinges ride out of their armoured wells before dipping.
         // A short telescoping sleeve clears the crown and the shell lip.
         const extension=m===arsenal.laser?.284:(i===0?.228:i===1?.074:i<8?.152:.13);
-        bone.position.addScaledVector(tmp.copy(w.fire.n).transformDirection(inv),extension*blend);
+        // Keep the deployed bearings fixed to the rack. Only the individual
+        // barrel rotates, with its own elevation and parallax to the target.
+        const guide=m===arsenal.salvo?rail:tmp.copy(w.fire.n).transformDirection(inv);
+        bone.position.addScaledVector(guide,extension*blend);
         if(m===arsenal.laser){
           const d=t<m.release?T.MathUtils.lerp(Math.max(sweepStart,w.boss.position.distanceTo(w.fire.target)),sweepStart,smooth(t,2.51,3)):sweepReach(w);
           pivot.copy(w.boss.position).addScaledVector(w.fire.n,d).setY(.06);
-        }else pivot.copy(w.fire.target).setY(.62);
+        }else if(block){
+          pivot.lerpVectors(w.boss.position,w.fire.target,block.t).setY(1.48);
+        }else pivot.copy(w.fire.target);
         dir.copy(pivot).applyMatrix4(inv).sub(bone.position).normalize();
       }
       rot.setFromUnitVectors(axis,dir);

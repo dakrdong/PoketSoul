@@ -1,3 +1,4 @@
+import {bossLimit,shellPadding,slide} from './giant-arena.js';
 // Chooses what the boss does next, and walks it there. Every attack keeps its
 // authored tell, contact and recovery; only the order, the pauses and the
 // footwork between attacks belong to this file.
@@ -182,6 +183,13 @@ export class BossMind{
     this.speed+=Math.max(-step,Math.min(step,want-this.speed));
     if(Math.abs(this.speed)<.02&&!want)this.speed=0;
     const d=this.speed*dt;
+    if(this.giant){
+      const p=boss.position,x=p.x,z=p.z;
+      slide(p,d*Math.sin(boss.yaw),d*Math.cos(boss.yaw),shellPadding);
+      p.clampLength(0,bossLimit);
+      this.stride+=Math.sign(d)*Math.hypot(p.x-x,p.z-z);
+      return;
+    }
     if(!d&&boss.position.length()<=arena)return;
     const x=boss.position.x,z=boss.position.z;
     boss.position.x+=d*Math.sin(boss.yaw);

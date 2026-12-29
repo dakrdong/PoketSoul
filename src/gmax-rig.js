@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {cutPorts,retractTarget,alignPorts} from './gmax-ports.js';
-import {arsenal} from './gmax-fire.js';
+import {arsenal,salvoReady} from './gmax-fire.js';
 import {rushAt} from './gmax.js';
 import {cycloneYaw} from './iron.js';
 
@@ -94,7 +94,22 @@ export function bindGiant(geometry,skin,material){
 }
 
 const point=new T.Vector3(),axis=new T.Vector3(),q=new T.Quaternion();
+const up=new T.Vector3(0,1,0),unseat=new T.Quaternion();
 
+// The seated body is pitched back. Work in the horizontal plane before
+// returning to hip space, or a sideways plant will also change foot height.
+function placeFoot(leg,root,step,side){
+  const lead=side===Math.sign(step.arc);
+  const phase=lead?smooth(step.u,.02,.48):smooth(step.u,.52,.98);
+  const offset=step.arc*(phase-step.weight);
+  const height=.036*Math.sin(Math.PI*phase);
+  const seat=root.quaternion;
+  unseat.copy(seat).invert();
+  leg.position.applyQuaternion(seat).add(root.position).applyAxisAngle(up,offset)
+    .addScaledVector(up,height).sub(root.position).applyQuaternion(unseat);
+  q.setFromAxisAngle(up,offset).premultiply(unseat).multiply(seat);
+  leg.quaternion.premultiply(q);
+}
 
 // Animate rotations and foot placement from the combat score. No translation
 // curves from the differently proportioned ordinary form are reused here.
@@ -105,6 +120,8 @@ export function poseGiant(mesh,w,pose,time){
   const window=(a,b,c,d)=>ease(a,b)*(1-ease(c,d));
   const punch=(at,inTime=.135,outTime=.16)=>window(at-inTime,at,at+.028,at+outTime);
   const breath=Math.sin(4*time);
+  const shuffle=m===arsenal.salvo&&w.fire?.step;
+  const transfer=shuffle?Math.sign(shuffle.arc)*Math.sin(tau*shuffle.u):0;
   let yaw=0,roll=0,twist=0,lean=0,lower=0,nod=0,guard=0,reach=0;
   let left=0,right=0,wind=0,hook=0,slap=0,brace=0,knee=0,roar=0;
   let scrape=0,step=0,stride=0,walk=0,track=1,settle=1,coil=0;
@@ -128,6 +145,8 @@ export function poseGiant(mesh,w,pose,time){
     const back=1-ease(stop+.13,recover);
     aim=ease(.24,release-.14)*back;
     if(m===arsenal.salvo){
+      // Seat and deploy the battery before the first sideways plant.
+      aim=ease(.60,salvoReady)*back;
       yaw=Math.PI*(ease(0,.9)+ease(stop+.24,recover));
       seat=ease(.44,1.36)*back;
       roll=-.675*seat;
@@ -140,7 +159,7 @@ export function poseGiant(mesh,w,pose,time){
     }else if(m===arsenal.radial){
       fold=window(.05,.95,stop+.31,recover);
       roll=.966*window(.41,1.38,stop+.15,recover-.16);
-      yaw=tau*4*ease(.92,stop+.62);
+      yaw=tau*(.5*ease(.92,release)+3.5*ease(release-.45,stop+.62));
       settle=1-fold;
     }else{
       crouch=(.45*ease(0,1.24)+.55*ease(2.39,release))*back;
@@ -208,9 +227,11 @@ export function poseGiant(mesh,w,pose,time){
   }
   root.rotation.set(roll,yaw,0,'YXZ');
   trunk.position.copy(trunk.userData.rest);
+  trunk.position.x-=.014*transfer;
   trunk.position.y+=.006*breath*settle-lower+.014*lift*lift;
+  trunk.position.y+=.008*transfer*transfer;
   trunk.position.z=.055*reach+.018*brace+.011*seat-.018*crouch;
-  trunk.rotation.set(lean,twist,.047*swing+.039*brace,'YXZ');
+  trunk.rotation.set(lean,twist,.047*swing+.039*brace+.037*transfer,'YXZ');
   const look=pose.lookAt;
   const targetYaw=look?T.MathUtils.clamp(Math.atan2(look.x,look.z),-.6,.6):0;
   const gaze=look?T.MathUtils.clamp(Math.atan2(2.23-look.y,Math.hypot(look.x,look.z))*.62,-.23,.36):0;
@@ -219,7 +240,7 @@ export function poseGiant(mesh,w,pose,time){
   tail.position.copy(tail.userData.rest);
   tail.position.x-=.082*twist;
   tail.position.z+=.026*reach;
-  tail.rotation.x+=.204*seat;
+  tail.rotation.x+=.29*seat;
   for(let i=0;i<2;i++){
     const s=i?1:-1,a=arms[i],leg=legs[i],strike=i?left+hook:right+slap;
     const ready=guard*(1-strike);
@@ -236,10 +257,12 @@ export function poseGiant(mesh,w,pose,time){
     }
     leg.position.copy(leg.userData.rest);
     a.rotation.z+=s*(-.48*seat-.37*crouch);
-    leg.position.y-=.146*seat;
-    leg.position.z+=-.024*seat+s*swing*stride+(i?0:-.074*scrape)+s*.037*knee;
+    leg.position.x+=s*.045*seat;
+    leg.position.y-=.104*seat;
+    leg.position.z+=-.049*seat+s*swing*stride+(i?0:-.074*scrape)+s*.037*knee;
     leg.position.y+=Math.max(0,s*lift)*.052+(i?0:.03*scrape);
-    leg.rotation.set(-.19*seat-.36*crouch-s*.176*swing+.09*scrape+.135*knee,0,0);
+    leg.rotation.set(.155*seat-.36*crouch-s*.176*swing+.09*scrape+.135*knee,0,0);
+    if(shuffle)placeFoot(leg,root,shuffle,s);
   }
   // A turn, stagger or step after a hit must not move the recoil to another
   // bone. Save the patch on the first impact sample and decay its rotation.
@@ -275,5 +298,6 @@ export function poseGiant(mesh,w,pose,time){
   }
   root.position.y-=low;
   mesh.updateMatrixWorld(true);
+  mesh.userData.deployment=aim;
   alignPorts(mesh,w,aim);
 }

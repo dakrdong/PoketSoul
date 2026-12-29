@@ -97,7 +97,9 @@ export function battleHud(){
     enemy.classList.toggle('boss',grand);
     enemy.hidden=!target||(grand?!target.water.mind.awake:boss&&player.lockTarget!==target&&target.hitAge>2&&!target.stun);
     if(enemy.hidden){before=target?.totalDamage??0;return;}
-    text($('enemyName'),boss?'거북왕':'허수아비');
+    const giant=grand&&target.water.giant&&(!target.water.growing||target.water.clock.time>=3.14);
+    enemy.classList.toggle('fortress',!!giant);
+    text($('enemyName'),giant?'Ⅱ  거다이맥스 거북왕':boss?'거북왕':'허수아비');
     if(!grand)text($('health'),target.hp+' / '+target.maxHp);
     $('hp').style.width=$('hpTrail').style.width=(100*target.hp/target.maxHp)+'%';
     $('shock').style.width=(target.stun?target.stun*20:target.shock)+'%';

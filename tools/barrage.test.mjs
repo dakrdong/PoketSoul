@@ -101,15 +101,15 @@ test('가까이 파고들면 밀지 않고 발을 멈춘다. 근거리 물대포
   near(interrupted.w.walked,0);
 });
 
-test('프레임 길이에 관계없이 네 발과 어깨 한 번, 발사와 낙하 모두 0.3초 간격',()=>{
+test('프레임 길이에 관계없이 네 발과 어깨 한 번, 발사 0.3초, 낙하 0.375초 간격',()=>{
   for(const rate of [1,10,24,60,144]){
     const clock=new PatternClock(compileScore(blastoiseScore));
     const out=[];
-    for(let i=0;i<rate*6;i++)clock.advance(1/rate,event=>out.push([event,Math.round(clock.time*1000)]),10);
+    for(let i=0;i<rate*7;i++)clock.advance(1/rate,event=>out.push([event,Math.round(clock.time*1000)]),10);
     assert.deepEqual(out,[['tell',0],['lob',800],['lob',1100],['lob',1400],['lob',1700],['release',2100],['impact',3000],
-      ['fall',3500],['fall',3800],['fall',4100],['fall',4400],['slam',4900]]);
+      ['fall',3500],['fall',3875],['fall',4250],['fall',4625],['slam',5125]]);
   }
-  for(const edit of [{count:0},{first:3},{fall:6},{intervalSeconds:0},{fall:10},{slamDelay:0},{stride:0},{recoil:.15}]){
+  for(const edit of [{count:0},{fallBeats:.5},{first:3},{fall:6},{intervalSeconds:0},{fall:10},{slamDelay:0},{stride:0},{recoil:.15}]){
     const copy=structuredClone(blastoiseScore);
     Object.assign(copy.moves.barrage.volley,edit);
     assert.throws(()=>compileScore(copy));
@@ -126,7 +126,7 @@ test('좌우 교대 발사마다 당시 좌표를 저장하고 돌진 시작 뒤
   for(const s of w.shells)near(s.yaw,Math.atan2(s.aim.x-s.origin.x,s.aim.z-s.origin.z));
   run(.4);
   p.position.x=0;
-  run(2.3);
+  run(2.525);
   near(w.aim.x,4.5);
   assert.equal(w.outcome,'miss');
   assert.deepEqual(results(),['hit','miss','miss','miss']);
@@ -140,7 +140,7 @@ test('100으로 어깨와 낙탄 및 내려찍기 전부 방어, 매 타격 뒤 
   for(let i=0;i<4;i++){
     near(p.stamina,80-15*i);
     p.dodge(right,0);
-    run(i?.30:.50,right);
+    run(i?.375:.50,right);
     assert.ok(!p.roll&&!p.hit&&p.position.equals(at));
     near(p.blockDelay,.4);
   }
@@ -158,7 +158,7 @@ test('100으로 어깨와 낙탄 및 내려찍기 전부 방어, 매 타격 뒤 
 test('여섯 타의 방어 비용과 잔량 부족 시 방어 해제',()=>{
   for(const start of [99,80,79,65,56,35,20,19]){
     const {p,w,results,run}=block(start);
-    run(1.9);
+    run(2.125);
     const expected=[20,35,50,65,80,100].map(n=>start>=n?'block':'hit');
     assert.deepEqual([w.outcome,...results(),w.slamResult],expected);
     assert.ok(!p.guarding&&p.hit&&p.exhausted);
@@ -173,7 +173,7 @@ test('내려찍기는 마지막 낙탄 0.5초 뒤 한 번, 앞선 꼬리 패링�
     run(.25);
     const aim=w.slamAim.clone();
     if(key)p.dodge(new Set([key]),0);
-    run(1.3);
+    run(1.525);
     near(w.slamTime,-.5);
     assert.equal(w.clock.phase,'slam');
     run(.499);
@@ -190,7 +190,7 @@ test('내려찍기는 마지막 낙탄 0.5초 뒤 한 번, 앞선 꼬리 패링�
 test('내려찍기만 별도로 패링해도 반격 한 번, 시전 중 취소하면 후속타 없음',()=>{
   for(const skill of ['tail','guard','cancel']){
     const {p,w,boss,run}=setup();
-    run(5.83);
+    run(6.055);
     assert.ok(w.incoming(p));
     if(skill==='cancel')boss.stun=1;
     else if(skill==='guard'){p.combat.energy=20;p.startGuard(0);}
@@ -213,7 +213,7 @@ test('어깨를 막고 방어 키를 놓아도 첫 낙탄까지 경직 유지, �
   p.dodge(right,0);
   run(.49,right);
   assert.ok(!p.guarding&&!p.roll&&!p.atk&&!p.jump&&p.position.equals(at));
-  run(.91,right);
+  run(1.135,right);
   assert.deepEqual(results(),Array(4).fill('hit'));
   assert.ok(p.position.equals(at));
 });
@@ -231,7 +231,7 @@ test('어깨 패링은 한 번만 반격하며 낙탄을 지우지 않는다. �
     near(p.stamina,100);
     if(roll){p.dodge(right,0);assert.ok(p.roll);}
     else p.endGuard();
-    run(1.4);
+    run(1.625);
     assert.deepEqual(results(),Array(4).fill(roll?'miss':'hit'));
     assert.equal(boss.totalDamage,returnDamage);
     if(!guard)near(p.combat.energy,10);

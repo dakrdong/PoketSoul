@@ -6,8 +6,43 @@ import {BlastoiseHero,BLASTOISE_MOVES} from '../src/blastoise-play.js';
 import {boxingContains,surfRadius,jetProgress,jetPoint} from '../src/turtle-contact.js';
 import {worldPoint,localOffset,strokePhase} from '../src/contact.js';
 import {pilot} from '../src/attacks.js';
+import {powers} from '../src/power.js';
+import {battleEvents} from '../src/battle-events.js';
 
 const keys=new Set();
+// Use one target per run so each damage step must emit exactly one world contact.
+for(const [actor,moves] of [['피카츄',{...pilot,...powers}],['거북왕',BLASTOISE_MOVES]]){
+  for(const [id,spec] of Object.entries(moves)){
+    const count=spec.hits?.length??spec.contacts?.length??1;
+    if(!count)continue;
+    test(actor+' '+id+' · 피해가 생긴 장에만 타격 신호와 접촉점이 한 번 나온다',()=>{
+      for(const hit of [true,false]){
+        const p=new Player(),hero=moves===BLASTOISE_MOVES?new BlastoiseHero(p):null;
+        const target=new Opponent(0,hit?(hero?2.5:1):30,0);
+        p.combat.targets=[target];p.yaw=0;
+        const observe=battleEvents(),dt=1/60;
+        observe(p,null,0);
+        if(hero)hero.startMove(id,keys,Math.PI);
+        else p._launchAtk(id,keys,0);
+        for(let i=0;i<360&&(hero?hero.move:p.atk);i++){
+          const before=target.hits;
+          if(hero)hero.advance(dt,keys,Math.PI);
+          else p.advance(dt,keys,0);
+          const strikes=observe(p,null,dt).filter(e=>e.type==='strike');
+          assert.equal(strikes.length,target.hits-before);
+          for(const e of strikes){
+            assert.equal(e.action,id);
+            assert.equal(e.target,target);
+            assert.ok(e.point&&Number.isFinite(e.point.length()));
+          }
+        }
+        assert.ok(!(hero?hero.move:p.atk),'공격 회수 시간 초과');
+        assert.equal(target.hits,hit?count:0);
+      }
+    });
+  }
+}
+
 function heroScenario(move,coords,hz=240){
   const p=new Player(),hero=new BlastoiseHero(p);
   const targets=p.combat.targets=coords.map(([x,z])=>new Opponent(x,z,0));

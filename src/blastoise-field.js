@@ -322,7 +322,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
     const mind=water?.mind;
 
     // 2. Roaming walk between attacks
-    if(water?.artillery)return {clip:'idle',u:0,group:clock.move.id,blend:.14};
+    if(water?.artillery||clock?.move.fortress)return {clip:'idle',u:0,group:clock.move.id,blend:.14};
     if(water?.growing||water?.rushing)return giantPose(water);
     if(water?.roaming && mind?.walking){
       return {clip:'walk',u:wrap(mind.stride/strollLength),blend:.10};
@@ -554,7 +554,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
     const pose=selectBossPose(boss,t,previewClip),water=boss.water,target=worldExtras?.opponent;
     const enlarged=giant&&water?.giant&&(!water.growing||water.clock.time>=swapTime);
     const bodyScale=bossScale*(water?.scale??1)*(enlarged?giant.userData.ratio:1);
-    if(!previewClip&&water?.active&&target&&!water.growing&&!water.rushing&&!water.artillery){
+    if(!previewClip&&water?.active&&target&&!water.growing&&!water.rushing&&!water.artillery&&!water.clock.move.fortress){
       const {x,z}=localOffset(boss,target.position);
       if(water.boxing&&z>0&&Math.abs(x)<1)pose.nearTarget=z;
       pose.cannons=cannonAim(water,target);
@@ -582,8 +582,11 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
         pose.hit=recoil;
       }
       const salvo=enlarged&&water.clock.move===arsenal.salvo&&water.fire;
+      // Sample the actual hand plant even if two stepped poses straddle contact.
+      const plant=enlarged&&water.fort&&water.clock.move.id==='gauntlet'
+        ?water.clock.move.beats.filter(b=>b.at<=water.clock.time).length:0;
       const nextPose=enlarged&&giantTick(t/Math.min(1,style.timeScale??1),style.animFps??60,
-        (salvo?'salvo':pose.group??pose.clip)+boss.hits);
+        (salvo?'salvo':pose.group??pose.clip)+boss.hits+':'+plant);
       // Keep the planted foot and shell on the same animation frame. The
       // turrets still solve from that exact pose each time a round is drawn.
       const yaw=salvo&&!nextPose?worldGroup.rotation.y:boss.yaw;
@@ -611,7 +614,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       ex.uCharge.value=worldExtras?.charge??0;
       ex.uFade.value=boss.fade??0;
       ex.uCover.value=worldExtras?.cover??0;
-      if(enlarged&&water.artillery)water.ports=giant.userData.ports;
+      if(enlarged&&(water.artillery||water.clock.move.fortress))water.ports=giant.userData.ports;
       fist.update(pose,t,enlarged?giant:null);
       return pose.clip;
     }

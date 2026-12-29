@@ -1,10 +1,12 @@
+import {fortressPhase} from './fortress.js';
 import {firePhase} from './gmax-fire.js';
+import {bossBpm,checkCadence} from './boss-rhythm.js';
 import {giantPhase,growth,stampede} from './gmax.js';
 
 // All times in the authored score are beats measured from the first tell.
 // A move owns a visible posture, a final cue, and a guaranteed punish window.
 export const blastoiseScore={
-  bpm:120,leadIn:2,order:['twin','twin','drawback'],range:{min:9,id:'barrage'},
+  bpm:bossBpm,leadIn:2,order:['twin','twin','drawback'],range:{min:9,id:'barrage'},
   close:{max:3.2,id:'shell',alternate:'iron',basic:'boxing'},middle:'hydro',tide:'surf',
   moves:{
     deluge:{
@@ -32,7 +34,7 @@ export const blastoiseScore={
       tell:'양손을 머리 위로 들고 포구를 땅으로 기울임',effect:'surf',
       poses:[[0,1],[.28,2],[.6,3],[.94,4],[1.3,5],[1.68,6]],
       signal:2,release:2.5,impact:14.5,recover:18,next:18.5,
-      surf:{peak:5.5,reverse:6.3,gather:8.5,inside:1,outside:9,blast:4.8}
+      surf:{peak:5.5,reverse:6.5,gather:8.5,inside:1,outside:9,blast:4.8}
     },
     boxing:{
       tell:'양 주먹을 볼 옆에 붙이고 왼손으로 두 번 찌름',effect:'boxing',
@@ -57,7 +59,7 @@ export const blastoiseScore={
       tell:'양 포신을 위로 세운 뒤 걸어오며 교대로 발사',effect:'barrage',
       poses:[[0,1],[.45,2],[3.66,5],[3.86,6],[4.06,7]],
       signal:3.7,release:4.2,impact:6,recover:12,next:13,
-      volley:{first:1.6,count:4,intervalSeconds:.3,fall:7,slamDelay:.5,stride:.72,recoil:.11}
+      volley:{first:1.6,count:4,intervalSeconds:.3,fall:7,fallBeats:.75,slamDelay:.5,stride:.72,recoil:.11}
     }
   }
 };
@@ -112,6 +114,8 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
         inside>0&&inside<blast&&blast<outside&&Number.isFinite(outside)))
         throw Error(id+'의 파도·역류·폭발 시각과 반경을 확인하세요.');
       surf={peak:peak*beat,reverse:reverse*beat,gather:gather*beat,inside,outside,blast};
+      checkCadence(id,[surf.peak,surf.reverse]);
+      checkCadence(id,[surf.gather,impact*beat]);
       // Both crests are moving hitboxes. Sample the same clock in combat
       // and rendering, including the exact endpoints of both passes.
       for(const [i,a,b] of [[0,release*beat,surf.peak],[1,surf.reverse,surf.gather]]){
@@ -157,7 +161,8 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
     }
     if(move.volley){
       const {first,count,intervalSeconds,fall,slamDelay,stride,recoil}=move.volley;
-      const slam=fall*beat+(count-1)*intervalSeconds+slamDelay;
+      const spacing=move.volley.fallBeats*beat;
+      const slam=fall*beat+(count-1)*spacing+slamDelay;
       if(!(Number.isInteger(count)&&count>0&&intervalSeconds>0&&first>0&&first*beat+(count-1)*intervalSeconds<release*beat&&
         fall>impact&&slamDelay>0&&slam<recover*beat))throw Error(id+'의 연속 발사 시각을 확인하세요.');
       const start=poses.find(([,pose])=>pose===2)?.[0]*beat;
@@ -168,10 +173,12 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
       markers.push({at:slam,event:'slam'});
       for(let i=0;i<count;i++){
         markers.push({at:first*beat+i*intervalSeconds,event:'lob',i});
-        markers.push({at:fall*beat+i*intervalSeconds,event:'fall',i});
+        markers.push({at:fall*beat+i*spacing,event:'fall',i});
       }
     }
     markers.sort((a,b)=>a.at-b.at);
+    if(march||shell||iron)
+      checkCadence(id,markers.filter(k=>k.i!=null&&k.event!=='lob'||k.event==='slam'||k.event==='impact').map(k=>k.at));
     const action={id,tell,effect:move.effect,markers,march,shell,hydro,iron,surf,slam:markers.find(m=>m.event==='slam')?.at,draw:move.draw*beat||0,poses:poses.map(([at,pose])=>[at*beat,pose]),
       signal:signal*beat,release:release*beat,impact:impact*beat,recover:recover*beat,next:next*beat};
     if(move.effect==='deluge'){
@@ -209,6 +216,7 @@ export function compileScore({bpm,leadIn,order,moves,range,close,middle,tide}){
           strikes.push({at:(start+end)/2,event:'low',i});
           for(let n=0;n<=steps;n++)marks.push({at:start+(end-start)*n/steps,event:'low',i});
         }
+        checkCadence(id,strikes.map(s=>s.event==='low'?boxing.low.start:s.at));
         return move;
       };
       catalog.set(id,{roll:branch('roll',roll,['cross','tumble']),spin:branch('spin',spin,['shoulder','hook','tail'])});
@@ -265,6 +273,7 @@ export class PatternClock{
   get phase(){
     const t=this.time,m=this.move;
     if(t<0)return 'idle';
+    if(m.fortress)return fortressPhase(this);
     if(m.artillery)return firePhase(m,t);
     if(m===growth||m===stampede)return giantPhase(m,t);
     if(m.deluge)return t<m.impact?'deluge':t<m.deluge.stop?'torrent':'recover';

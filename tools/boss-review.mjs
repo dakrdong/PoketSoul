@@ -401,6 +401,10 @@ async function recordNear(page,fps,events,capture){
 }
 
 async function recordFar(page,fps,events,capture){
+  const barrage=score.range.move;
+  const frameAt=t=>Math.ceil((score.leadIn+t)*fps-1e-8);
+  const drops=barrage.markers.filter(k=>k.event==='fall').map(k=>frameAt(k.at));
+  const hammer=frameAt(barrage.slam);
   const {keyboard:k,mouse}=page;
   const script={
     full:['block','block','block','block'],
@@ -454,13 +458,13 @@ async function recordFar(page,fps,events,capture){
       if(mode==='roll'&&sec===4.2)assert.equal(state.motion,'sideRoll');
       const results=state.rain?state.rain.split(','):[];
       if(results.length!==count){
-        assert.equal(Math.round(sec*100),450+30*count);
+        assert.equal(frame,drops[count]);
         assert.equal(results[count],expected[count]);
         count++;
         if(mode==='full')assert.equal(+state.stamina,80-15*count);
       }
-      if(sec<5.9)assert.equal(state.slam,'');
-      if(sec===5.9){
+      if(frame<hammer)assert.equal(state.slam,'');
+      if(frame===hammer){
         assert.equal(state.slam,mode==='full'?'block':mode==='roll'?'miss':'hit');
         if(guard)assert.equal(+state.stamina,0);
       }

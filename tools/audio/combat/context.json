@@ -3,19 +3,143 @@
   "source": "project",
   "project": "PoketSoul",
   "cue": "전투 효과음",
+  "feedback": [
+    {
+      "scope": "포격전과 메아리포",
+      "request": "포격전의 발사와 접촉을 분리하고 메아리포의 충전을 유지한다."
+    },
+    {
+      "scope": "보스 예고음",
+      "request": "금빛에 앞서 공격 동작과 소리로 패링을 준비한다."
+    },
+    {
+      "scope": "거대형 신규 연계",
+      "request": "스킬을 사용해서 타격감과 타격 사운드를 충분히 AAA급 소울라이크 스러우면서도 게임의 박자감과 유저에게 타격순간이 직관적으로 잘 와닿도록 패턴을 만들고 테스트까지 진행해줘."
+    },
+    {
+      "scope": "물대포",
+      "request": "좋아 그럼 일단 물대포 패링부터 네가 제안한 대로 세 단계로 나눠서 이펙트랑 사운드 수정해줘. 직접 실행해서 수정 전후를 소리까지 들을 수 있게 영상으로 비교해서 보여줘."
+    },
+    {
+      "scope": "연속 패링",
+      "request": "좋아 그럼 거북왕이랑 거다이맥스 거북왕의 나머지 공격 패턴에도 패링 이펙트랑 사운드를 같은 방식으로 적용해줘. 직접 실행해서 수정 전후를 소리까지 들을 수 있게 영상으로 비교해서 보여줘."
+    }
+  ],
   "scene": {
     "goal": "플레이어가 발사와 적중, 회피와 패링 성공, 충전과 방출을 소리로 구분한다.",
-    "facts": ["연사는 3초 동안 30발이며 타격 기회는 3번이다. 레이저는 3초간 조준 후 1.15초간 이동한다."],
-    "constraints": ["빗나간 탄에 피격음을 넣지 않는다. 패링 성공은 금속성, 가드 불능 예고는 낮은 흡입음으로 구분한다."],
+    "facts": [
+      "연사는 3초 동안 30발이며 타격 기회는 3번이다. 레이저는 3초간 조준 후 1.15초간 이동한다."
+    ],
+    "constraints": [
+      "빗나간 탄에 피격음을 넣지 않는다. 패링 성공은 금속성, 가드 불능 예고는 낮은 흡입음으로 구분한다.",
+      "가드 불능 경고, 메아리포의 두 소리와 30발 장식 연사의 시각은 유지한다. 소리의 지연은 속도와 최초 50% 진폭을 반영한다."
+    ],
     "playback": "../../../src/cue-sheet.js"
   },
   "renderer": "../synthdive_mix.py",
   "versions": [
-    {"id":"base","source":"5a43e62","observation":"연사에 잽과 전기 폭발음을 사용했고 명중과 관계없이 정해진 시점에 충격음이 났다."},
-    {"id":"dive-1","score":"../dive_scores.py","audio":"../../../sounds","change":"실사풍 폴리, 사격 두 종류, 조준과 발사 전용 음원. 전방위 사격은 좌우 이동과 더 높은 음정으로 구별한다."}
+    {
+      "id": "rally-pulse-1",
+      "audio": "../../../sounds/temple",
+      "score": "../fortress.py",
+      "source": "기존 SynthDive의 orbWake는 장전 때, ramJet은 접촉 0.14초 전에 재생한다. 메아리포의 압축음과 발사음은 유지한다.",
+      "materials": [
+        "../../../src/cue-sheet.js",
+        "../../../src/fortress.js",
+        "../../../src/fortress-fx.js"
+      ]
+    },
+    {
+      "id": "windup-1",
+      "score": "../windups.py",
+      "audio": "../../../sounds/temple",
+      "source": "기존 동작음을 우선 사용했다. 새로 필요한 소리는 SynthDive CC0 기반으로 합성했다. rain-descent는 제외했다.",
+      "materials": [
+        "../airfall.py",
+        "../../../src/cue-sheet.js",
+        "../../../src/sound.js"
+      ],
+      "files": [
+        "shoulder-set",
+        "falling-spray",
+        "turret-seat",
+        "pressure-vent",
+        "tail-coil"
+      ]
+    },
+    {
+      "id": "fortress-1",
+      "score": "../fortress.py",
+      "audio": "../../../sounds/temple",
+      "source": "SynthDive CC0 폴리와 합성, 시드 946–952. orb-return은 프로젝트의 sounds/parry.mp3에서 첫 금속성 충격을 섞는다.",
+      "change": "포신 압축, 추진, 발 구르기, 석판 균열, 에너지탄 발사와 반사, 주포 폭발 7개를 추가했다. 기존 접촉별 패링 소리와 거대형 음악을 유지한다.",
+      "render": "SynthDive 가상 환경에서 저장소 루트 기준 python -B tools/audio/fortress.py <새 출력 폴더>"
+    },
+    {
+      "id": "counter-parry-1",
+      "score": "../counter_parry.py",
+      "audio": "../../../sounds/temple",
+      "source": "SynthDive CC0, 시드 722–728과 프로젝트의 parry.mp3 첫 부분.",
+      "change": "꼬리 방전과 물은 기존 세 음원을 유지한다. 잽·휘두르기·중량 충돌·총탄·주포에 5개 새 충돌음, 짧은 반동과 무거운 반동에 2개 새 음원을 연결한다."
+    },
+    {
+      "id": "base",
+      "source": "5a43e62",
+      "observation": "연사에 잽과 전기 폭발음을 사용했고 명중과 관계없이 정해진 시점에 충격음이 났다."
+    },
+    {
+      "id": "dive-1",
+      "score": "../dive_scores.py",
+      "audio": "../../../sounds",
+      "change": "실사풍 폴리, 사격 두 종류, 조준과 발사 전용 음원. 전방위 사격은 좌우 이동과 더 높은 음정으로 구별한다."
+    },
+    {
+      "id": "water-parry-1",
+      "score": "../water_parry.py",
+      "audio": "../../../sounds/temple",
+      "source": "SynthDive CC0, 시드 719–721. jet-turn에는 프로젝트의 sounds/parry.mp3 첫 타격음도 짧게 섞었다.",
+      "change": "일반 물대포 꼬리 패링에 tail-static, jet-turn, shell-surge를 각각 입력, 물과의 접촉, 반사 피해 시점에 재생한다."
+    }
   ],
   "rounds": [
-    {"version":"dive-1","result":"첫 시안의 무거운 발소리를 줄이고, 마시는 소리와 회복음을 분리했다. 거대형 믹스에서 사격 도중 패링이 구분됐고 조준과 발사는 한 번씩 재생됐다. 장시간 반복 피로는 미확인이다."}
+    {
+      "version": "rally-pulse-1",
+      "result": "반동포권, 메아리포, 포격전을 실제 전투에서 비교했다. 13회 접촉 프레임이 이전과 같았다. 새 음악과 효과음을 함께 들었다.",
+      "evidence": "../../../docs/HANDOFF.md"
+    },
+    {
+      "version": "windup-1",
+      "result": "14장면을 1배속으로 효과음 단독과 음악 포함으로 비교했다. 접촉 81개 유지, 관련 검사 58개 통과. 음원 50% 진폭 보정 후 변경한 타 406~704ms 앞섬. 실제 장치 지연 미측정.",
+      "evidence": "../../../artifacts/foretell-n8O5NM/sound-results.txt"
+    },
+    {
+      "version": "fortress-1",
+      "result": "메아리포는 압축음을 세 박자 배열로 들려준 후 정확히 3초 뒤에 같은 간격으로 착탄한다. 배경음과 효과음을 분리한 뒤 다시 함께 들어 충돌음을 확인했다. 포격전은 되받아친 탄이 돌아올 때마다 낮은 반동을 내고, 다섯 번째에만 주포가 터진다. 첫 탄 피격 뒤 추가 발사음은 없었다."
+    },
+    {
+      "version": "counter-parry-1",
+      "result": "첫 시안의 마른 파열음에 물대포 패링과 같은 짧은 금속성 첫소리를 더했다. 연속 잽과 낙탄은 다음 타에 종소리가 남지 않았고 레이저는 반사음 뒤 낮은 충격이 들렸다. 전투 관련 검사 190개 통과. 모바일 스피커와 장시간 전투는 미확인이다."
+    },
+    {
+      "version": "dive-1",
+      "result": "첫 시안의 무거운 발소리를 줄이고, 마시는 소리와 회복음을 분리했다. 거대형 믹스에서 사격 도중 패링이 구분됐고 조준과 발사는 한 번씩 재생됐다. 장시간 반복 피로는 미확인이다."
+    },
+    {
+      "version": "water-parry-1",
+      "result": "합성음이 도드라지는 시안을 다듬어 반사음은 짧고 밝게, 명중음은 낮게 분리했다. 배경음 위에서도 반사와 명중이 따로 들렸다. 입력과 충돌이 같은 프레임이면 첫 소리는 생략한다. 관련 검사 67개 통과. 모바일 스피커와 장시간 연속 전투는 미확인이다."
+    }
   ],
-  "current": {"accepted":null,"resume_from":"dive-1","scope":"로컬 적용, 사용자 청취 전","keep":["발사와 피격 분리","시간 배율을 따르는 조준"],"avoid":["공격마다 울리는 패링 안내음"]}
+  "current": {
+    "accepted": null,
+    "resume_from": "rally-pulse-1",
+    "scope": "웹 공개본 기준. 별도 음향 선호 평가는 미기록.",
+    "keep": [
+      "발사와 피격 분리",
+      "시간 배율을 따르는 조준",
+      "연타 간격에 맞춘 짧은 여운"
+    ],
+    "avoid": [
+      "공격마다 울리는 패링 안내음"
+    ]
+  }
 }

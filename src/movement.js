@@ -4,13 +4,14 @@ import {powers,quickDistance,quickHeight,landingAge,landingDuration} from './pow
 import {enragedHarm} from './boss-mind.js';
 import {GuardSteps} from './guard-steps.js';
 import {PracticeOrbs} from './practice-orbs.js';
+import {parryRearm,parrySpin} from './boss-rhythm.js';
 import {maxHealth,flaskCount,flaskHeal,drinkTime,swallowAt,hitTime,heavyHitTime,heavyBlow,shielded} from './vitals.js';
 import { MathUtils, Vector3 } from 'three';
 import {Combat} from './combat.js';
 import {airWindows,fourthLanding} from './animation.js';
 import {pilot,attackTravel,electric,inElectricRange} from './attacks.js';
 
-export const maxRadius=baseRadius,parryRecovery=.55;
+export const maxRadius=baseRadius,parryRecovery=.55,missPoseTime=.27;
 // World distance per complete cycle. The sprite sheets retain their own cadence.
 export {strides as modelStrides} from './field-clips.js';
 export const sheetStrides={walk:1.16,run:1.16};
@@ -68,7 +69,7 @@ export class Player {
     this.drink=0;
     this.staminaPause=0;
     this.hitForce=this.hitLaunch=this.hitDistance=this.hitStartHeight=0;
-    this.parryMiss=this.wallContact=0;
+    this.parryMiss=this.parryLatch=this.wallContact=0;
     this.lastHurt=0;
     this.guarding=false;
     this.blockDelay=0;
@@ -306,13 +307,18 @@ export class Player {
     return !this.helpless&&!powers[this.atk]&&!this.blockDelay&&!this.exhausted;
   }
   get parryReady(){
-    return !this.parryMiss&&this.canAttemptDodge&&this.strafe&&!this.guarding&&
+    return !this.parryMiss&&!this.parryLatch&&this.canAttemptDodge&&this.strafe&&!this.guarding&&
       !this.hit&&!this.knockdown&&!this.roll&&!this.jump&&!this.dashSide&&!this.dashFwd&&!this.spark;
   }
   // Only an edge on the parry binding can consume a live contact.
   attemptParry(){
     if(!this.parryReady)return false;
-    if(!this.water?.deflect(this)&&!this.orbs?.deflect(this)){
+    const lead=this.water?.parryLead(this);
+    if(lead!=null&&this.water.deflect(this,false,lead)){
+      // Consume this beat once. A second key edge on the same beat must
+      // neither grant energy again nor turn success into a missed parry.
+      this.parryLatch=lead+parryRearm;
+    }else if(!this.orbs?.deflect(this)){
       this.parryMiss=parryRecovery;
       return false;
     }
@@ -490,6 +496,8 @@ export class Player {
     this.wallContact=Math.max(0,this.wallContact-dt);
     this.parryMiss=Math.max(0,this.parryMiss-dt);
     if(this.parryMiss<1e-8)this.parryMiss=0;
+    this.parryLatch=Math.max(0,this.parryLatch-dt);
+    if(this.parryLatch<1e-8)this.parryLatch=0;
     const origin=this.orbs&&this.position.clone();
     // Split at contact, even when a slow render frame crosses it at 2x.
     // Input is still accepted while the pose and combo timers are frozen.
@@ -508,7 +516,9 @@ export class Player {
         dt-=frozen;
         continue;
       }
-      const track=pilot[this.atk];
+      // The boss resolves the counter on its own clock. Do not add the
+      // normal third attack's contact stop or a second attack to this spin.
+      const track=this.parrying&&water?null:pilot[this.atk];
       const until=track && !Number.isFinite(this.impactAge)
         ? (track.impact-this.atkT)*track.duration/1000 : Infinity;
       // Pass any leftover time to the next swing instead of losing up to
@@ -692,7 +702,7 @@ export class Player {
     } else if(this.atk){
       const spec=ATK_SPEC[this.atk];
       const start=this.atkT;
-      this.atkT=Math.min(1,this.atkT+dt/spec.dur);
+      this.atkT=Math.min(1,this.atkT+dt/(this.parrying&&this.water?parrySpin:spec.dur));
       // 전진 이동 커브 (5타 급강하는 F0~F2 구간에 집중 돌진, 1~4타·강공격은 타격 구간 전진)
       const moveEnd=this.atk==='atk5'?.42:this.atk==='atk_heavy'?.55:.65;
       const s0=Math.min(1,start/moveEnd), s1=Math.min(1,this.atkT/moveEnd);

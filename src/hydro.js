@@ -1,3 +1,4 @@
+import {markStrike} from './boss-contact.js';
 import hydroArt from '../sprites/companion/tripo/hydro.json' with {type:'json'};
 import {sheetTime} from './boss-patterns.js';
 export {hydroArt};
@@ -58,6 +59,7 @@ export function pressure(w,player,event,damage){
     if(w.parry){
       w.outcome='parry';
       w.reflected=true;
+      markStrike(w,player,w.outcome);
       boss.receive(damage,0,boss.yaw+Math.PI);
       return;
     }
@@ -73,6 +75,7 @@ export function pressure(w,player,event,damage){
   if(wall&&t<w.nextBlock-1e-9)return;
   if(wall&&w.frontal(player)&&player.blockImpact(.21,12)){
     w[key]='block';
+    markStrike(w,player,w[key]);
     w.nextBlock=t+.2;
     return;
   }
@@ -84,5 +87,6 @@ export function pressure(w,player,event,damage){
   if(!wall)w.pumpHit={time:t,shield:player.guarding?
     {position:player.position.clone(),yaw:player.yaw}:null};
   player.yaw=Math.atan2(boss.position.x-player.position.x,boss.position.z-player.position.z);
+  markStrike(w,player,w[key]);
   player.startHit(false,wall?14:38);
 }

@@ -1,4 +1,5 @@
-import {bossLimit,shellPadding,slide} from './giant-arena.js';
+import {fortressMenu} from './fortress.js';
+import {bossLimit,shellPadding,slide,between} from './giant-arena.js';
 // Chooses what the boss does next, and walks it there. Every attack keeps its
 // authored tell, contact and recovery; only the order, the pauses and the
 // footwork between attacks belong to this file.
@@ -6,6 +7,7 @@ import {bossLimit,shellPadding,slide} from './giant-arena.js';
 // near/far is the gap in metres at which the opening hit can connect.
 // breaker attacks go through a held guard, wide ones cover the back.
 export const menu={
+  ...fortressMenu,
   salvo:   {near:0,far:Infinity,weight:1.55,giantOnly:true},
   radial:  {near:0,far:Infinity,weight:1.2,wide:true,giantOnly:true},
   laser:   {near:0,far:Infinity,weight:1.45,breaker:true,grand:true,giantOnly:true},
@@ -53,6 +55,7 @@ export class BossMind{
     this.speed=0;
     this.stride=0;
     this.pivoting=false;
+    this.obstructed=false;
     this.deluges=0;
     this.pendingFlood=false;
     this.chained=false;
@@ -95,7 +98,7 @@ export class BossMind{
   }
   take(id){
     this.plan={id,...menu[id]};
-    if(this.giant&&id!=='stampede')this.plan.far*=2;
+    if(this.giant&&!menu[id].giantOnly)this.plan.far*=2;
     this.waited=0;
     this.noticed=false;
   }
@@ -130,6 +133,10 @@ export class BossMind{
     if(!this.plan)this.rest(gap,Math.abs(angle)>2);
     const {far}=this.plan;
     const late=this.waited>this.tempo.patience;
+    if(this.giant&&this.plan.id==='rally'&&(gap<this.plan.near||this.obstructed)){
+      this.take(gap<=menu.gauntlet.far?'gauntlet':'echo');
+      return null;
+    }
     const reachable=gap<=far,facing=Math.abs(angle)<.38;
     if(!reachable&&late){
       // They keep running. Answer with something that crosses the field.
@@ -174,7 +181,10 @@ export class BossMind{
       }
     }else if(!player.drink)this.noticed=false;
     const plan=this.plan??menu.twin;
-    if(this.giant&&plan.giantOnly){this.speed=0;return;}
+    if(this.giant){
+      this.obstructed=!!between(boss.position,player.position);
+      if(plan.giantOnly&&plan.far===Infinity){this.speed=0;return;}
+    }
     const close=Math.max(boss.clearance+.12,plan.far===Infinity?0:plan.far-.35);
     let want=0;
     if(gap>close&&Math.abs(angle)<.9)want=speed*Math.min(1,(gap-close)/.5+.25);

@@ -1,3 +1,4 @@
+import {onBeat} from './boss-rhythm.js';
 // Weight. A blow holds the whole scene for a few frames, a parry or a kill
 // stretches time after it, and the camera carries what is left as shake.
 // Only the display's clock is scaled. The simulation keeps its own timings.
@@ -16,20 +17,24 @@ export function timeHold({calm=false,steady=false}={}){
   return {
     reset(){hold=slow=trauma=0;},
     react(events,near=0){
+      // A combo must keep the same wall-clock cadence after hit, deflect
+      // and miss. Preserve the recoil; only an interruption can stop time.
+      const chain=events.some(e=>e.type==='beat'&&onBeat(e.move)&&e.to<e.move.recover);
       for(const e of events)switch(e.type){
         case 'strike':{
           const [s,j]=weight[e.action]??weight.atk1,k=e.action==='atk_heavy'?.8+.14*e.level:1;
-          stop(s*k);
+          if(!chain)stop(s*k);
           jolt(j*k);
           break;
         }
-        case 'hurt':stop(e.heavy?.125:.062);jolt(e.heavy?.85:.48);break;
+        case 'hurt':if(!chain)stop(e.heavy?.125:.062);jolt(e.heavy?.85:.48);break;
+        case 'backfire':jolt(.85);break;
         case 'rampart':jolt(.42);break;
         case 'shelter':stop(.082);jolt(.64);break;
-        case 'block':stop(.045);jolt(.3);break;
-        case 'shatter':stop(.12);stretch(.30,.45);jolt(.7);break;
-        case 'parry':stop(.094);stretch(.24,.39);jolt(calm?.22:.64);break;
-        case 'clang':stop(.08);jolt(.36);break;
+        case 'block':if(!chain)stop(.045);jolt(.3);break;
+        case 'shatter':if(!chain){stop(.12);stretch(.30,.45);}jolt(.7);break;
+        case 'parry':if(!chain){stop(.094);stretch(.24,.39);}jolt(calm?.22:.64);break;
+        case 'clang':if(!chain)stop(.08);jolt(.36);break;
         case 'stagger':stop(.14);stretch(.42,.38);jolt(.75);break;
         case 'death':stop(.16);stretch(.95,.30);jolt(.8);break;
         case 'kill':stop(.17);stretch(1.25,.20);jolt(.9);break;

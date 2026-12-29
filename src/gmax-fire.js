@@ -1,10 +1,12 @@
+import {markStrike} from './boss-contact.js';
+import {checkCadence,beatSeconds} from './boss-rhythm.js';
 import {outerRadius,between} from './giant-arena.js';
 // The tracer cadence is cosmetic. These three contact markers, not the
 // number of ports or rendered rounds, own all the damage from a burst.
 import {MathUtils,Vector3} from 'three';
 
 export const sweepStart=2.48,sweepSeconds=1.15,beamRadius=.93,salvoWidth=1.05;
-const focus=.32;
+export const focus=.32;
 // Shared firing sector measured from the centre of the seated shell. Each
 // muzzle still converges on its own line to the point inside this sector.
 export const salvoLimit=MathUtils.degToRad(35),salvoReady=1.75;
@@ -14,11 +16,12 @@ function burst(id,release,harm){
   const stop=release+3,recover=stop+1.16;
   const markers=[];
   for(let i=0;i<3;i++){
-    const at=release+.5+i;
+    const at=release+beatSeconds*(1+2*i);
     if(id==='salvo')markers.push({at:at-focus,event:'sight',i});
     markers.push({at,event:'burst',i});
   }
-  return {id,effect:id,artillery:true,harm,release,impact:release+.5,stop,recover,next:recover,
+  checkCadence(id,markers.filter(m=>m.event==='burst').map(m=>m.at));
+  return {id,effect:id,artillery:true,harm,release,impact:release+beatSeconds,stop,recover,next:recover,
     poses:[[0,1]],markers};
 }
 const laserTime=3,stop=laserTime+sweepSeconds;
@@ -72,7 +75,11 @@ export function sightLine(w,player){
   const {boss,clock}=w,m=clock.move;
   const fire=w.fire??={n:new Vector3(),target:new Vector3(),last:sweepStart,locked:false};
   if(m===arsenal.salvo)plantSalvo(w);
-  if(m===arsenal.radial||clock.time>m.stop)return;
+  if(clock.time>m.stop)return;
+  if(m===arsenal.radial){
+    fire.target.copy(player.position).setY(0);
+    return;
+  }
   const dt=Math.max(0,clock.time-(fire.aimTime??0));
   fire.aimTime=clock.time;
   if(fire.locked){
@@ -93,6 +100,20 @@ export function sightLine(w,player){
     const d=boss.position.dot(fire.n);
     fire.length=Math.max(sweepStart+.15,-d+Math.sqrt(Math.max(0,d*d+(outerRadius+.6)**2-boss.position.lengthSq())));
   }
+}
+// One local player, three fixed contact times. Match the crest to the
+// moving target up to contact, then let it run on without chasing recoil.
+export function radialFront({clock:{time:t,move:m},fire,boss}){
+  if(m!==arsenal.radial||t<m.release||t>=m.stop||!fire)return null;
+  const beat=m.markers.find(k=>k.at>=t-.32);
+  if(!beat)return null;
+  const dt=t-beat.at;
+  const target=fire.impact?.i===beat.i?fire.impact.position:fire.target;
+  const dx=target.x-boss.position.x,dz=target.z-boss.position.z;
+  const gap=Math.hypot(dx,dz),speed=Math.max(14,gap/.36);
+  const radius=gap+speed*dt;
+  if(radius<=0)return null;
+  return {radius,dt,i:beat.i};
 }
 function offset(w,player){
   const {n}=w.fire;
@@ -142,6 +163,8 @@ function record(w,player,i,inside,damage){
     player.yaw=Math.atan2(boss.position.x-player.position.x,boss.position.z-player.position.z);
     player.startHit(false,m.harm);
   }
+  if(m!==arsenal.radial||w.outcome==='parry'&&w.answer)
+    markStrike(w,player,w.outcome,m===arsenal.laser?.34:m===arsenal.radial?.23:.67);
   w.contacts[i]=w.outcome;
 }
 // Fixed-axis sweep. Check the whole segment traversed during the step so
@@ -162,6 +185,7 @@ export function fireEvent(w,player,event,i,damage){
     sightLine(w,player);
     w.fire.locked=true;
   }else if(event==='burst'){
+    if(w.clock.move===arsenal.radial)w.fire.impact={i,position:player.position.clone()};
     // Recheck at contact, even after the aim locked. Coming out of cover
     // between volleys must expose the player to the next one.
     if(between(w.boss.position,player.position))w.contacts[i]=w.outcome='cover';

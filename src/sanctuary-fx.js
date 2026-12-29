@@ -153,7 +153,12 @@ const waterInk=base+`
     float l=d+.077*sin(3.*a+flow)+.061*sin(flow*1.7-2.*a)+.04;
     vec3 c=l<.32?vec3(.055,.074,.19):l<.62?vec3(.095,.26,.61):
       l<.84?vec3(.08,.59,.89):l<.989?vec3(.25,.86,.99):vec3(.81,1.,1.);
-    if(l>.45 && sin(flow+sin(3.*a))>.67 && cos(a*4.+len)>.5)c=vec3(.89,1.,1.);
+    // Follow the moving sheet rather than sampling screen noise. The
+    // thin lit edge stays cyan, while only breaking foam reaches white.
+    float light=pow(1.-clamp(d,0.,1.),2.);
+    float crest=sin(flow+sin(3.*a))+.22*sin(5.*a-flow*1.3);
+    c+=light*vec3(.025,.15,.21);
+    if(l>.34 && crest>.68 && cos(a*4.+len)>.32)c=vec3(.88,1.,1.);
     finish(c);
   }`;
 const spindrift=base+`

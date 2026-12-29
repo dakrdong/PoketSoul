@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {seedRandom} from './meadow.js';
 import {sceneryTag,stoneNoise} from './souls-air.js';
 import {radianceGLSL,brazierRadius} from './battle-light.js';
+import {bands,bandIndex,gapAngle,safeHalf} from './fortress.js';
 import {age,arenaRadius,baseRadius,between,course,coverStones,expanded,riseDelay,rowDelay,stagger} from './giant-arena.js';
 
 const smooth=T.MathUtils.smoothstep;
@@ -155,7 +156,14 @@ export function giantCourt(scene,world,hero,time,slabs,uniforms){
       camera.updateProjectionMatrix();
     }
     const m=w?.clock.move;
-    const lit=w?.giant&&w.active&&(m.id==='salvo'||m.id==='radial')&&w.clock.time>=0&&w.clock.time<m.stop;
+    const quake=uniforms.quake.value;
+    const stamp=m?.id==='fault'&&w.active&&m.beats.find(b=>w.clock.time>=b.at-.37&&w.clock.time<b.at+.13);
+    if(stamp){
+      const b=bandIndex(stamp.i),d=w.clock.time-stamp.at;
+      quake.set(bands[b],bands[b+1],gapAngle(stamp.i),d);
+      uniforms.lane.value=stamp.i===3?1.1:Math.cos(4*safeHalf);
+    }else quake.set(0,0,0,-2);
+    const lit=w?.giant&&w.active&&(m.id==='salvo'||m.id==='radial'||m.id==='echo')&&w.clock.time>=0&&w.clock.time<(m.stop??m.beats.at(-1).at);
     const block=lit?between(w.boss.position,hero.position):null;
     const index=block?coverStones.indexOf(block.wall):-1;
     walls(t,Number(lit),index);

@@ -1,3 +1,4 @@
+import {markStrike} from './boss-contact.js';
 import {bossTravel} from './giant-arena.js';
 import {boxingContains} from './turtle-contact.js';
 import {sheetTime} from './boss-patterns.js';
@@ -92,6 +93,7 @@ export function ironHit(w,player,i,damage){
     if(w.clock.move.counter)player.startHit(false,25,true);
     else player.startHit(false,i?20:32);
   }
+  markStrike(w,player,w.outcome,i?.73:.54);
   w.contacts.push(w.outcome);
 }
 

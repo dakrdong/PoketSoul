@@ -1,3 +1,5 @@
+import {parryRecovery,missPoseTime} from './movement.js';
+import {parryRearm} from './boss-rhythm.js';
 import {pixelTexture,ice,gold,star,tau} from './pixel-stage.js';
 import {painterFor,clearFrame,composite} from '../vendor/pixelfx/src/core/index.js';
 import * as T from 'three';
@@ -81,6 +83,26 @@ export function guardPose(scene){
 }
 
 export const shieldReach=.48,shieldHeight=.56;
+// An F press never starts a sustained guard. Follow the raised arms on
+// a miss and the counter on a hit, including the practice clip viewer.
+export function shieldPose(p,pose){
+  if(p.dead||p.knockdown||p.hit||p.roll||p.drink)return null;
+  if(p.guarding)return {u:Math.min(1,p.guardAge/.09),hold:true,flash:!!(p.blockDelay||p.orbs?.burst)};
+  if(p.parrying||pose?.clip==='parry'){
+    const u=p.parrying?p.atkT:pose.u;
+    if(u>=1)return null;
+    const flash=p.parrying&&(!p.water||p.parryLatch<=parryRearm+1e-6);
+    return {u,flash};
+  }
+  if(p.parryMiss>0){
+    const u=(parryRecovery-p.parryMiss)/missPoseTime;
+    if(u>=1||p.jump||p.atk||p.dashFwd||p.dashSide||p.spark)return null;
+    return {u,flash:false};
+  }
+  if(pose&&(pose.clip==='guard'||pose.clip==='guardLoop'||pose.clip==='guardwalk'))
+    return {u:pose.clip==='guard'?Math.min(1,pose.u*2):1,hold:true,flash:false};
+  return null;
+}
 export function barrierEffect(scene,sprite=false){
   const {frame,map,rgba}=pixelTexture(64,64);
   const shape=new T.PlaneGeometry(2,2,sprite?1:20,sprite?1:20);
@@ -99,20 +121,26 @@ export function barrierEffect(scene,sprite=false){
   };
   shield.visible=false;
   scene.add(shield);
-  let last=-1;
-  return (player,t)=>{
-    shield.visible=player.guarding;
+  shield.name='Parry shield';
+  let last=-1,lastColor;
+  return (player,t,pose,hidden=false,stage)=>{
+    const state=hidden?null:shieldPose(player,pose);
+    shield.visible=!!state;
     if(!shield.visible){last=-1;return;}
     shield.rotation.y=player.yaw;
     shield.position.copy(player.position);
     shield.translateZ(shieldReach);
-    shield.position.y=sprite?shieldHeight:.62;
-    shield.scale.setScalar(.83*(.72+.28*T.MathUtils.smoothstep(player.guardAge,0,.09)));
-    if(!sprite)shield.scale.y*=.80;
+    const {u,hold,flash}=state;
+    const rise=T.MathUtils.smoothstep(u,0,hold?1:.22);
+    const fade=hold?0:T.MathUtils.smoothstep(u,.75,1);
+    shield.position.y=(player.height||0)+(sprite?shieldHeight:.65);
+    shield.scale.setScalar((.65+.24*rise)*(1-.48*fade));
+    if(!sprite)shield.scale.y*=.79;
+    const c=flash?gold:ice;
+    stage?.emit?.(shield.position,flash?'parry':'lightning',(.31+.38*rise)*(1-fade),1.43);
     const tick=Math.floor(t*22);
-    if(tick===last)return;
-    last=tick;
-    const c=player.blockDelay||player.orbs.burst?gold:ice;
+    if(tick===last&&c===lastColor)return;
+    last=tick;lastColor=c;
     const p=painterFor(clearFrame(frame));
     p.disc(32,32,27,c[3],r=>r>.89?.38:r>.7?.19:.08);
     p.ring(32,32,28,2,c[4]);

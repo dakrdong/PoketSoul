@@ -79,17 +79,23 @@ function eclipse(scene,time){
 function flagstones(scene,world,hero,time,contact,field){
   const floor=new T.MeshLambertMaterial();
   floor.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,world.light.uniforms,{hero:{value:hero.position},time,contact,rise:field.rise,courtLimit:field.limit});
+    Object.assign(shader.uniforms,world.light.uniforms,{hero:{value:hero.position},time,contact,quake:field.quake,lane:field.lane,rise:field.rise,courtLimit:field.limit});
     shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec3 vStone;attribute vec2 slab;varying vec2 vSlab;uniform float rise;')
+      .replace('#include <common>','#include <common>\nvarying vec3 vStone;attribute vec2 slab;varying vec2 vSlab;uniform float rise,lane;uniform vec4 quake;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vSlab=slab;
-        transformed.y-=5.5*(1.-smoothstep(0.,${liftTime},rise-slab.x));`)
+        transformed.y-=5.5*(1.-smoothstep(0.,${liftTime},rise-slab.x));
+        if(slab.x>0. && quake.y>0.){
+          float a=atan(position.x,position.z);
+          float k=step(quake.x,length(position.xz))*step(length(position.xz),quake.y)*step(cos(4.*(a-quake.z)),lane);
+          float impact=smoothstep(-.08,.012,quake.w)*(1.-smoothstep(.025,.13,quake.w));
+          transformed.y+=k*impact*(.18+.23*fract(13.73*slab.x));
+        }`)
       .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvStone=(modelMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>',`#include <common>
         varying vec3 vStone;varying vec2 vSlab;
-        uniform float time,courtLimit,rise;
+        uniform float time,courtLimit,rise,lane;uniform vec4 quake;
         uniform vec3 hero;
         uniform float contact;
         ${radianceGLSL}
@@ -168,6 +174,11 @@ function flagstones(scene,world,hero,time,contact,field){
           rock*=vSlab.y;
           rock+=vec3(.60,.32,.13)*traceLine(r-19.,.031,aa);
           if(vSlab.y<.7)rock+=vec3(.65,.33,1.)*fire*exp(min(0.,vStone.y+1.));
+        }
+        if(quake.y>0. && r>=quake.x && r<quake.y && (r<.35 || cos(4.*(angle-quake.z))<=lane)){
+          float flash=smoothstep(-.37,-.015,quake.w)*(1.-smoothstep(0.,.13,quake.w));
+          vec3 ink=lane>1.?vec3(1.,.07,.04):vec3(.71,.14,1.);
+          rock+=ink*(.075+flash*(.30+.56*(1.-smoothstep(.012,.05,joint))+.23*weather));
         }
         wet*=(.72+.28*border)*(1.-lip);
         gl_FragColor=vec4(clamp(rock,0.,1.),${wetTag});`)
@@ -382,7 +393,7 @@ function embers(scene,time,spread){
 export function ashenCourt(scene,hero,world){
   const time={value:0},contact={value:0};
   const dome=eclipse(scene,time);
-  const field={rise:{value:0},limit:{value:maxRadius},spread:{value:0}};
+  const field={quake:{value:new T.Vector4()},lane:{value:0},rise:{value:0},limit:{value:maxRadius},spread:{value:0}};
   const slabs=flagstones(scene,world,hero,time,contact,field);
   const expand=giantCourt(scene,world,hero,time,slabs,field);
   ruins(scene,time,field);

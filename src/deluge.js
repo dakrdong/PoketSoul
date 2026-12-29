@@ -1,3 +1,4 @@
+import {markStrike} from './boss-contact.js';
 import {MathUtils,Vector3} from 'three';
 
 export const sealReach=1.42,sealRadius=3.65,chargeSeconds=10,wallSeconds=7;
@@ -111,6 +112,7 @@ export function delugeHit(w,player){
   if(f.time<f.impact||f.time>=f.stop||w.outcome==='hit')return;
   if(f.covered){w.outcome='cover';return;}
   w.outcome='hit';
+  markStrike(w,player,w.outcome);
   player.yaw=w.boss.yaw+Math.PI;
   player.startHit(false,75,true);
 }

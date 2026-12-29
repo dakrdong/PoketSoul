@@ -5,15 +5,102 @@
   "cue": "성소와 보스전",
   "scene": {
     "goal": "전투가 고조되면서도 플레이어가 공격과 패링 결과를 놓치지 않게 한다.",
-    "facts": ["성소에서 전투, 격노, 변신 포효, 메탈로 이어진다. 승리·패배는 일회성이다."],
-    "constraints": ["전환 시점, 루프 길이와 양쪽 120ms 여유를 보존한다."],
+    "facts": [
+      "대치 화면에는 환경음만 나온다. 전투 시작과 함께 1페이즈 음악이 재생된다.",
+      "거다이맥스 변신 중에 음원을 먼저 준비하고 포효에 맞춰 새 편곡으로 바꾼다. 승패 음악은 한 번만 재생한다."
+    ],
+    "constraints": [
+      "도입과 반복을 한 버퍼로 재생하고 반복 경계는 장치 표본율에서 반올림한다."
+    ],
     "playback": "../../../src/sound.js"
   },
   "renderer": "../synthdive_mix.py",
   "versions": [
-    {"id":"base", "source":"5a43e62", "materials":["../temple-mix.py","../gmax-mix.py","../sanctuary.py"]},
-    {"id":"dive-1", "score":"../dive_scores.py", "audio":"../../../sounds/temple", "change":"기존 곡에 성소의 바람과 해안 잔향, 원곡의 강세에 맞춘 대북을 배치했다. 메탈에는 짧은 기계 접촉음을 더했다."}
+    {
+      "id": "champion-v2",
+      "audio": "../../../sounds/temple",
+      "score": "champion/arrange.py",
+      "source": "사용자 제공 챔피언 배틀 녹음의 채보와 재편곡. SynthDive의 CC0 악기 샘플로 7개 파트를 연주했다. 원본 녹음은 믹스에 넣지 않았다.",
+      "materials": [
+        "champion/scan.py",
+        "champion/master.py",
+        "../../../src/sound.js"
+      ],
+      "input_sha256": "2bb6b78cc53180826d9f63859feaa22ea1df7092a4d640d0350e7e72062ce621",
+      "sha256": "d3b8ce001181ff4a4252bb9f31b3ac0a4bac024525463ea05669952339e9a0e3",
+      "loop": {
+        "start": 14.0625,
+        "end": 74.53125,
+        "crossfade": 0.012
+      }
+    },
+    {
+      "id": "court-loop-1",
+      "score": "../brazier.py",
+      "audio": "../../../sounds/temple",
+      "source": "사용자 제공 MP3 원본 복사. 바람, 불, 물가 환경음은 SynthDive CC0 소재와 시드 1084.",
+      "materials": [
+        "../../../sounds/temple/ashen-court-edit.mp3",
+        "../../../src/sound.js"
+      ],
+      "sha256": "951d17561825b6e53c112674ad65faa9f87441c627f8315d7c5f2d06758a5bcc",
+      "loop": {
+        "start": 85.816,
+        "end": 168.7988125,
+        "crossfade": 0.08
+      }
+    },
+    {
+      "id": "base",
+      "source": "5a43e62",
+      "materials": [
+        "../temple-mix.py",
+        "../gmax-mix.py",
+        "../sanctuary.py"
+      ]
+    },
+    {
+      "id": "dive-1",
+      "score": "../dive_scores.py",
+      "audio": "../../../sounds/temple",
+      "change": "기존 곡에 성소의 바람과 해안 잔향, 원곡의 강세에 맞춘 대북을 배치했다. 메탈에는 짧은 기계 접촉음을 더했다."
+    }
   ],
-  "rounds": [{"version":"dive-1","result":"필드와 전투의 도입, 반복 경계, 메탈 단독과 전투 믹스를 비교했다. 빠른 드럼 위에서도 패링의 금속성이 구분됐다."}],
-  "current": {"accepted":null,"resume_from":"dive-1","scope":"로컬 적용, 사용자 청취 전","keep":["기존 곡의 박자와 전환"],"avoid":["BGM에서 공격 신호를 흉내 내는 강한 금속 악센트"]}
+  "rounds": [
+    {
+      "version": "champion-v2",
+      "result": "도입 14.0625초와 반복 60.46875초를 구분했다. 44.1 및 48kHz로 각각 141초 렌더했고 첫 두 반복 경계의 6초 구간이 일치했다. 48kHz에서 도입 전환과 반복을 청취했다.",
+      "evidence": "../../../docs/HANDOFF.md"
+    },
+    {
+      "version": "court-loop-1",
+      "result": "실제 도입 영상 2초에 버튼과 음악이 동시에 시작한다. 별도 175초 Web Audio 렌더에서 반복 경계를 들었다.",
+      "evidence": "../../../artifacts/foretell-n8O5NM/sound-results.txt"
+    },
+    {
+      "version": "dive-1",
+      "result": "필드와 전투의 도입, 반복 경계, 메탈 단독과 전투 믹스를 비교했다. 빠른 드럼 위에서도 패링의 금속성이 구분됐다."
+    }
+  ],
+  "current": {
+    "accepted": null,
+    "resume_from": "champion-v2",
+    "scope": "웹 공개본 기준. 별도 음향 선호 평가는 미기록.",
+    "keep": [
+      "기존 곡의 박자와 전환"
+    ],
+    "avoid": [
+      "BGM에서 공격 신호를 흉내 내는 강한 금속 악센트"
+    ]
+  },
+  "feedback": [
+    {
+      "scope": "거다이맥스 전투곡",
+      "request": "제공받은 녹음의 선율로 SynthDive 편곡을 만들고 도입 한 번 뒤 본편만 반복한다."
+    },
+    {
+      "scope": "대치 음악",
+      "request": "전투 시작 전에는 환경음만, 입력 순간에 배경음 재생"
+    }
+  ]
 }

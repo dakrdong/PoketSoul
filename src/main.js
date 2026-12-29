@@ -1,3 +1,5 @@
+import {faceoff} from './faceoff.js';
+import {phaseHealth,fortressMoves} from './fortress.js';
 import {arenaRadius,between} from './giant-arena.js';
 import {rimWarning} from './arena-rim.js';
 import {createMouseLook} from './mouse-look.js';
@@ -12,6 +14,7 @@ import {
   modelPitchDegrees,orbitPitch,cameraFloor
 } from './animation.js';
 import {worldAura} from './world-aura.js';
+import {barrierEffect} from './guard.js';
 import {worldPixelStage} from './world-pixels.js';
 import {sealPosition} from './deluge.js';
 import {drawSeals} from './deluge-fx.js';
@@ -56,7 +59,6 @@ for(const [id,url] of Object.entries({vitals:vitalsArt,gear:gearArt,souls:curren
 }
 const motion=motionClock();
 const sideHop=sideHopClock();
-document.querySelectorAll('#switcher a')[turtle?1:0].setAttribute('aria-current','page');
 document.body.classList.add('demo',turtle?'turtle':'mouse');
 document.title=heroName+((actionmesh||turtle&&bossActionmesh)?' · 잿빛 성소':' · 초원');
 canvas.setAttribute('aria-label',document.title);
@@ -70,62 +72,44 @@ const useWorld3D=(actionmesh||turtleModel)&&!isNight;
 const renderModes=document.querySelector('#renderModes');
 let renderMode=query.get('render');
 if(!renderMode)try{renderMode=localStorage.getItem('poketsoul.render');}catch{}
-renderModes.hidden=!useWorld3D;
-const animDefaults={animFps:24,angleStep:10};
-const savedAnim=(()=>{
-  try{
-    const saved=JSON.parse(localStorage.getItem('poketsoul.animStyle'));
-    // The original page wrote both defaults on first load, even without input.
-    if(saved&&!saved.version&&saved.animFps===60&&saved.angleStep===0)return {};
-    return saved??{};
-  }catch{return {};}
-})();
-const qFps=Number(query.get('fps')),qAngle=Number(query.get('angleStep'));
+// Explicit review links can override a single session. Retired sliders must
+// never restore their stored values into a normal play session.
+const qFps=Number(query.get('fps')),qAngle=Number(query.get('angleStep')),qSpeed=Number(query.get('speed'));
+const timeScale=Number.isFinite(qSpeed)&&qSpeed>0?Math.max(.1,Math.min(2,Math.round(qSpeed*20)/20)):1;
 const style={toon:query.get('toon')!=='0',dots:query.get('dots')!=='0',density:0,
   cel:useWorld3D&&renderMode!=='classic'&&query.get('ink')!=='0',
   spriteInk:query.get('ink')!=='0',
-  shoulderRoll:query.get('roll')==='shoulder',
-  animFps:Number.isFinite(qFps)&&query.has('fps')?Math.max(6,Math.min(60,Math.round(qFps))):(savedAnim.animFps??animDefaults.animFps),
-  angleStep:Number.isFinite(qAngle)&&query.has('angleStep')?Math.max(0,Math.min(90,Math.round(qAngle/5)*5)):(savedAnim.angleStep??animDefaults.angleStep)};
+  shoulderRoll:query.get('roll')==='shoulder',timeScale,
+  animFps:Number.isFinite(qFps)&&qFps>0?Math.max(6,Math.min(60,Math.round(qFps))):12,
+  angleStep:Number.isFinite(qAngle)&&query.get('angleStep')?Math.max(0,Math.min(90,Math.round(qAngle/5)*5)):15};
+canvas.dataset.animFps=String(style.animFps);
+canvas.dataset.angleStep=String(style.angleStep);
+canvas.dataset.speed=String(timeScale);
+const graphics=document.querySelector('#graphics');
+const filters=graphics.querySelectorAll('[aria-pressed]');
+const modeLabel=renderModes.querySelector('.mode');
 function syncFilters(){
-  document.getElementById('toon').setAttribute('aria-pressed',String(style.toon));
-  document.getElementById('dots').setAttribute('aria-pressed',String(style.dots));
-  if(useWorld3D){
-    const current=style.toon?(style.cel?'cel':'classic'):'raw';
-    canvas.dataset.render=current;
-    for(const b of renderModes.querySelectorAll('button'))
-      b.setAttribute('aria-pressed',String(current===b.dataset.render));
-  }
+  for(const b of filters)b.setAttribute('aria-pressed',String(style[b.id]));
+  canvas.dataset.render=style.toon?(style.cel?'cel':'classic'):'raw';
+  modeLabel.textContent=style.toon?(style.cel?'셀 셰이딩':'기존 3D'):'원본';
 }
-function selectRender(mode){
-  style.cel=mode==='cel';
+function switchRender(){
+  style.cel=!(style.toon&&style.cel);
   style.toon=true;
   style.spriteInk=true;
-  try{localStorage.setItem('poketsoul.render',mode);}catch{}
   syncFilters();
-  if(help.hidden)tell(style.cel?'셀 셰이딩':'기존 3D');
+  try{localStorage.setItem('poketsoul.render',canvas.dataset.render);}catch{}
+  if(help.hidden)tell(modeLabel.textContent);
 }
-for(const b of renderModes.querySelectorAll('button'))b.onclick=()=>{
-  selectRender(b.dataset.render);
-  b.blur();
-};
-if(wantsModel){
-  if(turtleModel)document.body.classList.add('turtlePlay');
-  const filters=document.getElementById('filters');
-  filters.hidden=false;
-  const heroSwitch=document.getElementById('heroSwitch');
-  if(heroSwitch){
-    heroSwitch.href=turtleModel?'?hero=auto':'?hero=blastoise';
-    heroSwitch.textContent=turtleModel?'피카츄 대결':'거북왕 플레이';
-  }
+if(turtleModel)document.body.classList.add('turtlePlay');
+if(useWorld3D){
+  graphics.hidden=false;
   syncFilters();
-  for(const b of filters.querySelectorAll('button')){
-    b.onclick=()=>{
-      style[b.id]=!style[b.id];
-      syncFilters();
-      b.blur();
-    };
-  }
+  renderModes.onclick=switchRender;
+  for(const b of filters)b.onclick=()=>{
+    style[b.id]=!style[b.id];
+    syncFilters();
+  };
 }
 const heights=wantsModel?[groundView,...modelElevations]:elevations;
 const requested=Number(query.get('pitch'));
@@ -142,10 +126,6 @@ const heightControls=heights.map(deg=>{
 document.querySelector('#heights').replaceChildren(...heightControls);
 function showHeight(){
   heightControls.forEach((b,i)=>b.setAttribute('aria-pressed',String(heights[i]===viewPitch)));
-  document.querySelectorAll('#switcher a').forEach((link,i)=>{
-    if(i<2)link.href='?hero='+['auto','blastoise'][i]+'&pitch='+(i===1?elevations[pitch]:viewPitch)
-      +(!wantsModel?'&sprite=1'+(isNight?'':'&night=0'):'');
-  });
 }
 function selectHeight(deg,notify=true){
   if(player.lockTarget)clearLock();
@@ -156,37 +136,7 @@ function selectHeight(deg,notify=true){
   if(notify)tell(heightLabel(deg));
 }
 showHeight();
-const animFpsInput=document.querySelector('#animFps'),animFpsVal=document.querySelector('#animFpsVal'),animFpsLabel=document.querySelector('#animFpsLabel');
-const angleStepInput=document.querySelector('#angleStep'),angleStepVal=document.querySelector('#angleStepVal'),angleStepLabel=document.querySelector('#angleStepLabel');
-function syncAnimStyle(){
-  if(animFpsInput)animFpsInput.value=String(style.animFps);
-  if(animFpsVal)animFpsVal.textContent=style.animFps>=60?'60 fps':style.animFps+' fps';
-  if(angleStepInput)angleStepInput.value=String(style.angleStep);
-  if(angleStepVal)angleStepVal.textContent=style.angleStep<=0?'연속':style.angleStep+'°';
-  canvas.dataset.animFps=String(style.animFps);
-  canvas.dataset.angleStep=String(style.angleStep);
-  try{localStorage.setItem('poketsoul.animStyle',JSON.stringify({version:2,animFps:style.animFps,angleStep:style.angleStep}));}catch{}
-}
-syncAnimStyle();
-for(const el of [animFpsInput,angleStepInput].filter(Boolean)){
-  el.addEventListener('change',()=>el.blur());
-  el.addEventListener('pointerup',()=>el.blur());
-  el.addEventListener('keydown',e=>{if(e.code==='Space'||e.code.startsWith('Arrow')){e.preventDefault();el.blur();}});
-}
-if(animFpsInput)animFpsInput.addEventListener('input',()=>{
-  style.animFps=Math.max(6,Math.min(60,Math.round(Number(animFpsInput.value))));
-  syncAnimStyle();
-});
-if(animFpsLabel)animFpsLabel.onclick=()=>{style.animFps=animDefaults.animFps;syncAnimStyle();tell('초당 프레임 · '+style.animFps+' fps');};
-if(angleStepInput)angleStepInput.addEventListener('input',()=>{
-  style.angleStep=Math.max(0,Math.min(90,Math.round(Number(angleStepInput.value)/5)*5));
-  syncAnimStyle();
-});
-if(angleStepLabel)angleStepLabel.onclick=()=>{style.angleStep=animDefaults.angleStep;syncAnimStyle();tell('각도 끊기 · '+style.angleStep+'°');};
-const speedInput=document.querySelector('#speed'), speedVal=document.querySelector('#speedVal');
-const speedLabel=document.querySelector('label[for="speed"]');
-const rateButtons=document.querySelectorAll('#rates button');
-let timeScale=1,frozen=false;
+let frozen=false;
 const volume={music:.7,effects:.85};
 try{Object.assign(volume,JSON.parse(localStorage.getItem('poketsoul.volume')));}catch{}
 const sound=battleSound(volume);
@@ -206,31 +156,6 @@ function freeze(value){
   canvas.dataset.paused=String(frozen);
   document.getElementById('paused').hidden=!frozen||!help.hidden;
 }
-function setSpeed(v,save=true){
-  timeScale=Number.isFinite(v)&&v>0?Math.max(.1,Math.min(2,Math.round(v*20)/20)):1;
-  style.timeScale=timeScale;
-  canvas.dataset.speed=String(timeScale);
-  if(speedInput){
-    speedInput.value=String(timeScale);
-    speedInput.setAttribute('aria-valuetext',timeScale.toFixed(2)+'배속');
-  }
-  if(speedVal) speedVal.textContent=timeScale.toFixed(2)+'×';
-  for(const b of rateButtons)b.setAttribute('aria-pressed',String(Number(b.dataset.speed)===timeScale));
-  if(save)try{localStorage.setItem('poketsoul.speed',String(timeScale));}catch{}
-}
-// A comparison link can temporarily override the player's preferred speed.
-let startSpeed=query.get('speed');
-if(startSpeed===null)try{startSpeed=localStorage.getItem('poketsoul.speed');}catch{}
-setSpeed(Number(startSpeed),false);
-for(const b of rateButtons)b.onclick=()=>{setSpeed(Number(b.dataset.speed));b.blur();};
-if(speedInput){
-  speedInput.addEventListener('input',()=>setSpeed(parseFloat(speedInput.value)));
-  speedInput.addEventListener('pointerup',()=>speedInput.blur());
-  speedInput.addEventListener('keydown',e=>{
-    if(e.code.startsWith('Arrow')||['Home','End','PageUp','PageDown','Space'].includes(e.code))e.stopPropagation();
-  });
-}
-if(speedLabel) speedLabel.onclick=()=>setSpeed(1);
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
 const player=new Player(undefined,{strafe:!turtle&&(spriteField||wantsModel),faceSprint:(spriteField||actionmesh),lockStrafe:actionmesh});
@@ -241,6 +166,7 @@ if(heroTurtle){
   player.combat.targets.push(new Opponent(0,-3.6,0));
 }
 const stage=useWorld3D?worldPixelStage(scene,canvas,camera,style):pixelStage(scene,canvas,camera);
+const drawBarrier=turtle?null:barrierEffect(scene,!useWorld3D);
 const drawOrbs=player.orbs?orbEffects(stage):null;
 if(drawOrbs){
   document.querySelector('#rollTip span').textContent='회피';
@@ -249,7 +175,7 @@ if(drawOrbs){
 }
 const night=isNight?nightMeadow(scene):null;
 // The lamp owns the centre. Leave both its base and the character visible.
-const drill=useWorld3D&&['salvo','radial','laser','arsenal'].includes(query.get('pattern'))?query.get('pattern'):null;
+const drill=useWorld3D&&['salvo','radial','laser','arsenal',...Object.keys(fortressMoves)].includes(query.get('pattern'))?query.get('pattern'):null;
 const giantPreview=useWorld3D&&(query.get('pattern')==='gmax'||!!drill);
 const shellPreview=query.get('pattern')==='shell';
 const hydroPreview=query.get('pattern')==='hydro';
@@ -306,10 +232,12 @@ function placeBoss(){
     const m=boss.water.mind;
     m.giant=m.enraged=m.awake=true;
     m.phase=2;
+    boss.hp=boss.maxHp=phaseHealth;
+    if(drill==='echo'&&query.has('rhythm'))m.echoVariant=Math.max(0,['A','B','C'].indexOf(query.get('rhythm')));
     boss.water.field.seals.length=0;
     m.practice=drill==='arsenal'?['salvo','radial','laser']:[drill];
     if(shelterDrill)boss.position.set(0,0,0);
-    else boss.position.copy(startPosition).z-=query.has('close')?2.5:7;
+    else boss.position.copy(startPosition).z-=query.has('close')?2.5:drill==='gauntlet'?3.2:drill==='march'?4.25:drill==='rally'?9:7;
     boss.yaw=0;
   }
   player.mortal=true;
@@ -650,7 +578,24 @@ if(mousePlay){
   document.querySelector('#lookHint').textContent='클릭 후 이동';
   canvas.classList.add('mousePlay');
 }
+const opening=dueling&&useWorld3D&&!giantPreview&&!bossDemo&&!query.has('pattern')&&!query.has('dir')&&!query.has('profile')
+  ?faceoff(camera,player,boss,calm,()=>{
+    keys.clear();
+    sound.engage();
+    if(mousePlay&&matchMedia('(pointer:fine)').matches)mouseLook.request();
+  },sound.prepare()):null;
+// A direct practice link can start in phase two. Only a live transformation
+// in the actual fight should switch the score to the phase-two theme.
+const rehearsal=useWorld3D&&!turtle&&!opening;
+if(rehearsal)sound.play(drill?'giant':'battle');
+if(opening){
+  // Browsers can defer ambience until the first accepted user gesture.
+  const unlock=()=>{if(opening.active)sound.open();};
+  addEventListener('pointerdown',unlock,{once:true,capture:true});
+  addEventListener('keydown',unlock,{once:true,capture:true});
+}
 function canLook(){
+  if(opening?.active)return false;
   return mousePlay&&help.hidden&&ruler.hidden&&!sheet&&!frozen&&duel.state==='fight';
 }
 function turnView(dx,dy){
@@ -671,7 +616,7 @@ mouseLook=createMouseLook(canvas,{
   turn:turnView,
   onUnlock(){
     // The browser normally consumes Escape instead of sending a keydown.
-    if(!document.hidden&&help.hidden&&duel.state==='fight')toggle(true);
+    if(!opening?.active&&!document.hidden&&help.hidden&&duel.state==='fight')toggle(true);
   },
   onFallback(){tell('마우스 고정 제한 · 화면 안에서 마우스로 시점 이동');}
 });
@@ -681,11 +626,12 @@ document.addEventListener('visibilitychange',()=>{
 });
 again.onclick=()=>{reset();again.blur();if(canLook())mouseLook.request();};
 addEventListener('keydown',e=>{
+  if(opening?.active){opening.key(e);return;}
   sound.open();
   if(e.ctrlKey||e.metaKey||e.altKey) return;
   if(useWorld3D&&e.code==='F2'){
     e.preventDefault();
-    if(!e.repeat)selectRender(style.toon&&style.cel?'classic':'cel');
+    if(!e.repeat)switchRender();
     return;
   }
   if(e.code==='Escape'){
@@ -873,7 +819,8 @@ resize();
 const tanHalfFov=Math.tan(T.MathUtils.degToRad(camera.fov*.5));
 // Everything the fight puts over the picture, in real time.
 function overlays(dt){
-  if(delugePreview)sound.play('battle');
+  if(opening?.active)return;
+  if(delugePreview||patternPreview&&useWorld3D)sound.play('battle');
   if(!dueling)return;
   if(duel.advance(dt)){reset();curtain=1;}
   curtain=Math.max(0,curtain-dt*1.15);
@@ -890,21 +837,28 @@ function overlays(dt){
   if(duel.encore&&again.hidden)leavePlay();
   again.hidden=!duel.encore;
   const mind=boss.water.mind;
-  let track='field';
+  let track=opening||rehearsal?'battle':'field';
   if(duel.state==='lost')track='defeat';
   else if(duel.state==='won')track=duel.encore?'field':duel.age>1?'victory':null;
   else if(player.combat.targets[0]===boss&&mind.awake){
-    track=mind.enraged?'fury':'battle';
-    if(mind.giant)track=boss.water.growing&&boss.water.clock.time<3.42?null:'giant';
+    if(boss.water.growing&&boss.water.clock.time<3.42){
+      sound.prepareGiant();
+      track=null;
+    }else if(mind.giant)track='giant';
+    else if(!rehearsal&&mind.enraged&&!opening)track='fury';
+    else track='battle';
   }
   sound.play(track,duel.state==='won'?.5:1.1);
 }
 const probe=query.has('profile')?frameProbe(canvas):null;
 function tick(now){
+  if(opening?.active&&opening.skip(now)){requestAnimationFrame(tick);return;}
   probe?.begin(now);
   const rawDt=Math.min(.05,(now-previous)/1000);
   previous=now;
-  if(previewCombo&&!frozen){
+  opening?.advance(rawDt);
+  const entering=opening?.active,paused=frozen||entering;
+  if(previewCombo&&!paused){
     if(previewStrong && player.comboStep===previewCombo)player.heavyAttack(keys,az);
     if(!player.atk||!player.comboStep||player.comboStep>=previewCombo)previewCombo=0;
     else if(!player.queuedAtk)player.lightAttack(keys,az);
@@ -912,30 +866,30 @@ function tick(now){
   const wasRolling=player.strafe&&player.roll>0;
   if(boss)boss.water.disabled=sheet||!ruler.hidden;
   const moveKeys=heroTurtle?.busy?new Set():keys;
-  const dt=frozen?0:player.advance(pace.advance(rawDt*timeScale),moveKeys,az);
-  if(heroTurtle&&!frozen){
+  const dt=paused?0:player.advance(pace.advance(rawDt*timeScale),moveKeys,az);
+  if(heroTurtle&&!paused){
     heroTurtle.advance(dt,keys,az);
     if(heroTurtle.event){tell(heroTurtle.event);heroTurtle.event=null;}
     // Respawn defeated training dummy automatically after 2s so combos never run dry
     const t0=player.combat.targets[0];
     if(t0&&t0.hp<=0&&t0.hitAge>1.8){t0.hp=t0.maxHp;t0.shock=t0.stun=0;}
   }
-  const events=observe(player,boss);
+  const events=observe(player,boss,paused?0:rawDt*timeScale);
   const gapToBoss=boss?boss.position.distanceTo(player.position):Infinity;
   pace.react(events,1-T.MathUtils.smoothstep(gapToBoss,3,12));
-  impacts.react(events,player,boss);
+  impacts.react(events,player,boss,boxingHand);
   duel.react(events);
   sound.react(events,player,boss,az+shotOffset,heroTurtle,rawDt>0?dt/rawDt:timeScale);
   sound.advance(dt,player);
   for(const e of events){
     if(e.type==='hurt')ache=Math.max(ache,e.heavy?1:.62);
     if(e.type==='heal')ache=0;
-    if(e.type==='parry')spark=.16;
+    if(e.type==='parry'&&!e.reflection)spark=.16;
     if(e.type==='kill'||e.type==='stagger')spark=.24;
   }
   const continuing=wasRolling&&['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].some(k=>keys.has(k));
   if(continuing&&!player.roll)player.speed=player.stance=1;
-  t+=dt;
+  t+=entering?rawDt:dt;
   const preview=previewClip?{motion:previewClip,clip:previewClip}:null;
   if(player.atkEvent){
     if(!dueling)tell(player.atkEvent);
@@ -957,7 +911,7 @@ function tick(now){
     else clearLock();
   }
   const locked=!!player.lockTarget;
-  const frame=framing.sample(az,player,target?.isBoss?target:body,locked||finale&&duel.age<2.7,frozen?0:rawDt,camera.aspect);
+  const frame=framing.sample(az,player,target?.isBoss?target:body,locked||finale&&duel.age<2.7,paused?0:rawDt,camera.aspect);
   if(boss){
     boss.fade=1-duel.remains;
     boss.down=duel.state==='won'?duel.age:0;
@@ -980,7 +934,7 @@ function tick(now){
   const voltage=combat.powered?.84+.14*Math.sin(t*23):combat.charging?.2+combat.energy*.006:0;
   const glow=Math.max(Math.sin(Math.PI*player.spark),dashGlow,atkGlow,showTrails?voltage:0);
   updateHud(combat,target??(body&&duel.age<1.6?body:null),player);
-  overlays(frozen?0:rawDt);
+  overlays(paused?0:rawDt);
   if(player.speed>.12||player.busy()||player.jump) targetCheer=0;
   cheer=T.MathUtils.damp(cheer,targetCheer,10,dt);
   focus.lerp(player.position,1-Math.exp(-dt*(player.backstep?48:17)));
@@ -1027,6 +981,15 @@ function tick(now){
     eye.x*=1-.55*reveal;
     eye.z*=1-.55*reveal;
   }
+  // See the lane on either side of the moving fissure before committing to it.
+  if(locked&&target?.water?.clock.move.id==='fault'&&!calm){
+    const t=target.water.clock.time;
+    const reveal=T.MathUtils.smoothstep(t,0,1.14)*(1-T.MathUtils.smoothstep(t,5.13,6.49));
+    distance+=Math.max(0,Math.max(24,31/camera.aspect)-distance)*reveal;
+    cameraPitch+=Math.max(0,.72-cameraPitch)*reveal;
+    eye.x*=1-.18*reveal;
+    eye.z*=1-.18*reveal;
+  }
   const flood=target?.water?.flood;
   const wide=flood?T.MathUtils.smoothstep(flood.time,0,.75)*(1-T.MathUtils.smoothstep(flood.time,flood.stop,flood.stop+1.35)):0;
   // Move the lens off the boss–wall axis without rotating lock-on movement.
@@ -1041,7 +1004,7 @@ function tick(now){
     eye.x=T.MathUtils.lerp(eye.x,target.position.x,.43*sweep);
     eye.z=T.MathUtils.lerp(eye.z,target.position.z,.43*sweep);
   }
-  shotOffset=T.MathUtils.damp(shotOffset,side*(calm?.53:1.04)+cross*.46+sweep*.66,6,frozen?0:rawDt);
+  shotOffset=T.MathUtils.damp(shotOffset,side*(calm?.53:1.04)+cross*.46+sweep*.66,6,paused?0:rawDt);
   if(cross){
     eye.x=T.MathUtils.lerp(eye.x,target.position.x,.36*cross);
     eye.z=T.MathUtils.lerp(eye.z,target.position.z,.36*cross);
@@ -1192,6 +1155,7 @@ function tick(now){
     look.add(push);
   }
   camera.lookAt(look);
+  const split=entering?opening.frame():null;
   camera.updateMatrixWorld();
   if(!ruler.hidden){
     camera.clearViewOffset();
@@ -1222,16 +1186,20 @@ function tick(now){
   // The live shadow uses the light directions just updated by the field.
   const heroHitGlow=(player.hit&&(target?.water?.outcome==='hit'||target?.water?.curtainResult==='hit'||target?.water?.slamResult==='hit'||player.hitVertical))
     ?3.5*Math.max(0,1-player.hit/.35):0;
+  let heroPose;
   if(useModel){
     const wHero={y:root.position.y,charge:glow+heroHitGlow,boost:combat.powered,steel:heroTurtle?heroTurtle.steel:-1,az:shotAz};
-    drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing,turtlePose,wHero);
+    heroPose=drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing,turtlePose,wHero);
   }
+  drawBarrier?.(player,t,heroPose,sheet,stage);
   if(heroTurtle&&!sheet)heroTurtle.drawFX(stage,boxingHand);
   if(!useWorld3D&&heroHitGlow>0)root.material.uniforms.charge.value+=heroHitGlow;
   if(drawBoss&&subject?.isBoss){
     const bossPitchDeg=T.MathUtils.clamp(T.MathUtils.radToDeg(cameraPitch),-25,60);
     const du=dummy.material.uniforms;
-    const bossClip=drawBoss(subject,t,dir,bossPitchDeg,displayBossModel,previewBossClip,gaze?.degrees??0,{
+    // Gaze follows the portrait lens while waiting. Return it to the player during the cut.
+    const follow=split?.follow??1;
+    const bossClip=drawBoss(subject,t,dir,bossPitchDeg,displayBossModel,previewBossClip,(gaze?.degrees??0)*follow,{
       steel:du.steel.value,charge:du.charge.value,cover,az:shotAz,opponent:player,level:gaze?.level
     });
     canvas.dataset.bossSource='actionmesh';
@@ -1252,7 +1220,7 @@ function tick(now){
   discharge(player,showTrails&&!sheet&&!turtle,tip);
   pixels(player,state,dt,showTrails&&!sheet&&!turtle,!cover&&stage.heroBehind);
   drawOrbs?.(player.orbs,player,t);
-  if(!sheet)impacts.draw(frozen?0:rawDt*timeScale,boss,cameraPitch);
+  if(!sheet)impacts.draw(paused?0:rawDt*timeScale,boss,cameraPitch,drawModel?.tailTip,boxingHand);
   if(drawWater){
     const water=target?.water?.active?target.water:null;
     const fieldWater=target?.water&&!target.water.disabled&&target.hp>0?target.water:null;
@@ -1263,7 +1231,7 @@ function tick(now){
     const lead=water?.parryLead(player)??null;
     drawWater(water,shotAz,dir,pitch,player,cover,boxingHand,lead);
     canvas.dataset.radius=arenaRadius(player.water).toFixed(2);
-    canvas.dataset.shelter=water?.artillery&&!water.clock.move.breaker&&between(water.boss.position,player.position)?'1':'0';
+    canvas.dataset.shelter=(water?.artillery||water?.clock.move.id==='echo')&&!water.clock.move.breaker&&between(water.boss.position,player.position)?'1':'0';
     canvas.dataset.pattern=water?.clock.move.id??'';
     canvas.dataset.attack=water?.clock.phase??'';
     const breaker=water?.clock.move.breaker;
@@ -1290,11 +1258,13 @@ function tick(now){
     canvas.dataset.parryMs=lead===null?'':String(Math.ceil(lead*1000-1e-6));
   }
   // Last, so that no effect on the body covers it.
-  markLock(frozen?0:rawDt,!sheet&&!player.dead&&wide<.6&&(locked||state.look)?target:null,dir,pitch);
+  markLock(paused?0:rawDt,!sheet&&!player.dead&&wide<.6&&(locked||state.look)?target:null,dir,pitch);
+  if(canvas.dataset.bgm!==sound.track)canvas.dataset.bgm=sound.track;
   stage.end();
   probe?.split(3);
-  if(world3d)world3d.render(camera,stage.active,!!(subject?.water?.giant&&useModel));
+  if(world3d)world3d.render(camera,stage.active,!!(subject?.water?.giant&&useModel),split);
   else output.render(scene,camera);
+  if(entering)opening.ready();
   probe?.end();
   requestAnimationFrame(tick);
 }

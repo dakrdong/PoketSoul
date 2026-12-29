@@ -1,3 +1,5 @@
+import {markStrike} from './boss-contact.js';
+import {beatPath,beatSeconds,travelAt,arrivalAt} from './boss-rhythm.js';
 import surfArt from '../sprites/companion/tripo/surf.json' with {type:'json'};
 import {sheetTime} from './boss-patterns.js';
 import {parryWindow} from './practice-orbs.js';
@@ -9,17 +11,32 @@ export function surfFrame(w){
   return t<0||t>=m.recover?-1:surfArt.at.findLastIndex(ms=>ms<=frameTime*1000+1e-6);
 }
 
+// Pin the opening radius to a half beat. Nothing follows the player
+// after the tell. Moving inward or outward still changes the crossing.
+export function tideTiming(w,player){
+  const m=w.clock.move,{peak,reverse,gather,inside,outside}=m.surf;
+  const f=(w.origin.distanceTo(player.position)-inside)/(outside-inside);
+  const pass=(start,end,u)=>{
+    const tick=beatSeconds/2,span=end-start;
+    const near=tick*Math.round(u*span/tick-1e-9);
+    return beatPath(u,Math.max(tick,Math.min(span-tick,near))/span);
+  };
+  return [pass(m.release,peak,f),pass(reverse,gather,1-f)];
+}
+
 // One radial path for the visual crest, crossing test and warning time.
 export function waveRadius(w,t=w.clock.time){
   const {peak,reverse,gather,inside,outside}=w.surf;
   const start=w.clock.move.release;
-  const f=t<peak?(t-start)/(peak-start):t<reverse?1:(gather-t)/(gather-reverse);
+  const f=t<peak?travelAt(w.tides?.[0],(t-start)/(peak-start)):t<reverse?1:
+    1-travelAt(w.tides?.[1],(t-reverse)/(gather-reverse));
   return inside+(outside-inside)*Math.max(0,Math.min(1,f));
 }
 export function waveArrival(w,pass,gap){
   const m=w.clock.move,{inside,outside,peak,reverse,gather}=w.surf;
   const u=(gap-inside)/(outside-inside);
-  return pass===0?m.release+(peak-m.release)*u:reverse+(gather-reverse)*(1-u);
+  return pass===0?m.release+(peak-m.release)*arrivalAt(w.tides?.[0],u):
+    reverse+(gather-reverse)*arrivalAt(w.tides?.[1],1-u);
 }
 export function surfThreat(w,player){
   const {time:t,move:m}=w.clock,{peak,reverse,gather,inside,outside,blast}=w.surf;
@@ -67,6 +84,7 @@ export function surfHit(w,player,i,damage){
     player.startHit(false,i===2?36:18);
   }
   w.contacts[i]=w.outcome;
+  markStrike(w,player,w.outcome,i===2?.35:.56);
   w.surfContact={i,time:t,position:player.position.clone(),result:w.outcome};
 }
 

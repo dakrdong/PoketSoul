@@ -1,3 +1,7 @@
+import {fortressMoves,echoes,openFortress,fortLead,fortEvent,moveFortress} from './fortress.js';
+import {markStrike} from './boss-contact.js';
+import {prepareParry} from './parry-feedback.js';
+import {surfacePoint} from './contact.js';
 import {arsenal,fireEvent,fireAdvance,fireLead,counterFire} from './gmax-fire.js';
 import {growth,stampede,giantThreshold,startGrowth,giantEvent,advanceGiant,rushArrival} from './gmax.js';
 import {MathUtils,Vector3} from 'three';
@@ -7,12 +11,12 @@ import {landingStance} from './shell-motion.js';
 import {hydroRange,pressure,curtainContact} from './hydro.js';
 import {SealField,Deluge,delugeHit} from './deluge.js';
 import {ironRange,ironHit,moveIron,startCounter} from './iron.js';
-import {surfHit,surfThreat,deflectSurf,waveArrival} from './surf.js';
+import {surfHit,surfThreat,deflectSurf,waveArrival,tideTiming} from './surf.js';
 import {BossMind,bearing,duelHealth} from './boss-mind.js';
 import {boxingHit,boxingRange,moveBoxing,pivotBoxing,lowArrival,lowThreat} from './boxing.js';
 
 const score=compileScore(blastoiseScore);
-export const splashRadius=.94,returnTime=.42,returnDamage=32;
+export const rushRadius=1.15,splashRadius=.94,returnTime=.42,returnDamage=32;
 export const rainRadius=1.3,slamRadius=1.45;
 export const shellRadii=[3.2,3.45,3.45,3.65];
 // What each contact costs the hero, out of 100.
@@ -47,7 +51,8 @@ export class WaterCannon{
     const box=moves.boxing;
     // The branch is still fixed before the first frame of the shared tell.
     Object.defineProperty(moves,'boxing',{enumerable:true,get:()=>random()<.5?box.roll:box.spin});
-    Object.assign(moves,arsenal,{stampede});
+    Object.assign(moves,arsenal,fortressMoves,{stampede});
+    Object.defineProperty(moves,'echo',{enumerable:true,get:()=>echoes[this.mind.echoVariant??Math.min(2,Math.floor(random()*3))]});
     this.mind=this.clock.mind=new BossMind(moves,random);
     this.boss.hp=this.boss.maxHp=duelHealth;
     this.reset();
@@ -55,6 +60,9 @@ export class WaterCannon{
   get roaming(){return !!this.mind&&this.clock.time<0;}
   clearVolley(){
     this.outcome=this.parry=this.slamResult=this.slamParry='';
+    this.strike=null;
+    this.answer=null;
+    this.returnPoint=null;
     this.curtainResult='';
     this.cutStreams=new Set();
     this.flood=null;
@@ -62,10 +70,11 @@ export class WaterCannon{
     this.boxTurn=null;
     this.lowLead=this.lowHitAt=this.lowParryAt=null;
     this.ironCaught=false;
-    this.fire=this.ports=null;
+    this.fort=this.fire=this.ports=null;
     this.lane=this.turnIndex=this.turnArc=null;
     this.ironShield=null;
     this.waveGap=[0,0];
+    this.tides=null;
     this.surfContact=this.surfShield=null;
     this.surfParryAt=Infinity;
     this.nextBlock=0;
@@ -125,7 +134,7 @@ export class WaterCannon{
     if(t<0)return this.clock.pose;
     return t<.075?5:t<.16?6:t<.36?4:t<.57?3:t<.70?2:t<.82?1:0;
   }
-  inRange(player){return this.aim.distanceToSquared(player.position)<=(this.far?1.15:splashRadius)**2;}
+  inRange(player){return this.aim.distanceToSquared(player.position)<=(this.far?rushRadius:splashRadius)**2;}
   frontal(player){
     // Guard the incoming dive, independent of where the rear knee settles.
     const source=this.shell&&this.clock.time>=this.shell.lock?this.origin:this.boss.position;
@@ -134,6 +143,7 @@ export class WaterCannon{
   }
   incoming(player){
     if(this.growing||this.flood)return false;
+    if(this.clock.move.fortress)return this.active&&fortLead(this,player)<=parryWindow+1e-9;
     if(this.artillery)return this.active&&fireLead(this,player)<=parryWindow+1e-9;
     if(this.rushing)return this.active&&rushArrival(this,player)-this.clock.time<=parryWindow;
     const phase=this.clock.phase;
@@ -157,11 +167,24 @@ export class WaterCannon{
     return this.active&&(phase==='flight'||phase==='rush')&&!this.parry&&
       this.remaining<=parryWindow+1e-9&&this.inRange(player);
   }
+  // incoming() also drives evasion checks. Filter only the actual red
+  // contact here, so earlier and later hits of the same combo still work.
+  get cannotParry(){
+    const {move,time,cursor}=this.clock,b=move.breaker;
+    if(!b)return false;
+    // A sweeping laser may reach the player long after its ignition.
+    if(this.artillery)return true;
+    // The side streams and both moving waves finish before the red windup.
+    if(this.hydro||this.surf)return time>=b.start;
+    const next=move.markers[cursor];
+    return !!next&&Math.abs(next.at-b.hit)<1e-6;
+  }
   // Presentation only. A moving wave or low tail has many collision samples
   // but just one arrival at this player. Never count down to the next sample.
   parryLead(player){
-    if(!player.parryReady||!this.incoming(player))return null;
+    if(!player.parryReady||this.cannotParry||!this.incoming(player))return null;
     const {move,time,cursor,phase}=this.clock;
+    if(move.fortress)return fortLead(this,player);
     if(this.artillery)return fireLead(this,player);
     if(this.rushing)return Math.max(0,rushArrival(this,player)-time);
     let at=move.impact;
@@ -176,11 +199,14 @@ export class WaterCannon{
     else if(phase==='slam')at=move.slam;
     return Math.max(0,at-time);
   }
-  deflect(player,barrier=false){
-    if(!this.incoming(player)||(barrier&&!this.frontal(player)))return false;
+  deflect(player,barrier=false,lead){
+    if(this.cannotParry||!this.incoming(player)||(barrier&&!this.frontal(player)))return false;
     const type=barrier?'guard':'tail';
-    if(this.artillery){
-      if(barrier&&this.clock.move.breaker)return false;
+    this.answer=barrier||this.clock.move.effect==='water'?null:
+      prepareParry(this,lead??this.parryLead(player)??0);
+    if(this.clock.move.fortress){
+      this.counter=this.clock.move.markers[this.clock.cursor].i;
+    }else if(this.artillery){
       counterFire(this,player);
     }else if(this.rushing){
       this.lane.at=rushArrival(this,player);
@@ -195,8 +221,10 @@ export class WaterCannon{
       this.parry=type;
     }else if(this.hydro&&this.clock.time<this.hydro.close){
       const {side}=curtainContact(this,player,parryWindow);
+      if(this.answer)this.answer.side=side;
       this.cutStreams.add(side);
       this.curtainResult='parry';
+      markStrike(this,player,'parry');
       this.boss.receive(returnDamage/4,0,this.boss.yaw+Math.PI);
     }else if(this.clock.phase==='rain'){
       this.shells[this.clock.move.markers[this.clock.cursor].i].countered=true;
@@ -262,6 +290,7 @@ export class WaterCannon{
       player.startHit(i===3,harm.shell[i]);
     }
     this.contacts.push(this.outcome);
+    markStrike(this,player,this.outcome,i===3?.32:.62,i===3?this.aim:this.boss.position);
   }
   resolve(player){
     if(this.parry)this.outcome='parry';
@@ -273,6 +302,7 @@ export class WaterCannon{
       player.yaw=facing(player.position,this.boss.position);
       player.startHit(false,this.far?harm.rush:harm.water);
     }
+    markStrike(this,player,this.outcome,this.far?.76:.56);
   }
   land(player,shell){
     if(shell.countered){
@@ -285,6 +315,7 @@ export class WaterCannon{
       shell.result='hit';
       player.startHit(true,harm.rain);
     }
+    markStrike(this,player,shell.result,.38,shell.aim);
   }
   slam(player){
     if(this.slamParry){
@@ -298,6 +329,7 @@ export class WaterCannon{
       player.yaw=facing(player.position,this.boss.position);
       player.startHit(false,harm.slam);
     }
+    markStrike(this,player,this.slamResult,.32,this.slamAim);
   }
   approach(player){
     if(this.stopped)return;
@@ -340,11 +372,15 @@ export class WaterCannon{
       if(event==='tell'){
         this.clearVolley();
         if(mind||move.deluge||this.far||this.shell||this.hydro||this.iron||this.surf||this.boxing)boss.yaw=facing(boss.position,player.position);
+        if(move.fortress)openFortress(this,player);
         if(move.deluge){
           this.flood=new Deluge(this.field,player.position,move);
           if(mind)mind.deluges++;
         }
         if(this.hydro||this.surf||this.boxing)this.origin.copy(boss.position);
+        if(this.surf)this.tides=tideTiming(this,player);
+      }else if(move.fortress){
+        fortEvent(this,player,event,i,returnDamage);
       }else if(move.artillery){
         fireEvent(this,player,event,i,returnDamage);
       }else if(move===growth||move===stampede){
@@ -392,6 +428,7 @@ export class WaterCannon{
     },boss.position.distanceTo(player.position),mind?bearing(boss,player):0);
     if(!clock.move.deluge)this.flood=null;
     if(this.roaming)mind.roam(boss,player,clock,dt);
+    else if(clock.move.fortress)moveFortress(this,player);
     else if(this.artillery)fireAdvance(this,player,returnDamage);
     else if(this.growing||this.rushing)advanceGiant(this,player,returnDamage);
     else if(this.flood){
@@ -424,7 +461,8 @@ export class WaterCannon{
       boss.position.lerpVectors(this.origin,this.end,u*(.35+.65*u));
     }
     if((this.far||clock.move.effect==='water')&&this.outcome==='parry'&&!this.reflected&&this.remaining<=(this.far?0:-returnTime)+1e-9){
-      boss.receive(returnDamage,0,facing(this.aim,boss.position));
+      if(!this.far&&this.parry==='tail')this.returnPoint=surfacePoint(this.aim,boss,1.96);
+      boss.receive(returnDamage,0,facing(this.aim,boss.position),this.returnPoint);
       this.reflected=true;
     }
   }

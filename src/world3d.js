@@ -940,6 +940,7 @@ ${kind==='blastoise'?`
       edgeRT.setSize(w,h);
       maskRT.setSize(w,h);
       pictureRT.setSize(w,h);
+      otherRT?.setSize(w,h);
       enlargeMat.uniforms.uGrid.value.set(w,h);
       detectMat.uniforms.uTexel.value.set(1/w,1/h);
       compMat.uniforms.uTexel.value.set(1/w,1/h);
@@ -953,7 +954,53 @@ ${kind==='blastoise'?`
     }
   }
 
-  function render(camera,hasEffects=false,protect=false){
+  // The second picture exists only at the opening. Use one shared set of
+  // G-buffers and the usual dot resolve, so the seam cannot blur the actors.
+  let otherRT=null,versus=null;
+  const enlargeQuad=enlargeScene.children[0];
+  function render(camera,hasEffects=false,protect=false,split=null){
+    if(!split){
+      if(otherRT){
+        otherRT.dispose();
+        versus.dispose();
+        otherRT=versus=null;
+      }
+      drawView(camera,hasEffects,protect,pictureRT);
+      renderer.setRenderTarget(null);
+      renderer.render(enlargeScene,quadCam);
+      return;
+    }
+    if(!otherRT){
+      otherRT=new T.WebGLRenderTarget(rtW,rtH,{...linear,depthBuffer:false});
+      versus=new T.ShaderMaterial({
+        uniforms:{...enlargeMat.uniforms,uRight:{value:otherRT.texture},uCut:{value:split.axis}},
+        depthTest:false,depthWrite:false,vertexShader:enlargeMat.vertexShader,
+        fragmentShader:enlargeFragment.replace('void main(){',`
+          uniform sampler2D uRight;
+          uniform vec3 uCut;
+          void main(){`).replace('gl_FragColor=vec4(texture2D(uPicture,st).rgb,1.);',`
+          vec2 uv=vUv-.5;
+          float dist=dot(uv,uCut.xy)/length(uCut.xy/uScreen);
+          float d=abs(dist);
+          vec3 color=dist<0.?texture2D(uPicture,st).rgb:texture2D(uRight,st).rgb;
+          float edge=clamp(.005*min(uScreen.x,uScreen.y),2.,5.);
+          vec3 amber=mix(vec3(.87,.45,.17),vec3(1.,.91,.62),1.-smoothstep(.04,.62,length(uv)));
+          float core=1.-smoothstep(.26*edge,.26*edge+1.,d);
+          float stroke=1.-smoothstep(edge,edge+1.,d);
+          color*=1.-uCut.z*.48*exp(-d/(6.*edge));
+          color=mix(color,mix(vec3(.06,.042,.05),amber,core),uCut.z*stroke);
+          gl_FragColor=vec4(color,1.);`)
+      });
+    }
+    const separate=split.axis.z>.025;
+    drawView(split.right,hasEffects,false,otherRT,separate?'pikachu':null);
+    drawView(split.left,hasEffects,false,pictureRT,separate?'blastoise':null);
+    renderer.setRenderTarget(null);
+    enlargeQuad.material=versus;
+    renderer.render(enlargeScene,quadCam);
+    enlargeQuad.material=enlargeMat;
+  }
+  function drawView(camera,hasEffects,protect,target,exclude=null){
     compMat.uniforms.uGlow.value=hasEffects?(calm?.42:1.):0;
     const size=renderer.getSize(new T.Vector2());
     ensureSize(size.x,size.y);
@@ -988,8 +1035,12 @@ ${kind==='blastoise'?`
       renderer.shadowMap.autoUpdate=shadows;
     }
     // 1. Main 3D world + 3D characters + PixelFX color pass
+    const hidden=exclude&&outlined.find(entry=>entry.kind===exclude)?.object;
+    const wasVisible=hidden?.visible;
+    if(hidden)hidden.visible=false;
     renderer.setRenderTarget(colorRT);
     renderer.render(scene,camera);
+    if(hidden)hidden.visible=wasVisible;
 
     // 2. Edge-Data G-Buffer pass (ONLY 3D actors: Pikachu, Blastoise, Scarecrow)
     if(style.toon&&outlined.length){
@@ -1001,6 +1052,7 @@ ${kind==='blastoise'?`
       savedMats.length=0;
       for(const entry of outlined){
         const obj=entry.object;
+        if(obj===hidden)continue;
         // Restore root ancestor visibility if registered object was hidden by scene sweep
         let cur=obj;
         while(cur&&cur!==scene){cur.visible=true;cur=cur.parent;}
@@ -1040,10 +1092,8 @@ ${kind==='blastoise'?`
     compMat.uniforms.uHandheld.value=style.dots;
     compMat.uniforms.uExposure.value=style.toon?.95:.90;
     air.render(colorRT);
-    renderer.setRenderTarget(pictureRT);
+    renderer.setRenderTarget(target);
     renderer.render(compScene,quadCam);
-    renderer.setRenderTarget(null);
-    renderer.render(enlargeScene,quadCam);
   }
 
   // Telescoping sleeves are separate instanced draws, but still part of

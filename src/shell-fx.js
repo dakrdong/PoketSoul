@@ -1,3 +1,4 @@
+import {disc,slash} from './strike-fx.js';
 import {groundArc,clamp,earth,gold,water,star,tau,ripple} from './pixel-stage.js';
 import {punchOffset,shellAnchor,shellFrame,shellArt} from './shell-motion.js';
 import {Vector3} from 'three';
@@ -188,7 +189,7 @@ function landingMarker(stage,w){
   const flash=fixed&&t-lock<.09;
   const countdown=clamp((crash-t)/(crash-lock));
   for(const edge of [true,false]){
-    if(!edge&&!fixed)break;
+    if(!edge&&(!fixed||stage.world))break;
     const radius=edge?r:r*countdown;
     let last=point(0,radius);
     for(let i=1;i<=64;i++){
@@ -221,9 +222,11 @@ export function shellEffects(stage,w,dir,pitch,sockets,player,fist,cue){
   }
   const tips=i=>sockets(foot,dot,i,pose.dir,pitch,shellArt);
   const ports=tips(pose.index),hand=fist?project(w.airborne?fist.palm:fist.claw):ports[4];
-  if(t>=move.impact&&t<move.impact+.2)
+  slash(stage,w.boss,t-move.impact,shellRadii[0],75*Math.PI/180,.73,1);
+  disc(stage,w.aim,shellRadii[3],t-w.shell.crash,.41,danger);
+  if(!stage.world&&t>=move.impact&&t<move.impact+.2)
     groundArc(stage,w.boss.position,shellRadii[0],water[6],2,w.boss.yaw,75*Math.PI/180);
-  if(t>=w.shell.crash&&t<w.shell.crash+.2)groundArc(stage,w.aim,shellRadii[3],water[6],2);
+  if(!stage.world&&t>=w.shell.crash&&t<w.shell.crash+.2)groundArc(stage,w.aim,shellRadii[3],water[6],2);
   const {spin,kick,launch,apex,lock,crash}=w.shell;
   const mark=move.markers[w.clock.cursor];
   if(t>=move.signal&&t<move.release){
@@ -236,9 +239,11 @@ export function shellEffects(stage,w,dir,pitch,sockets,player,fist,cue){
       const {x,y}=tips(j)[4];
       trail.push({x,y,w:(j-pose.index+5)/5});
     }
-    if(fist)fist.streak();
-    else spray(p,trail,t,17*dot);
-    if(t>=move.impact&&t<1.12)star(p,hand.x,hand.y,18*dot,gold[7]);
+    if(!stage.world){
+      if(fist)fist.streak();
+      else spray(p,trail,t,17*dot);
+      if(t>=move.impact&&t<1.12)star(p,hand.x,hand.y,18*dot,gold[7]);
+    }
   }
   if(w.slide>0&&t<move.shell.settle+.37)skid(stage,w,t);
   if(t>=1.42&&t<1.76)burst(stage.ground,ground,ground.scale*2.1,(t-1.42)/.34,earth);
@@ -248,7 +253,9 @@ export function shellEffects(stage,w,dir,pitch,sockets,player,fist,cue){
     burst(stage.ground,pad,pad.scale*2.3,(t-launch+.02)/.33,water);
   }
   for(const beat of move.markers){
-    if(beat.event==='whirl'&&t>=beat.at&&t<beat.at+.17)
+    if(beat.event!=='whirl')continue;
+    if(stage.world)disc(stage,w.boss.position,shellRadii[beat.i],t-beat.at,.37);
+    else if(t>=beat.at&&t<beat.at+.17)
       groundArc(stage,w.boss.position,shellRadii[beat.i],water[6],2);
   }
   if(t>=kick&&t<crash){
@@ -262,8 +269,10 @@ export function shellEffects(stage,w,dir,pitch,sockets,player,fist,cue){
       const r=shellRadii[mark.i]*ground.scale;
       const c=cue?gold:water,sy=Math.max(.18,sin(shellArt.angles[pitch]*tau/360));
       const floor=stage.ground;
-      groundArc(stage,w.boss.position,shellRadii[mark.i],c[4],2);
-      ripple(floor,ground.x,ground.y,r*clamp(left/.42),sy,c[6],1,t,.43);
+      if(!stage.world){
+        groundArc(stage,w.boss.position,shellRadii[mark.i],c[4],2);
+        ripple(floor,ground.x,ground.y,r*clamp(left/.42),sy,c[6],1,t,.43);
+      }
       if(cue){
         const a=Math.atan2(player.position.x-pos.x,player.position.z-pos.z)-w.boss.yaw;
         cue(stage.local(w.boss,1.64*sin(a),.92,1.64*cos(a)));

@@ -25,7 +25,7 @@ const shield=[
 export function guardBreak(stage,foot,dot,source,w,cue){
   const {time,move:{breaker:b}}=w.clock;
   if(!b||time<b.start||time>=b.hit)return;
-  const answered=w.shell?w.counter===3:w.surf?w.counter===2:!!w.parry;
+  const answered=w.clock.move.fortress?w.counter===3:w.shell?w.counter===3:w.surf?w.counter===2:!!w.parry;
   if(answered)return;
   if(cue)return cue(source);
   const u=clamp((time-b.start)/(b.release-b.start)),left=b.hit-time;

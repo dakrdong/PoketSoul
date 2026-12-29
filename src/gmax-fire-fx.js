@@ -1,9 +1,65 @@
 import {outerRadius,between,blockRay} from './giant-arena.js';
 import * as T from 'three';
-import {arsenal,beamRadius,sweepReach,sweepStart} from './gmax-fire.js';
-import {guardBreak} from './guard-break.js';
+import {arsenal,beamRadius,sweepReach,sweepStart,radialFront,salvoWidth,focus} from './gmax-fire.js';
+import {guardBreak,danger} from './guard-break.js';
+import {edge,rim} from './strike-fx.js';
+import {earth,clamp} from './pixel-stage.js';
 
 const V=T.Vector3,up=new V(0,1,0),smooth=T.MathUtils.smoothstep;
+// The lock fixes a ray. Project onto it to retain the same arrival
+// beat when the hero moves along the line of fire.
+export function salvoFront(w,player){
+  const {boss,clock,fire}=w,mark=clock.move.markers[clock.cursor];
+  if(!fire.locked||mark?.event!=='burst')return null;
+  const {n}=fire,b=boss.position;
+  const gap=(player.position.x-b.x)*n.x+(player.position.z-b.z)*n.z;
+  const distance=gap>0?gap:b.distanceTo(fire.target);
+  const target=b.clone().addScaledVector(n,distance);
+  const limit=between(b,target);
+  const u=clamp(1+(clock.time-mark.at)/focus);
+  return {target:limit?b.clone().lerp(target,limit.t):target,limit,u};
+}
+
+export function artilleryCue(stage,w,player,cue){
+  const {clock:{time:t,move:m},fire:f,boss,ports}=w;
+  if(m===arsenal.laser){
+    const {n}=f,reach=sweepReach(w);
+    const axis={position:boss.position.clone().addScaledVector(n,reach),yaw:Math.atan2(n.x,n.z)};
+    if(t>=m.release&&t<m.stop){
+      rim(stage,axis,beamRadius,.092,Math.PI,.205,1,danger);
+      for(const side of [-1,1]){
+        const x=side*beamRadius;
+        edge(stage,stage.local(axis,x,.08,0),stage.local(axis,x,.07,-.89),.102,danger);
+      }
+    }
+    if(cue)cue(t<m.release?stage.project(ports[0].tip):stage.local(axis,0,.42,beamRadius),.89);
+    return;
+  }
+  const wave=salvoFront(w,player);
+  if(!wave)return;
+  const {target,u,limit}=wave;
+  const axis={position:target,yaw:Math.atan2(f.n.x,f.n.z)};
+  const middle=target.clone().setY(limit?1.24:.62);
+  for(const j of [0,1,2,3,4]){
+    const port=ports[j].tip;
+    if(between(boss.position,port))continue;
+    const front=port.clone().lerp(middle,u);
+    const tail=port.clone().lerp(middle,Math.max(0,u-.16));
+    if(between(port,front))continue;
+    edge(stage,stage.project(tail),stage.project(front),j?.103:.21,earth);
+  }
+  if(!limit){
+    const x=salvoWidth;
+    const width=.08+.09*u;
+    for(const s of [-1,1]){
+      const pt=(a,z)=>stage.local(axis,a,.12,z);
+      edge(stage,pt(s*x,-1.42*(1-u)),pt(s*x,.26),width,earth);
+      edge(stage,pt(s*x,.26),pt(s*x*.63,0),width,earth);
+    }
+  }
+  if(cue)cue(stage.project(ports[0].tip.clone().lerp(limit?player.position.clone().setY(.62):middle,u)),.85);
+}
+
 // One batch for the hot cores, one for their haze. Positions of rounds are
 // integrated from their launch pose, not re-aimed as the shell turns.
 export function fireEffects(scene,calm,protectHero){
@@ -60,7 +116,7 @@ export function fireEffects(scene,calm,protectHero){
     batch.setMatrixAt(batch.count,tmp.matrix);
     batch.setColorAt(batch.count++,tone.setHex(color));
   }
-  const wave=new T.RingGeometry(.978,1,256);
+  const wave=new T.RingGeometry(.5,1,512);
   const vertices=wave.attributes.position;
   const range=new T.BufferAttribute(new Float32Array(vertices.count),1);
   wave.setAttribute('range',range);
@@ -75,18 +131,27 @@ export function fireEffects(scene,calm,protectHero){
     range.needsUpdate=true;
   }
   const pulseRing=new T.Mesh(wave,
-    new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{opacity:{value:0}},
-      vertexShader:`attribute float range; varying vec2 floorPos;varying float beyond;
+    new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{opacity:{value:0},radius:{value:0}},
+      vertexShader:`attribute float range; uniform float radius;
+        varying vec2 floorPos;varying float beyond,trail;
         void main(){
           vec4 at=modelMatrix*vec4(position,1.);
           floorPos=at.xz;
-          beyond=length(at.xz-modelMatrix[3].xz)-range;
+          float dist=length(at.xz-modelMatrix[3].xz);
+          beyond=dist-range;
+          trail=radius-dist;
           gl_Position=projectionMatrix*viewMatrix*at;
         }`,
-      fragmentShader:`uniform float opacity;varying vec2 floorPos;varying float beyond;
+      fragmentShader:`uniform float opacity;varying vec2 floorPos;varying float beyond,trail;
         void main(){
           if(length(floorPos)>${outerRadius+.4}||beyond>0.)discard;
-          gl_FragColor=vec4(.91,.45,1.,opacity);
+          // Constant world-space width at both close and far range.
+          if(trail>1.12)discard;
+          vec3 color=vec3(.54,.20,1.);
+          float a=.48*(1.-trail/1.12);
+          if(trail<.39){color=vec3(.8,.37,1.);a=.93;}
+          if(trail<.18){color=vec3(1.,.96,1.);a=1.;}
+          gl_FragColor=vec4(color,opacity*a);
         }`
     }));
   pulseRing.rotation.x=-Math.PI/2;
@@ -127,23 +192,49 @@ export function fireEffects(scene,calm,protectHero){
   const pool=Array.from({length:96},()=>({at:-1,origin:new V(),dir:new V()}));
   let cursor=0,last=null;
   const ticks=new Int16Array(16);
+  function volleyFront(w){
+    const front=radialFront(w);
+    if(!front)return;
+    const {dt,radius,i}=front;
+    const a=(1-smooth(dt,.09,.32))*smooth(radius,0,1.1);
+    pulseRing.visible=true;
+    pulseRing.position.copy(w.boss.position).y=.073;
+    pulseRing.scale.setScalar(radius);
+    pulseRing.material.uniforms.radius.value=radius;
+    pulseRing.material.uniforms.opacity.value=(calm?.7:1)*a;
+    // Bright rounds ride just behind the rim, keeping the beat visible
+    // from a low camera. Each ray is clipped at the same cover as the ring.
+    const count=calm?32:64;
+    for(let j=0;j<count;j++){
+      const index=j*wave.parameters.thetaSegments/count;
+      if(radius>range.getX(index))continue;
+      d.set(vertices.getX(index),0,-vertices.getY(index)).normalize();
+      const len=(j%2?.27:.53)*a;
+      p.copy(w.boss.position).addScaledVector(d,radius-len);
+      if(p.x*p.x+p.z*p.z>outerRadius**2)continue;
+      p.y=.14+(j%2?.04:.14);
+      spark(core,p,d,.091*a,len,0xffeeff);
+      spark(halo,p,d,.23*a,len,0xb052ff);
+    }
+    const result=w.contacts[i];
+    if(dt>=0&&dt<.13&&(result==='hit'||result==='parry'&&!w.strike?.answer||result==='block')){
+      const u=dt/.13;
+      for(let j=0;j<8;j++){
+        d.set(Math.sin(j*2.4),.8+j%3,Math.cos(j*2.4)).normalize();
+        p.copy(w.fire.impact.position).addScaledVector(d,.18+.87*u);
+        spark(core,p,d,.08*(1-u),.32*(1-u),result==='hit'?0xffcada:0xffef94);
+      }
+    }
+  }
   function spray(w,stage,t,m){
     const radial=m===arsenal.radial;
-    const hot=radial?0xf6dbff:0xfff193,edge=radial?0xb568ff:0xff5820;
+    const hot=radial?0xad86df:0xe57a44,edge=radial?0x8049d3:0xd34012;
     const sec=t-m.release;
-    // An outward compression wave singles out each of the three harmful
-    // volleys from the continuous counter-rotating stream of rounds.
-    const front=(sec-.31)%1;
-    if(radial&&sec>=.31&&sec<3&&front<.57){
-      pulseRing.visible=true;
-      pulseRing.position.copy(w.boss.position).y=.073;
-      pulseRing.scale.setScalar(2.3+front*67);
-      pulseRing.material.uniforms.opacity.value=(calm?.39:.8)*(1-front/.57);
-    }
+    if(radial)volleyFront(w);
     const block=radial?null:between(w.boss.position,w.fire.target);
     const pulse=Math.exp(-(((sec%1-.5)*9)**2));
     for(const [i,{tip,direction}] of w.ports.entries()){
-      const size=i===0?.27:.13;
+      const size=(i===0?.27:.13)*(radial&&sec>=0?.72:1);
       if(sec<0){
         const a=.48*smooth(t,0,.48)+.52*smooth(sec,-1,0);
         if(i<2)stage.emit(tip,radial?'giant':'fever',a*1.36,2.48);
@@ -185,7 +276,7 @@ export function fireEffects(scene,calm,protectHero){
     for(const q of pool){
       const dt=t-q.at;
       if(q.at<0||dt<0||dt>q.life+.14)continue;
-      const r=(q.big?.108:.065)*(1+.36*pulse);
+      const r=(q.big?.108:.065)*(radial?.68:.62+.14*pulse);
       p.copy(q.origin).addScaledVector(q.dir,Math.min(dt,q.life)*q.speed);
       if(p.x*p.x+p.z*p.z>(outerRadius+.5)**2)continue;
       if(dt<q.life){

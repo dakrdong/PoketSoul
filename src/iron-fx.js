@@ -1,3 +1,5 @@
+import {disc,meleeWake,edge,rim} from './strike-fx.js';
+import {lanes} from './turtle-contact.js';
 import {tau,water,groundArc,clamp,earth,gold,ice,star,ripple,streak} from './pixel-stage.js';
 import {guardBreak,danger,brokenRim} from './guard-break.js';
 import {ironArt,ironFrame,bellyYaw,cycloneYaw} from './iron.js';
@@ -22,9 +24,10 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist){
   const ports=tip(k),back=w.giant&&fist?stage.project(fist.back):stage.world?stage.local(w.boss,0,1.65,-1.14):ports[5],hand=fist?stage.project(fist.palm):ports[4],shell=stage.skin(back);
   if(m.counter){
     const {cyclone,settle}=m.iron,radius=m.iron.radius*w.scale;
+    disc(stage,w.boss.position,radius,t-cyclone,.46);
     if(t>=m.signal&&t<settle){
       const spin=cycloneYaw(w.clock),u=clamp((t-m.signal)/(cyclone-m.signal));
-      if(t<cyclone)groundArc(stage,w.boss.position,radius,water[5],2);
+      if(t<cyclone&&(!stage.world||t<cyclone-.46))groundArc(stage,w.boss.position,radius,water[5],2);
       // Helical spray builds up before a single radial contact.
       const strength=clamp((settle-t)/.26);
       for(let j=0;j<5;j++){
@@ -55,11 +58,19 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist){
     return;
   }
   const first=t-m.impact,second=t-m.iron.slap,ground=stage.ground;
+  meleeWake(stage,w,'bash',first);
+  meleeWake(stage,w,'slap',second);
   if(first<0){
     shards(shell,back,65*dot,(t-m.signal)/.25,ice);
     guardBreak(stage,foot,dot,fist?stage.project(fist.back):back,w,cue);
     const axis={position:w.end,yaw:w.boss.yaw};
-    for(const side of [-1,1]){
+    if(stage.world&&first>-.52){
+      const [,reach,r]=lanes.bash,s=w.scale,k=clamp((first+.52)/.18);
+      rim(stage,axis,r*s,.062,Math.PI/2,.098,k,danger,reach*s);
+      for(const x of [-r*s,r*s]){
+        edge(stage,stage.local(axis,x,.062,-.1*s),stage.local(axis,x,.062,reach*s),.082,danger,k);
+      }
+    }else if(!stage.world)for(const side of [-1,1]){
       const a=stage.local(axis,side*1.02,.04,0),b=stage.local(axis,side*1.02,.04,2.35);
       if(a.depth>0&&b.depth>0)streak(ground,a,b,2.6,danger);
     }
@@ -77,10 +88,11 @@ export function ironEffects(stage,w,foot,dot,dir,pitch,cue,sockets,fist){
     brokenRim(stage,w.ironShield,first);
     const a=stage.project(w.aim,.56);
     ripple(ground,foot.x,foot.y,dot*(44+95*u),.24,ice[5],2,t*9,u+.4);
-    if(w.contacts[0]!=='miss'&&w.contacts[0]!=='evade'&&a.depth>0)
+    if(!stage.world&&w.contacts[0]!=='miss'&&w.contacts[0]!=='evade'&&a.depth>0)
       shards(stage.over(a.depth),a,71*dot,u,w.contacts[0]==='parry'?gold:ice);
   }
   if(first>=0&&second<0)cue?.(hand);
+  if(stage.world)return;
   // Join consecutive palm sockets, so the slash follows the original hand
   // in all eight views and never runs ahead of its contact pose.
   if(fist&&second>=-.17&&second<.08)fist.streak();

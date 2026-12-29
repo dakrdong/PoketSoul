@@ -103,22 +103,23 @@ test('양옆 물줄기는 가드 스태미나를 깎고 하이드로펌프는 �
   near(p.stamina,100);
 });
 
-test('발사 직전 0.22초 꼬리와 배리어 패링은 한 번만 반사하고 남은 분사를 취소한다',()=>{
+test('발사 직전 0.22초에도 중앙 분사는 꼬리와 배리어를 모두 뚫는다',()=>{
   for(const guard of [true,false]){
     const {p,boss,w,until}=setup();
     if(guard)p.combat.energy=20;
     until(5.779);assert.ok(!w.incoming(p));
     until(5.78);assert.ok(w.incoming(p));
-    if(guard)p.startGuard(0);else p.attemptParry();
-    assert.ok(!w.incoming(p));
+    assert.equal(w.parryLead(p),null);
+    if(guard)p.startGuard(0);else assert.ok(!p.attemptParry());
+    assert.ok(w.incoming(p));
     until(6.15);
-    assert.equal(w.outcome,'parry');
-    assert.ok(hydroFrame(w)>=hydroArt.turn);
-    if(!guard)near(p.combat.energy,10);
+    assert.equal(w.outcome,'hit');
+    assert.ok(!w.reflected&&!w.parry);
+    if(!guard)near(p.combat.energy,0);
     until(8.79);
-    assert.equal(boss.hits,1);
-    near(boss.totalDamage,returnDamage);
-    near(boss.position.z,-7.39);
+    assert.equal(boss.hits,0);
+    near(boss.totalDamage,0);
+    near(boss.position.z,-6.97);
     assert.ok(!p.hit);
     until(8.8);assert.equal(w.clock.move.id,'twin');
   }

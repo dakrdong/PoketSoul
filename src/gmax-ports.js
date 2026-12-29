@@ -98,8 +98,9 @@ export function alignPorts(mesh,w,blend){
   const {ports,joints:{trunk}}=mesh.userData;
   const {move:m,time:t}=w.clock;
   const active=blend>0&&w.fire;
+  const vertical=m.id==='fault'||m.id==='gauntlet'&&w.fort;
   const block=active&&m===arsenal.salvo?between(w.boss.position,w.fire.target):null;
-  if(active)inv.copy(trunk.matrixWorld).invert();
+  if(active||vertical)inv.copy(trunk.matrixWorld).invert();
   for(let i=0;i<ports.length;i++){
     const {bone,axis,reach,tip,direction,socket,joint}=ports[i];
     if(m===arsenal.salvo){
@@ -107,7 +108,13 @@ export function alignPorts(mesh,w,blend){
       bone.quaternion.identity();
     }
     socket.copy(bone.position).applyMatrix4(trunk.matrixWorld);
-    if(active&&(m!==arsenal.laser||!i)){
+    if(vertical){
+      const lift=smooth(t,0,.74)*(1-smooth(t,m.recover-.63,m.recover));
+      dir.set(0,1,0);
+      if(m.id==='gauntlet')dir.set(-w.fort.n.x,.76,-w.fort.n.z).normalize();
+      dir.transformDirection(inv);
+      bone.quaternion.slerp(rot.setFromUnitVectors(axis,dir),lift);
+    }else if(active&&(m!==arsenal.laser||!i)&&(m.id!=='rally'||!i)){
       if(m===arsenal.radial){
         // Fan out in the flattened, rotating shell's own equatorial plane.
         const angle=spokes[i]*Math.PI/8;
@@ -119,10 +126,10 @@ export function alignPorts(mesh,w,blend){
       }else{
         // The hinges ride out of their armoured wells before dipping.
         // A short telescoping sleeve clears the crown and the shell lip.
-        const extension=m===arsenal.laser?.284:(i===0?.228:i===1?.074:i<8?.152:.13);
+        const extension=m.fortress?(!i?.18:.114):m===arsenal.laser?.284:(i===0?.228:i===1?.074:i<8?.152:.13);
         // Keep the deployed bearings fixed to the rack. Only the individual
         // barrel rotates, with its own elevation and parallax to the target.
-        const guide=m===arsenal.salvo?rail:tmp.copy(w.fire.n).transformDirection(inv);
+        const guide=m.fortress?axis:m===arsenal.salvo?rail:tmp.copy(w.fire.n).transformDirection(inv);
         bone.position.addScaledVector(guide,extension*blend);
         if(m===arsenal.laser){
           const d=t<m.release?T.MathUtils.lerp(Math.max(sweepStart,w.boss.position.distanceTo(w.fire.target)),sweepStart,smooth(t,2.51,3)):sweepReach(w);

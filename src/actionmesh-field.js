@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {pilot} from './attacks.js';
 import {powers,landingAge,landingDuration} from './power.js';
 import {warpImpact,comboPhase,powerPhase,dashLanding,forwardRollPhase} from './actionmesh-timing.js';
-import {parryRecovery,rollDuration} from './movement.js';
+import {parryRecovery,missPoseTime,rollDuration} from './movement.js';
 import {swallowAt} from './vitals.js';
 import {diveHistory} from './tripo-motion.js';
 import {bytes} from './asset.js';
@@ -300,8 +300,8 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
       return {clip:'power3',u:dashLanding+(1-dashLanding)*age,blend:.05};
     }
 
-    if(player.parryMiss>parryRecovery-.27&&!player.busy()&&!player.jump&&player.speed<.2){
-      const u=(parryRecovery-player.parryMiss)/.27;
+    if(player.parryMiss>parryRecovery-missPoseTime&&!player.busy()&&!player.jump&&player.speed<.2){
+      const u=(parryRecovery-player.parryMiss)/missPoseTime;
       return {clip:'guard',u:.62*Math.sin(Math.PI*u),blend:.045};
     }
     // 7. Basic 5-hit combo (atk1~atk5) & 5 Heavy finishers (heavy1~heavy5)
@@ -426,7 +426,7 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
       ex.uCharge.value=worldExtras?.charge??0;
       ex.uBoost.value=worldExtras?.boost?1:0;
       ex.uFade.value=player.fade??0;
-      return;
+      return pose;
     }
 
     const slope=caster?.shadowSlope?.value||sun;
@@ -476,6 +476,17 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
     show(targets[0],ground,compare?targets[1]:null,compare?targets[2]:null,trail);
   }
 
+  // The packed rig only has numbered joints. Sample the outer corner of
+  // the lightning bolt after skinning, including during the spin blend.
+  if(worldGroup){
+    const pos=mesh.geometry.attributes.position;
+    let tip=0;
+    for(let i=1;i<pos.count;i++)if(pos.getZ(i)<pos.getZ(tip))tip=i;
+    render.tailTip=out=>{
+      worldGroup.updateMatrixWorld(true);
+      return mesh.getVertexPosition(tip,out).applyMatrix4(mesh.matrixWorld);
+    };
+  }
   // World distance per cycle of the packed four-paw bound.
   render.strides={
     walk:.56,run:1.44,sideWalk:.56,sheetClock:false,sheetRoll:true,

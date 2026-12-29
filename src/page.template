@@ -77,20 +77,30 @@ aside h2{font-size:17px;margin-bottom:12px}
 #heights button{font-size:13px;flex:1 0 36px;padding:7px 0;white-space:nowrap}
 #chainPreview canvas{max-height:260px;image-rendering:pixelated}
 #reviewPitch,#chainRoute{font:inherit;color:#ffe9b0;background:#232433;border:1px solid #946542;padding:7px;cursor:pointer}
-#switcher{border-bottom:1px solid #755138;margin-bottom:12px;padding-bottom:10px}
 kbd{font:700 13px/1.2 system-ui,sans-serif;color:#ffcf70;letter-spacing:.04em}
 #training,#speedbar{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:11px;gap:8px;font-size:12px;text-align:center}
 #training button,#speedbar button{padding:7px 1px;white-space:nowrap}
 #speedbar{padding-bottom:13px;border-bottom:1px solid #755138;grid-template-columns:repeat(6,1fr)}
 #speedbar button{grid-column:span 2}
-#rates{display:grid;grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:8px}
-#rates button{padding:5px 1px;font-size:12px;font-variant-numeric:tabular-nums}
-#rates button[aria-pressed=true]{background:#ffd565;color:#382118;border-color:#ba7026}
-#renderModes{margin-bottom:15px;padding-bottom:14px;border-bottom:1px solid #755138;display:grid;grid-template-columns:1fr 1fr;gap:9px}
-#renderModes .caption{display:flex;justify-content:space-between;align-items:center;grid-column:1/-1;color:var(--paper);font-size:13px}
-#renderModes kbd{border:1px solid #91704e;background:#211823;padding:1px 5px;font:600 11px monospace}
-#renderModes button{font-size:13px;white-space:nowrap;padding:7px 2px}
-#renderModes button[aria-pressed=true]{color:#382118;background:#ffd565;border-color:#fff0a6;box-shadow:0 0 0 2px #281b20,0 4px 0 #17142555,inset 0 0 0 2px #ba7026}
+#graphics{margin:0 0 12px;border-block:1px solid #755138}
+#graphics summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:43px;color:var(--paper)}
+#graphics summary::-webkit-details-marker{display:none}
+#graphics summary svg{width:18px;color:#ffd565}
+#graphics summary::after{content:"";margin:0 5px 4px auto;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#graphics[open] summary::after{transform:rotate(225deg);margin-block:4px 0}
+#graphics summary:hover{color:#fff}
+#graphics :is(button,summary):focus-visible{outline:2px solid #fff2bc;outline-offset:2px}
+#filters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 10px}
+#graphics button{display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 10px;white-space:nowrap;font-size:13px}
+#filters button::after{content:"";width:10px;height:10px;border:1px solid var(--gold);margin-left:auto}
+#filters button[aria-pressed=true]{color:#372015;background:#ffda77;border-color:#fff0a6;box-shadow:0 0 0 2px #281b20,0 3px 0 #17142555,inset 0 0 0 2px #ba7026}
+#filters button[aria-pressed=true]::after{width:6px;height:11px;border:solid currentColor;border-width:0 3px 3px 0;transform:translate(-2px,-2px) rotate(45deg)}
+#filters button[aria-pressed=true]:hover{background:#ffe9a1}
+#renderModes{width:100%;margin-bottom:14px}
+#renderModes .mode{margin-left:auto;color:#ffda77}
+#renderModes svg{width:14px;color:#e7b776}
+#renderModes kbd{border:1px solid #91704e;background:#211823;padding:1px 4px;font:600 11px monospace}
+@media(max-width:318px){#renderModes kbd{display:none}}
 output{position:fixed;left:50%;top:18%;transform:translateX(-50%);pointer-events:none;font-size:13px;padding:6px 15px;text-align:center;max-width:90vw;width:max-content}
 canvas[data-boss="true"][data-locked="true"]~#status{top:auto;bottom:calc(var(--edge) + 62px);max-width:48vw}
 p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
@@ -122,6 +132,9 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 #enemy.boss .rail:after{display:none}
 #enemy.boss #hp{background:linear-gradient(#f0705f,#c22738 50%,#75142a)}
 #enemy.boss.raging #hp{background:linear-gradient(#ff9d5c,#e0392d 50%,#8d1626)}
+#enemy.boss.fortress #hp{background:linear-gradient(#ffbadf,#d442a7 46%,#752975);box-shadow:inset 0 1px #ffe3f5}
+#enemy.boss.fortress #enemyName{color:#ffdcf3}
+#enemy.boss.fortress #hpTrail{background:#ff9ad0}
 #enemy.boss.struck #hp{background:linear-gradient(#fff,#ff8d79)}
 #enemy.boss .rail~.rail{width:46%;height:5px;border-color:#5f4a4a}
 #veil,#pain,#flash{position:fixed;inset:0;pointer-events:none;opacity:0}
@@ -134,10 +147,8 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 #banner[data-end=won]{color:#ffe08c;text-shadow:0 0 30px #c67a1f}
 #again{position:fixed;left:50%;bottom:calc(var(--edge) + 8px);transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:9px 16px}
 #volumes{display:grid;grid-template-columns:auto 1fr;gap:9px 14px;margin-bottom:12px;padding-bottom:13px;border-bottom:1px solid #755138}
-#volumes input,#animControls input{accent-color:var(--paper);width:100%;margin:0;cursor:pointer}
-#animControls{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:9px 10px;margin-bottom:12px;padding-bottom:13px;border-bottom:1px solid #755138;font-size:13px}
-#animControls label{cursor:pointer;color:var(--paper);white-space:nowrap}
-#animControls span{min-width:46px;text-align:right;font-variant-numeric:tabular-nums;color:#ffdf8d;font-size:12px}
+#volumes input{accent-color:var(--paper);width:100%;margin:0;cursor:pointer}
+
 @media(max-width:760px){
   :root{--vitals:min(62vw,50vh);--gear:min(31vw,25vh);--coin:min(31vw,21vh)}
   #power,#enemy{font-size:11px;padding:8px}#powerPhase{display:none}
@@ -154,16 +165,6 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 #ruler div:nth-child(4),#ruler div:last-child{border-top-style:solid}
 .turtle .combat,.turtle #training,.turtle #speedbar button{display:none}
 .tripo #reviewLink{display:none}
-#filters{position:fixed;bottom:var(--edge);left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:4}
-body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);left:auto;transform:none}
-#filters button,#filters a{display:grid;place-items:center;padding:0;min-width:68px;height:36px;color:#f3ddb1;text-decoration:none;border:1px solid var(--gold);background:#151520ef;box-shadow:0 0 0 2px #231927,0 4px 0 #17142555,inset 0 0 0 2px #423038}
-#filters a{padding:0 11px;font-size:13px;white-space:nowrap}
-#filters a:hover{color:#fff4bc;border-color:#ffdc77;background:#573323}
-#filters button[aria-pressed=true]{background:#ffd565;color:#382118;box-shadow:0 0 0 2px #281b20,0 4px 0 #17142555,inset 0 0 0 2px #ba7026}
-@media(max-width:500px){
-  #filters{bottom:calc(var(--edge) + 8px + var(--coin)*.4);right:var(--edge);left:auto;transform:none}
-  #filters button{width:56px}
-}
 #hold{touch-action:none}
 #routes{margin:0 0 12px;gap:6px}
 #routes button{flex:1;padding:6px 1px;font-size:12px;color:#ffe68d}
@@ -171,7 +172,6 @@ body.duel #filters{bottom:auto;top:var(--edge);right:calc(var(--edge) + 46px);le
 #motionSelect,#bossSelect{flex:1;min-width:0;font:inherit;font-size:12px;color:#ffe9b0;background:#232433;border:1px solid #946542;padding:6px;cursor:pointer}
 #motionPlay,#bossPlay{padding:6px 10px;font-size:12px;white-space:nowrap}
 #training button.held,#training button[aria-pressed=true]{color:#fff1a4;border-color:#fff1a4;background:#513b23}
-#switcher a[aria-current]{color:white;border-bottom:2px solid #ffcf70}
 .inspecting{overflow:auto;background:#161620;color:#ffedc1}
 .inspecting> :not(#inspection){display:none}
 #inspection{width:min(96%,1450px);margin:auto;padding:clamp(14px,2vh,26px) 0}
@@ -227,11 +227,101 @@ canvas[data-parry=true]~#relics #parrySigil{filter:drop-shadow(0 0 5px #ffdc45) 
 #sealKey[data-mode=wall] kbd{min-width:30px;font:700 12px system-ui;font-variant-numeric:tabular-nums}
 #deluge i{position:absolute;bottom:0;left:0;width:100%;height:3px;transform-origin:left;background:currentColor}
 @media(max-aspect-ratio:3/2){#deluge{top:calc(var(--edge) + var(--vitals)*.235 + 10px)}}
-body:has(#deluge:not([hidden])) #filters{display:none}
+/* The opening is a live view of the same courtyard and actors. */
+body.faceoff > :not(canvas,#faceoff,#error,script){visibility:hidden!important}
+body.faceoff canvas{pointer-events:none}
+#faceoff{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(ellipse 87% 86%,transparent 45%,rgba(10,6,18,.46));isolation:isolate}
+#faceoff[hidden],#faceoff [hidden]{display:none}
+#faceoff .gate{display:grid;place-items:center}
+#faceoff button{
+  position:relative;display:grid;place-items:center;width:clamp(224px,38vmin,330px);max-width:84vw;aspect-ratio:324/98;
+  background:none;border:0;box-shadow:none;color:#fff3cb;font:800 clamp(18px,2.95vmin,27px)/1 "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  cursor:pointer;padding:0;touch-action:manipulation;letter-spacing:.16em;outline:none;isolation:isolate;
+  filter:drop-shadow(0 5px 2px #080611c0) drop-shadow(0 0 8px #f78d2160);transition:filter .18s,transform .14s
+}
+#faceoff button .crest{position:absolute;inset:0;z-index:-1}
+#faceoff button span{padding-left:.16em;text-shadow:0 2px 3px #130804,0 0 12px #ffbf4c6b;white-space:nowrap}
+#faceoff button:hover,#faceoff button:focus-visible{filter:drop-shadow(0 3px 3px #04040f) drop-shadow(0 0 9px #ffac35aa) brightness(1.16)}
+#faceoff button:focus-visible .crest{filter:drop-shadow(0 0 2px #fff2c7)}
+#faceoff button:active{transform:scale(.965)}
+#faceoff .ink{position:absolute;width:min(85vw,102vh,910px);pointer-events:none;filter:drop-shadow(0 5px 4px #0d0413ad);transform:rotate(-5deg)}
+#faceoff svg{display:block;width:100%;overflow:visible}
+@media (prefers-reduced-motion:reduce){#faceoff .ink{transform:none}}
+#faceoff .callout{position:absolute;pointer-events:none;filter:drop-shadow(0 3px 0 #07060a80)}
+#faceoff .callout svg{height:auto}
+#faceoff .callout g path{visibility:hidden}
 </style>
 </head>
 <body>
 <canvas aria-label="피카츄 · 잿빛 성소"></canvas>
+<div id="faceoff" hidden>
+  <div class="gate">
+    <button type="button">
+      <svg class="crest" viewBox="0 0 324 98" aria-hidden="true">
+        <defs>
+          <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#a46121"/><stop offset=".25" stop-color="#ffe69a"/><stop offset=".43" stop-color="#fff8c7"/><stop offset=".62" stop-color="#e8a845"/><stop offset="1" stop-color="#784016"/></linearGradient>
+          <radialGradient id="obsidian" r=".60"><stop stop-color="#4e2a1d"/><stop offset=".54" stop-color="#241b1b"/><stop offset="1" stop-color="#0a0d18"/></radialGradient>
+          <g id="wings" fill="url(#metal)">
+            <path d="M10 49L52 21H96L61 26H53L23 49 53 73H68L96 77H52Z"/>
+            <path d="M1 49L30 36 17 49 30 62Z M33 34L52 15 125 21H51Z M33 64L51 77H125L52 83Z"/>
+            <path d="M32 49L62 32 51 46 82 49 51 52 62 66Z M70 35L81 30 87 30Z M70 63L81 68 87 68Z"/>
+            <path d="M0 34L27 39 25 42Z M0 64L27 59 25 56Z M129 14L151 19 147 14Z"/>
+          </g>
+        </defs>
+        <path d="M16 49L53 17H135L162 4 189 17H271L308 49 271 81H189L162 94 135 81H53Z" fill="#0b0910" stroke="#24181b" stroke-width="3"/>
+        <path d="M17 49L54 18H140L162 7 184 18H270L307 49 270 80H184L162 91 140 80H54Z" fill="url(#obsidian)" stroke="url(#metal)" stroke-width="2"/>
+        <path d="M32 49L58 24H266L292 49 266 74H58Z" fill="none" stroke="#b5753b" stroke-width=".8"/>
+        <use href="#wings"/><use href="#wings" transform="translate(324 0) scale(-1 1)"/>
+        <path d="M162 0L180 17 162 32 144 17Z M162 75L176 80 162 94 148 80Z" fill="#241819" stroke="url(#metal)" stroke-width="2"/>
+        <path d="M166 4L153 18 161 18 157 28 171 14 163 14Z M162 78L169 81 162 89 155 81Z" fill="#ffe294"/>
+        <path d="M75 19H136L145 17 136 16Z M179 17L187 19H249L187 16Z" fill="#fff6c9"/>
+      </svg>
+      <span>전투 시작</span>
+    </button>
+  </div>
+  <div class="callout" hidden role="img" aria-label="가랏! 피카츄!">
+    <svg viewBox="0 0 160 38" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" aria-hidden="true">
+      <path fill="#16141b" d="M3 0h154v1h2v2h1v32h-1v2h-2v1H3v-1H1v-2H0V3h1V1h2Z"/>
+      <path fill="#fffef4" d="M3 1h154v1h1v1h1v32h-1v1h-1v1H3v-1H2v-1H1V3h1V2h1Z"/>
+      <path fill="#17161b" d="M4 2h152v1h1v1h1v30h-1v1h-1v1H4v-1H3v-1H2V4h1V3h1Z"/>
+      <path fill="#f6f5f1" d="M4 4h152v30H4z"/>
+      <path fill="#d2d0ce" d="M4 4h152v1H5v29H4Z"/>
+      <g fill="#16151a">
+      <path transform="translate(8 10)" d="M9 0h2v1h-2zM1 1h6v1h-6zM9 1h2v1h-2zM5 2h2v1h-2zM9 2h2v1h-2zM5 3h2v1h-2zM9 3h2v1h-2zM5 4h2v1h-2zM9 4h2v1h-2zM5 5h2v1h-2zM9 5h4v1h-4zM4 6h2v1h-2zM9 6h2v1h-2zM4 7h2v1h-2zM9 7h2v1h-2zM3 8h2v1h-2zM9 8h2v1h-2zM2 9h2v1h-2zM9 9h2v1h-2zM1 10h2v1h-2zM9 10h2v1h-2zM1 11h1v1h-1zM9 11h2v1h-2zM9 12h2v1h-2zM9 13h2v1h-2z"/>
+      <path transform="translate(22 10)" d="M9 0h2v1h-2zM1 1h6v1h-6zM9 1h2v1h-2zM5 2h2v1h-2zM9 2h2v1h-2zM5 3h2v1h-2zM9 3h4v1h-4zM1 4h6v1h-6zM9 4h2v1h-2zM1 5h2v1h-2zM9 5h2v1h-2zM1 6h2v1h-2zM9 6h2v1h-2zM1 7h7v1h-7zM9 7h2v1h-2zM5 8h2v1h-2zM5 9h2v1h-2zM4 10h4v1h-4zM3 11h2v1h-2zM7 11h2v1h-2zM1 12h3v1h-3zM8 12h3v1h-3zM1 13h1v1h-1zM10 13h1v1h-1z"/>
+      <path transform="translate(36 10)" d="M2 0h2v1h-2zM1 1h4v1h-4zM1 2h4v1h-4zM1 3h4v1h-4zM1 4h4v1h-4zM1 5h4v1h-4zM1 6h4v1h-4zM1 7h4v1h-4zM2 8h2v1h-2zM2 9h2v1h-2zM2 11h2v1h-2zM1 12h4v1h-4zM2 13h2v1h-2z"/>
+      <path transform="translate(51 10)" d="M10 0h2v1h-2zM1 1h8v1h-8zM10 1h2v1h-2zM2 2h2v1h-2zM6 2h2v1h-2zM10 2h2v1h-2zM2 3h2v1h-2zM6 3h2v1h-2zM10 3h2v1h-2zM2 4h2v1h-2zM6 4h2v1h-2zM10 4h2v1h-2zM2 5h2v1h-2zM6 5h2v1h-2zM10 5h2v1h-2zM2 6h2v1h-2zM6 6h2v1h-2zM10 6h2v1h-2zM2 7h2v1h-2zM6 7h2v1h-2zM10 7h2v1h-2zM2 8h2v1h-2zM6 8h2v1h-2zM10 8h2v1h-2zM2 9h2v1h-2zM6 9h2v1h-2zM10 9h2v1h-2zM1 10h8v1h-8zM10 10h2v1h-2zM10 11h2v1h-2zM10 12h2v1h-2zM10 13h2v1h-2z"/>
+      <path transform="translate(65 10)" d="M9 0h2v1h-2zM1 1h6v1h-6zM9 1h2v1h-2zM5 2h2v1h-2zM9 2h2v1h-2zM5 3h2v1h-2zM9 3h2v1h-2zM5 4h2v1h-2zM9 4h2v1h-2zM1 5h6v1h-6zM9 5h4v1h-4zM4 6h2v1h-2zM9 6h2v1h-2zM4 7h2v1h-2zM9 7h2v1h-2zM3 8h2v1h-2zM9 8h2v1h-2zM2 9h2v1h-2zM9 9h2v1h-2zM1 10h2v1h-2zM9 10h2v1h-2zM1 11h1v1h-1zM9 11h2v1h-2zM9 12h2v1h-2zM9 13h2v1h-2z"/>
+      <path transform="translate(79 10)" d="M4 0h5v1h-5zM1 2h11v1h-11zM5 3h3v1h-3zM4 4h5v1h-5zM3 5h2v1h-2zM8 5h2v1h-2zM1 6h3v1h-3zM9 6h3v1h-3zM1 7h1v1h-1zM11 7h1v1h-1zM0 9h13v1h-13zM3 10h2v1h-2zM8 10h2v1h-2zM3 11h2v1h-2zM8 11h2v1h-2zM3 12h2v1h-2zM8 12h2v1h-2zM3 13h2v1h-2zM8 13h2v1h-2z"/>
+      <path transform="translate(93 10)" d="M2 0h2v1h-2zM1 1h4v1h-4zM1 2h4v1h-4zM1 3h4v1h-4zM1 4h4v1h-4zM1 5h4v1h-4zM1 6h4v1h-4zM1 7h4v1h-4zM2 8h2v1h-2zM2 9h2v1h-2zM2 11h2v1h-2zM1 12h4v1h-4zM2 13h2v1h-2z"/>
+      </g>
+    </svg>
+  </div>
+  <div class="ink" hidden><svg viewBox="-36 -24 720 172" role="img" aria-label="Bettle Start!" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="inkGold" x1="0" x2=".04" y1=".14" y2="1">
+      <stop stop-color="#fffde1"/><stop offset=".53" stop-color="#ffe391"/><stop offset=".84" stop-color="#ffa434"/><stop offset="1" stop-color="#f77624"/>
+    </linearGradient>
+    <path id="startE" fill-rule="evenodd" d="M46 75Q23 96 19 78C46 71 59 45 43 38C23 30 -1 56 3 81Q9 112 49 87L58 74 43 83 51 74ZM19 68Q22 52 37 48Q38 57 19 68"/>
+    <path id="startT" d="M22 19L43 11 35 41 58 37 52 44 55 46 32 54Q21 97 42 79L51 72Q44 96 21 99C3 98 7 74 12 57L-3 58 1 54 -5 53 1 45 16 43Z"/>
+  </defs>
+  <path fill="#160f12" d="M-16 78L67 38 29 43 402 12 284 28 663 3 603 19 673 17 622 38 669 35 614 60 637 58 558 85 652 78 412 113 260 113 81 135 127 117 -21 123 24 108 -31 106 56 89Z"/>
+  <path fill="#9d2015" d="M-2 116Q224 73 653 78L621 85 658 84 558 95 578 97Q264 98 45 132L74 120 5 132 49 116Z"/>
+  <g fill="url(#inkGold)" transform="translate(30 3) skewX(-13)" stroke="#241213" stroke-width="3" stroke-linejoin="round" paint-order="stroke fill">
+    <path fill-rule="evenodd" d="M-9 23Q31 -2 58 6C82 16 69 37 45 48C94 63 41 104 6 100L-3 88 3 84 12 31 -4 35 5 29ZM31 24L24 48Q56 31 51 19Q43 17 31 24ZM23 59L17 85Q47 77 47 64Q44 56 23 59"/>
+    <use href="#startE" x="64"/><use href="#startT" x="119"/><use href="#startT" x="163" y="-4"/>
+    <path d="M219 8L241 1 223 78 230 75 236 70Q227 100 211 97L203 92 203 80Z"/>
+    <use href="#startE" x="233" y="-2"/>
+    <path d="M386 20L369 35 376 19C360 16 332 31 336 39Q340 44 364 51C406 64 361 104 323 102Q301 99 304 84L323 72 318 84C327 90 359 76 359 68Q354 63 333 58C294 47 334 4 371 3Q391 1 386 20Z"/>
+    <use href="#startT" x="384"/><path fill-rule="evenodd" d="M474 39L491 32 482 77 495 68Q485 103 468 95L463 85Q435 110 428 85C425 61 458 23 474 39ZM466 50Q447 57 445 82Q461 77 466 50Z"/>
+    <path d="M501 40L520 33 516 56Q533 30 548 35L543 58Q532 48 512 74L508 94 487 101Z"/>
+    <use href="#startT" x="546" y="-5"/>
+    <path d="M628 5L653 -1 616 69 601 71 620 17 614 25ZM601 77L615 79 612 96 597 103 589 91Z"/>
+  </g>
+  <path fill="#ffdb70" d="M4 130Q340 96 532 105L448 109 491 110 285 114 298 116 64 131 138 121ZM638 22L666 4 650 19ZM31 92L4 101 29 88ZM0 111L3 105 10 105 7 109ZM600 116L579 117 597 113Z"/>
+  <path fill="#452117" d="M20 86L32 51 26 75ZM69 70L60 80 65 71ZM200 40L205 17 202 36ZM235 17L223 48 233 17ZM312 91L375 78 365 82ZM642 15L606 70 614 56Z"/>
+</svg></div>
+</div>
 <div id="deluge" hidden><span>하이드로펌프</span><strong></strong><b></b><i></i></div>
 <div id="sealKey" hidden><kbd>E</kbd><span role="meter" aria-label="장벽 충전" aria-valuemin="0" aria-valuemax="100"><i></i></span></div>
 <div id="ruler" aria-label="대기 자세의 정수리 높이 기준 눈금" hidden>
@@ -293,11 +383,6 @@ body:has(#deluge:not([hidden])) #filters{display:none}
     <div class="mouseHint"><span class="mouseEnter">시점 조작</span><kbd class="mouseEnter">클릭</kbd><span class="mouseExit">시점 해제</span><kbd class="mouseExit">Esc</kbd></div>
   </div>
 </div>
-<div id="filters" role="group" aria-label="3D 렌더링" hidden>
-  <a id="heroSwitch" href="?hero=blastoise">거북왕 플레이</a>
-  <button type="button" id="toon">카툰</button>
-  <button type="button" id="dots">도트</button>
-</div>
 <div id="pain"></div><div id="flash"></div><div id="veil"></div>
 <output id="banner"></output>
 <button id="again" type="button" hidden><kbd>Backspace</kbd>재대결</button>
@@ -305,25 +390,23 @@ body:has(#deluge:not([hidden])) #filters{display:none}
 <output id="paused" hidden>시간 정지　9 재개</output>
 <aside id="help" aria-label="옵션" hidden>
 <h2>옵션</h2>
-<div id="renderModes" role="group" aria-label="3D 캐릭터 표현" hidden>
-  <div class="caption"><span>3D 캐릭터 표현</span><kbd aria-label="표현 전환">F2</kbd></div>
-  <button type="button" data-render="classic">기존 3D</button>
-  <button type="button" data-render="cel">셀 셰이딩</button>
-</div>
+<details id="graphics" hidden>
+  <summary>
+    <svg aria-hidden="true" viewBox="0 0 18 16"><path fill="currentColor" fill-rule="evenodd" d="M1 0h16v1h1v10h-1v1h-7v2h4v2H4v-2h4v-2H1v-1H0V1h1Zm1 2v8h14V2Z"/></svg>
+    그래픽 설정
+  </summary>
+  <div id="filters">
+    <button type="button" id="toon" aria-pressed="true">카툰</button>
+    <button type="button" id="dots" aria-pressed="true">도트</button>
+  </div>
+  <button type="button" id="renderModes" aria-keyshortcuts="F2">
+    <span>3D 캐릭터 표현</span><kbd aria-hidden="true">F2</kbd><span class="mode"></span>
+    <svg viewBox="0 0 14 12" fill="currentColor" aria-hidden="true"><path d="M1 3h9V0l4 4-4 4V5H1zm12 6H4v3L0 8l4-4v3h9z"/></svg>
+  </button>
+</details>
 <div id="volumes">
   <label for="musicVolume">음악</label><input id="musicVolume" name="music" type="range" min="0" max="1" step="0.05">
   <label for="effectVolume">효과음</label><input id="effectVolume" name="effects" type="range" min="0" max="1" step="0.05">
-</div>
-<div id="animControls" title="라벨 클릭 시 기본값 초기화">
-  <label for="speed">게임 배속</label><input id="speed" type="range" min="0.1" max="2.0" step="0.05" value="1.0"><span id="speedVal">1.00×</span>
-  <div id="rates" role="group" aria-label="게임 배속 빠른 선택" title="게임 배속 빠른 선택">
-    <button type="button" data-speed="0.25">0.25×</button>
-    <button type="button" data-speed="0.5">0.5×</button>
-    <button type="button" data-speed="1">1×</button>
-    <button type="button" data-speed="2">2×</button>
-  </div>
-  <label for="animFps" id="animFpsLabel">초당 프레임</label><input id="animFps" type="range" min="6" max="60" step="1" value="24" aria-label="애니메이션 초당 프레임"><span id="animFpsVal">24 fps</span>
-  <label for="angleStep" id="angleStepLabel">각도 끊기</label><input id="angleStep" type="range" min="0" max="90" step="5" value="10" aria-label="각도별 끊기 (5도 간격)"><span id="angleStepVal">10°</span>
 </div>
 <section id="keys">
   <h3>조작</h3>
@@ -343,7 +426,6 @@ body:has(#deluge:not([hidden])) #filters{display:none}
 </section>
 <details id="drill">
 <summary>연습</summary>
-<div id="switcher"><a href="?hero=auto">피카츄</a><a href="?hero=blastoise">거북왕</a></div>
 <div id="heights" role="group" aria-label="카메라 고도"></div>
 <div id="training">
   <button type="button" id="hold" title="제자리에서 길게 눌러 충전">E · 기 모으기</button>

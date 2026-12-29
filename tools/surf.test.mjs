@@ -39,7 +39,7 @@ test('중거리 물대포 세 번 뒤 쌍포 봉쇄와 파도타기를 번갈아
   const {w,until}=setup();
   until(1);
   assert.equal(surfFrame(w),0);
-  assert.deepEqual([1.25,2.75,3.15,4.25].map(t=>waveRadius(w,t)),[1,9,9,1]);
+  assert.deepEqual([1.25,2.75,3.25,4.25].map(t=>waveRadius(w,t)),[1,9,9,1]);
 });
 test('나가는 파도와 역류는 한 번씩 막지만 남은 스태미나와 무관하게 중심 폭발은 관통한다',()=>{
   for(const hz of [10,30,60,144]){
@@ -58,23 +58,25 @@ test('나가는 파도와 역류는 한 번씩 막지만 남은 스태미나와 
     until(10.25);assert.ok(!w.surfShield&&!w.surfContact&&!w.contacts.length);
   }
 });
-test('꼬리와 새로 켠 배리어는 세 타를 모두 한 번씩 반사한다',()=>{
+test('왕복 파도만 패링 가능하고 중앙 폭발은 관통한다',()=>{
   for(const guard of [false,true]){
     const {p,w,boss,until}=setup();
     if(guard)p.combat.energy=30;
     for(const at of [2.7,4.7,8.1]){
       until(at);assert.ok(w.incoming(p));
-      if(guard)p.startGuard(0);else p.attemptParry();
-      assert.ok(!w.incoming(p));
+      const red=at===8.1;
+      if(red)assert.equal(w.parryLead(p),null);
+      if(guard)p.startGuard(0);else assert.equal(p.attemptParry(),!red);
+      assert.equal(w.incoming(p),red);
       until(at+.32);p.endGuard();
     }
     until(8.95);
-    assert.deepEqual(w.contacts,['parry','parry','parry']);
-    assert.equal(boss.totalDamage,3*returnDamage);
-    if(!guard)assert.equal(p.combat.energy,30);
+    assert.deepEqual(w.contacts,['parry','parry','hit']);
+    assert.equal(boss.totalDamage,2*returnDamage);
+    if(!guard)assert.equal(p.combat.energy,20);
   }
 });
-test('폭발의 실제 반경과 마지막 0.22초 패링 범위가 일치한다',()=>{
+test('폭발의 실제 반경과 마지막 0.22초 위험 범위가 일치한다',()=>{
   for(const r of [4.8,4.801]){
     const {p,w,until}=setup();
     p.combat.energy=50;

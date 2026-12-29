@@ -149,7 +149,7 @@ test('회전은 24개 각도를 두 번 순서대로 지나고 발차기 전에 
   }
 });
 
-test('네 타 모두 패링 가능하되, 유지한 배리어는 세 번만 막고 마지막 내려찍기에 뚫린다',()=>{
+test('첫 세 타만 패링 가능하고 마지막 내려찍기는 배리어와 패링을 모두 무시한다',()=>{
   for(const mode of ['guard','tail','block']){
     const {p,w,boss,until}=setup(1.5);
     if(mode!=='tail')p.combat.energy=50;
@@ -160,12 +160,13 @@ test('네 타 모두 패링 가능하되, 유지한 배리어는 세 번만 막�
         assert.equal(w.incoming(p),false);
         until(t-.21);
         assert.ok(w.incoming(p));
-        if(mode==='tail')p.attemptParry();
+        if(i===3)assert.equal(w.parryLead(p),null);
+        if(mode==='tail')assert.equal(p.attemptParry(),i!==3);
         else p.startGuard(0);
-        assert.equal(w.incoming(p),false);
+        assert.equal(w.incoming(p),i===3);
       }
       until(t+.04);
-      assert.equal(w.contacts[i],mode==='block'?(i===3?'hit':'block'):'parry');
+      assert.equal(w.contacts[i],i===3?'hit':mode==='block'?'block':'parry');
       if(mode==='block'&&i===3){
         assert.ok(!p.guarding&&p.hit);
         near(p.stamina,40.4);
@@ -173,8 +174,8 @@ test('네 타 모두 패링 가능하되, 유지한 배리어는 세 번만 막�
       if(mode==='guard')p.endGuard();
     }
     until(10.25);
-    assert.equal(boss.totalDamage,mode==='block'?0:returnDamage*4);
-    if(mode==='tail')near(p.combat.energy,40);
+    assert.equal(boss.totalDamage,mode==='block'?0:returnDamage*3);
+    if(mode==='tail')near(p.combat.energy,30);
   }
 });
 

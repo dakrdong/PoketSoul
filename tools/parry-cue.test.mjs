@@ -59,23 +59,23 @@ test('헛패링 재입력은 타이머를 초기화하거나 패링을 예약하
   until(6.5);
   assert.ok(p.parryReady);
 });
-test('금빛 직전과 첫 프레임을 구분하고 회피 키는 패링을 발동하지 않는다',()=>{
+test('중앙 펌프는 금빛 없이 회피만 허용하고 실패한 패링은 전기를 주지 않는다',()=>{
   for(const evade of [true,false]){
     const {p,w,until}=setup(6.25,'Hydro');
     until(5.779);
     assert.equal(w.parryLead(p),null);
     until(5.78);
-    assert.ok(Math.abs(w.parryLead(p)-.22)<1e-8);
+    assert.ok(w.incoming(p));assert.equal(w.parryLead(p),null);
     if(evade)p.dodge(new Set(['KeyW']),0);
-    else assert.ok(p.attemptParry());
+    else assert.ok(!p.attemptParry());
     assert.equal(w.parryLead(p),null);
     assert.equal(p.stamina,evade?80:100);
     until(6.1);
-    assert.equal(w.outcome,evade?'evade':'parry');
-    assert.equal(p.combat.energy,evade?0:10);
+    assert.equal(w.outcome,evade?'evade':'hit');
+    assert.equal(p.combat.energy,0);
   }
 });
-test('좌우 봉쇄를 각각 튕겨내도 중앙 펌프는 별도로 패링한다',()=>{
+test('좌우 봉쇄는 패링할 수 있지만 중앙 펌프는 관통한다',()=>{
   for(const side of [-1,1]){
     const {p,w,until}=setup(6.25,'Hydro');
     until(1.05);
@@ -89,15 +89,16 @@ test('좌우 봉쇄를 각각 튕겨내도 중앙 펌프는 별도로 패링한�
     assert.equal(w.curtainResult,'parry');
     p.position.x=0;
     until(5.9);
-    assert.ok(p.attemptParry());
+    assert.equal(w.parryLead(p),null);
+    assert.ok(!p.attemptParry());
     until(6.2);
-    assert.equal(w.outcome,'parry');
-    assert.equal(p.hp,100);
+    assert.equal(w.outcome,'hit');
+    assert.equal(p.combat.energy,10);
   }
 });
 test('어깨·낙탄 네 발·망치까지 한 타당 한 번씩 연속 패링한다',()=>{
   const {p,w,boss,until}=setup(10);
-  for(const at of [4,4.5,4.8,5.1,5.4,5.9]){
+  for(const at of [4,4.5,4.875,5.25,5.625,6.125]){
     until(at-.1);
     assert.ok(Math.abs(w.parryLead(p)-.1)<1e-8,at);
     assert.ok(p.attemptParry());

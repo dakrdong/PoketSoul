@@ -5,7 +5,7 @@ import {PNG} from 'pngjs';
 import {Player} from '../src/movement.js';
 import {Blastoise} from '../src/boss.js';
 import {PatternClock,blastoiseScore,compileScore} from '../src/boss-patterns.js';
-import {boxingArt,boxingFrame,jabHeight} from '../src/boxing.js';
+import {boxingArt,boxingFrame,jabHeight,lowAngle,lowArrival} from '../src/boxing.js';
 import {returnDamage} from '../src/water-cannon.js';
 import {frames,split,shoulderStart} from './autosprite/boxing-action.mjs';
 
@@ -28,6 +28,20 @@ function setup(kind,hz=60,gap=2.15){
   until(1);
   return {p,boss,w,until};
 }
+test('하단 꼬리의 밝은 선은 도는 방향과 무관하게 각 방위의 타격 시각을 지난다',()=>{
+  const {w,p,boss}=setup('roll');
+  for(const yaw of [-2.3,0,1.7]){
+    boss.yaw=yaw;
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12;
+      p.position.copy(boss.position);
+      p.position.x+=2*Math.sin(a);
+      p.position.z+=2*Math.cos(a);
+      const angle=yaw+lowAngle(w.boxing.low,lowArrival(w,p));
+      assert.ok(Math.cos(angle-a)>1-1e-9);
+    }
+  }
+});
 test('근접 진입 시 한 번만 분기를 뽑고 이동하거나 거리가 달라져도 박자를 유지한다',()=>{
   for(const kind of kinds){
     let calls=0;

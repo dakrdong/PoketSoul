@@ -1,3 +1,4 @@
+import {disc} from './strike-fx.js';
 import {clamp,water,gold,tau,star,ripple} from './pixel-stage.js';
 import {guardBreak,danger,brokenRim} from './guard-break.js';
 import {surfArt,surfFrame,waveRadius} from './surf.js';
@@ -43,17 +44,19 @@ function tide(stage,axis,w){
     const v=sin(13*a+6*t),q=sin(27*a-9*t),curl=.5+.5*sin(a*8+t*4);
     const foamWave=sin(51*a+14*t)*.5+.5;
     const h=(.78+.16*v+.10*q+.34*curl+(back?.16:0))*force;
-    const rr=r+.075*q;
+    // Keep the bright lip on the simulated radius. The folds and foam
+    // change sides on reversal, never spilling past the live edge.
+    const rr=r-flow*(.14+.06*q);
     const base=world(rr,.045);
     if(base.depth<1.55){last=null;continue;}
     const tail=world(Math.max(.2,rr-flow*(.97+.29*v)),.04);
     const mid=world(rr-flow*.38,(.38+.14*q)*h);
-    const lip=world(rr+(.18+.15*curl)*flow,h);
+    const lip=world(r,h);
     if(j%32===0&&j<count)stage.emit?.(lip.world,'water',.57*force,2.9+.5*r);
     const seam=world(rr+.09*flow,h*(.81-.28*foamWave));
     const trough=world(rr+.05*flow,h*(.28+.1*v+.1*q));
-    const toe=world(rr+(.4+.14*v)*flow,.06);
-    const wash=world(rr+(.57+.16*foamWave+.16*v)*flow,.03);
+    const toe=world(r,.06);
+    const wash=world(r-(.46+.12*foamWave+.14*v)*flow,.03);
     const now={tail,mid,lip,seam,trough,toe,wash};
     if(last){
       const face=stage.world?stage.over(lip.depth):base.depth<center.depth?near:far;
@@ -67,7 +70,7 @@ function tide(stage,axis,w){
       band(face,last.lip,lip,seam,last.seam,water[4]);
       band(face,last.toe,toe,wash,last.wash,water[3]);
       face.beam(last.toe.x,last.toe.y,toe.x,toe.y,width*(.55+foamWave),water[4]);
-      face.line(last.toe.x,last.toe.y,toe.x,toe.y,water[6]);
+      face.line(last.toe.x,last.toe.y,toe.x,toe.y,water[7]);
       if(v>-.3)face.line(last.trough.x,last.trough.y,trough.x,trough.y,water[3]);
       if(q>.2)face.line(last.wash.x,last.wash.y,wash.x,wash.y,water[5]);
       if(j%3===0){
@@ -85,7 +88,7 @@ function tide(stage,axis,w){
       }
       if(j%2===0){
         const u=(t*2.8+j*.38197)%1;
-        const speck=world(rr+flow*(.23+.56*u),h+(.29+.32*curl)*4*u*(1-u));
+        const speck=world(rr-flow*(.08+.56*u),h+(.29+.32*curl)*4*u*(1-u));
         (face.at?.(speck.depth)??face).circle(speck.x,speck.y,Math.max(.7,width*(1-u)*.91),water[j%3+5]);
         if(j%12===0)star(face,speck.x,speck.y,width*.9,water[7]);
       }
@@ -201,9 +204,12 @@ export function surfEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,j
     const r=waveRadius(w);
     cue(stage.local(axis,sin(a)*r,1.23,cos(a)*r));
   }
+  disc(stage,w.origin,s.blast,age,.46,danger);
   if(t>=s.gather&&age<0){
-    ring(stage,axis,s.blast,t,danger,true);
-    ring(stage,axis,Math.max(.28,s.blast*(-age)/(m.impact-s.gather)),t,water);
+    if(!stage.world||age<-.46){
+      ring(stage,axis,s.blast,t,danger,true);
+      ring(stage,axis,Math.max(.28,s.blast*(-age)/(m.impact-s.gather)),t,water);
+    }
     foamTrails(stage,axis,s.blast,t,true);
     if(visible){
       const core=stage.local(axis,0,.98,1.4);

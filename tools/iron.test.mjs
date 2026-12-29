@@ -119,22 +119,24 @@ test('등껍질에 맞고 2초 뒤 반격 돌진, 0.25초 뒤 충돌, 1초 뒤 �
     assert.ok(!w.ironShield&&!w.ironCaught&&!w.contacts.length);
   }
 });
-test('두 타 모두 꼬리 또는 정면 배리어로 한 번씩 패링할 수 있다',()=>{
+test('등껍질은 패링을 무시하고 이후 손 휘두르기는 패링 가능하다',()=>{
   for(const guard of [true,false]){
     const {p,w,boss,trigger,until}=setup();
     trigger();
     if(guard)p.combat.energy=25;
     for(const at of [4.05,5.05]){
       until(at);assert.ok(w.incoming(p));
-      if(guard)p.startGuard(0);else p.attemptParry();
-      assert.ok(!w.incoming(p));
+      const red=at===4.05;
+      if(red)assert.equal(w.parryLead(p),null);
+      if(guard)p.startGuard(0);else assert.equal(p.attemptParry(),!red);
+      assert.equal(w.incoming(p),red);
       until(at+.25);p.endGuard();
     }
-    until(5.85);assert.deepEqual(w.contacts,['parry','parry']);
-    assert.equal(boss.hits,2);
-    assert.equal(boss.totalDamage,2*returnDamage);
-    if(!guard)assert.equal(p.combat.energy,20);
-    assert.ok(!w.ironShield);
+    until(5.85);assert.deepEqual(w.contacts,['hit','parry']);
+    assert.equal(boss.hits,1);
+    assert.equal(boss.totalDamage,returnDamage);
+    if(!guard)assert.equal(p.combat.energy,10);
+    assert.equal(!!w.ironShield,guard);
   }
 });
 test('연속 할퀴기를 막아도 반격이 두 번 예약되거나 전력과 마비가 쌓이지 않는다',()=>{

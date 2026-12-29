@@ -1,5 +1,11 @@
+import {disc,edge,rim,amethyst,strikeFlash} from './strike-fx.js';
+import {fortressEffects} from './fortress-fx.js';
+import {rushHalfWidth,rushContact} from './gmax.js';
+import {radialFront} from './gmax-fire.js';
+import {artilleryCue} from './gmax-fire-fx.js';
 import {boxingEffects} from './boxing-fx.js';
 import {waterVolley,floorWash} from './water-motion.js';
+import {surfacePoint} from './contact.js';
 import {parryGlint} from './parry-cue.js';
 import {delugeEffects} from './deluge-fx.js';
 import {shellEffects} from './shell-fx.js';
@@ -9,7 +15,7 @@ import {surfEffects} from './surf-fx.js';
 import art from '../sprites/companion/tripo/water.json';
 import body from '../sprites/companion/tripo/atlas.json';
 import volleyArt from '../sprites/companion/tripo/barrage.json';
-import {returnTime,rainRadius,slamRadius} from './water-cannon.js';
+import {returnTime,rainRadius,slamRadius,splashRadius,rushRadius} from './water-cannon.js';
 import {groundArc,water as blue,gold,earth,tau,star,ripple,clamp} from './pixel-stage.js';
 import {hammerArt,hammerFrame} from './hammer.js';
 import {marchArt,marchFrame} from './march.js';
@@ -163,10 +169,11 @@ function hammer(stage,w,foot,dot,dir,pitch,fist,cue){
   const {project}=stage,t=w.slamTime,i=hammerFrame(w);
   if(i<0)return;
   const hand=fist?socket(stage,foot,fist.palm):sockets(foot,dot,i,dir,pitch,hammerArt)[0];
-  if(t>=0&&t<.23)groundArc(stage,w.slamAim,slamRadius,blue[6],2);
+  disc(stage,w.slamAim,slamRadius,t,.45);
+  if(!stage.world&&t>=0&&t<.23)groundArc(stage,w.slamAim,slamRadius,blue[6],2);
   const at=project(w.slamAim,.03),r=at.scale*slamRadius;
   if(t<0){
-    if(t>-.58)targetRing(stage.ground,at,r,-t,!!cue);
+    if(!stage.world&&t>-.58)targetRing(stage.ground,at,r,-t,!!cue);
     const p=stage.skin(hand);
     const charge=clamp((t+1.65)/1.4);
     const radius=dot*(9+charge*15);
@@ -247,6 +254,7 @@ function barrage(stage,w,foot,dot,dir,pitch,cue,visible,az,fist){
       gather(stage.skin(port),port,dot*(5+charge*14),t,charge>.91,i*2-1);
     }
   }
+  if(t>=move.release)disc(stage,w.aim,rushRadius,impact,.31);
   const focus=project(w.aim,.57);
   const shoulder=phase==='rush'&&fist?project(fist.shoulder):
     stage.world?stage.local(w.boss,-.82,1.76,1.12):{x:foot.x-40*dot,y:foot.y-88*dot};
@@ -262,6 +270,10 @@ function barrage(stage,w,foot,dot,dir,pitch,cue,visible,az,fist){
         if(a.depth>.4&&b.depth>.4)stage.over(a.depth).along(a,b).beam(a.x,a.y,b.x,b.y,dot*(2+j%3),warn?gold[5]:blue[4+j%3]);
       }else stage.ground.beam(x,y,x-s*dot*9,y+dot*19,dot*(2+j%3),warn?gold[5]:blue[4+j%3]);
     }
+    if(stage.world&&fist){
+      const hub={position:fist.shoulder,yaw:w.boss.yaw};
+      rim(stage,hub,.48,fist.shoulder.y,1.44,.135,clamp(1+impact/.42));
+    }
     cue?.(shoulder);
   }
   if(impact>=0)splash(stage.over(focus.depth),focus,unit*25,impact/.36,['block','parry'].includes(w.outcome)?gold:blue);
@@ -270,12 +282,14 @@ function barrage(stage,w,foot,dot,dir,pitch,cue,visible,az,fist){
   for(const shot of w.shells){
     const {aim,launch,landing,side,result}=shot;
     const age=t-launch,left=landing-t;
+    disc(stage,aim,rainRadius,-left,.275);
     const at=project(aim,.03);
     if(at.depth<.4)continue;
     const r=rainRadius*at.scale;
     if(left>0&&!marked.some(v=>v.distanceToSquared(aim)<.16)){
       marked.push(aim);
-      targetRing(stage.ground,at,r,left);
+      if(!stage.world)targetRing(stage.ground,at,r,left);
+      else if(left>.275)rim(stage,{position:aim,yaw:0},rainRadius,.055,Math.PI,.048,.44);
     }
     if(age<.42){
       // After discharge only the camera can move the launch point on screen.
@@ -323,18 +337,36 @@ export function waterEffects(stage,calm=false){
     const pos=w.boss.position,foot=project(pos,0),depth=project(pos,.97).depth;
     const visible=depth>.5&&(stage.world||cover<=.7);
     const dot=w.scale*unit*6.32/Math.max(2,depth);
+    const rebound=move.effect==='water'&&w.parry==='tail'&&w.outcome==='parry';
+    if(!rebound&&!w.strike?.answer)strikeFlash(stage,w);
     if(w.growing)return;
+    if(move.fortress)return fortressEffects(stage,w,player,cue,fist,foot,dot);
     if(w.artillery){
+      if(stage.world&&w.fire&&w.ports&&move.id!=='radial'){
+        artilleryCue(stage,w,player,cue);
+        return;
+      }
       if(cue&&w.ports){
-        // The central bore may turn away during the radial. Place its gold
-        // signal on the approaching side of the rotating shell.
-        const tip=move.id==='radial'?w.ports.reduce((a,b)=>
-          a.tip.distanceToSquared(player.position)<b.tip.distanceToSquared(player.position)?a:b).tip:w.ports[0].tip;
-        cue(stage.project(tip),1.09);
+        if(move.id==='radial'){
+          // Do not jump between spinning ports during a single parry window.
+          const front=radialFront(w);
+          const dx=player.position.x-pos.x,dz=player.position.z-pos.z;
+          const f=(front?.radius??0)/Math.max(.001,Math.hypot(dx,dz));
+          cue(project({x:pos.x+dx*f,z:pos.z+dz*f},.41),.85);
+        }else cue(project(w.ports[0].tip),1.09);
       }
       return;
     }
     if(w.rushing){
+      if(stage.world&&w.lane&&!w.lane.hit){
+        const lane=w.lane,run=clamp(1+(t-lane.go)/.23);
+        const half=Math.asin(rushHalfWidth/rushContact);
+        rim(stage,w.boss,rushContact,.46,half,.22,run,amethyst);
+        for(const side of [-1,1]){
+          const r=side*rushHalfWidth;
+          edge(stage,stage.local(w.boss,r,.12,-.27),stage.local(w.boss,r,.46,rushContact*Math.cos(half)),.098,amethyst,run);
+        }
+      }
       if(cue){
         const p=fist?stage.project(fist.shoulder):stage.local(w.boss,-.86,2.59,1.7);
         cue(p,1.14);
@@ -380,10 +412,21 @@ export function waterEffects(stage,calm=false){
     if(aim.depth<.35)return;
     const hit=-w.remaining,size=Math.max(4*unit,Math.min(9*unit,14*dot));
     const counter=w.outcome==='parry',shield=counter||w.outcome==='block';
-    if(hit<0)targetRing(stage.ground,ground,ground.scale*.94,-hit,!!cue);
+    if(!rebound)disc(stage,w.aim,splashRadius,hit,move.impact-move.release);
+    if(!stage.world&&hit<0)targetRing(stage.ground,ground,ground.scale*splashRadius,-hit,!!cue);
     if(visible&&(hit<0||(!counter&&hit<.15))){
       const u=(t-move.release)/(move.impact-move.release);
       ports.forEach((port,i)=>jet(stage.over(aim.depth),port,aim,size,t,(i*2-1)*(stage.world?1:Math.sign(ports[1].x-ports[0].x)),u,hit/.15,blue,cue));
+    }
+    if(rebound){
+      // Leave the ends to the two real-time bursts. A short pulse runs
+      // between them on the same clock as the reflected damage.
+      if(visible&&hit<returnTime){
+        const u=hit/returnTime,origin=project(w.strike,.56);
+        const center=project(surfacePoint(w.aim,w.boss,1.96));
+        jet(stage.over(origin.depth),origin,center,size*.93,t,1,u,u-.36,gold,false);
+      }
+      return;
     }
     if(counter&&visible){
       const u=hit/returnTime,center=stage.world?project(pos,1.96):{x:foot.x,y:foot.y-90*dot,depth};

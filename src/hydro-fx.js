@@ -1,3 +1,4 @@
+import {edge} from './strike-fx.js';
 import {clamp,water,gold,earth,tau,star,ripple} from './pixel-stage.js';
 import {danger,guardBreak,brokenRim} from './guard-break.js';
 import {hydroArt,hydroFrame,hydroRange,curtainX,jetRadius,pumpRadius,jetEnd,jetStart} from './hydro.js';
@@ -6,6 +7,20 @@ const {sin,cos}=Math;
 function lane(stage,axis,w,side){
   const floor=stage.ground,r=side?jetRadius:pumpRadius,c=side?water:danger;
   const offset=z=>side?side*curtainX(w,z):0;
+  const {time:t,move:m}=w.clock;
+  const live=side?t>=w.hydro.open:t>=m.impact;
+  if(stage.world&&live){
+    // The whole lane is active immediately, not just the foam at its end.
+    const pulse=side?.74:.85+.15*Math.cos(21*t);
+    for(const sign of [-1,1]){
+      const pt=z=>stage.local(axis,offset(z)+sign*r,.105,z);
+      for(let i=0;i<8;i++){
+        const z=jetStart+(jetEnd-jetStart)*i/8;
+        edge(stage,pt(z),pt(z+(jetEnd-jetStart)/8),side?.095:.158,c,pulse);
+      }
+    }
+    return;
+  }
   for(const edge of [-1,1]){
     let last;
     for(let j=0;j<=24;j++){
@@ -124,9 +139,14 @@ export function hydroEffects(stage,w,foot,dot,dir,pitch,player,visible,{sockets,
   const mouth=fist?stage.project(fist.mouth):ports[5];
   const burst=t-move.impact,parried=w.outcome==='parry';
   if(t<close){
-    if(cue)cue(project(player.position,.94));
+    if(cue){
+      const dx=player.position.x-w.origin.x,dz=player.position.z-w.origin.z;
+      const z=dx*sin(axis.yaw)+dz*cos(axis.yaw);
+      const side=Math.sign(dx*cos(axis.yaw)-dz*sin(axis.yaw));
+      cue(stage.local(axis,side*curtainX(w,z),.68,z),.82);
+    }
     for(const s of [-1,1]){
-      if(w.cutStreams.has(s))continue;
+      if(w.cutStreams.has(s)&&!(w.answer?.curtain&&w.answer.side===s&&t<w.answer.at))continue;
       const port=ports[s<0?0:1];
       if(t>open-.2)lane(stage,axis,w,s);
       if(t<open){

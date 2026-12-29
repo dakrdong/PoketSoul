@@ -1,3 +1,4 @@
+import {markStrike} from './boss-contact.js';
 import {bossTravel} from './giant-arena.js';
 import {boxingContains} from './turtle-contact.js';
 import {MathUtils} from 'three';
@@ -68,6 +69,9 @@ const blows={
 export function boxingSocket(event){return blows[event].socket;}
 // Turn once about the planted boss, starting at its back. Keep the seam
 // on the rear ray, so the front, flanks and rear get distinct contact times.
+export function lowAngle({start,end},time){
+  return 2*Math.PI*((time-start)/(end-start)-.5);
+}
 export function lowArrival(w,player){
   const {start,end}=w.boxing.low;
   const delta=Math.atan2(player.position.x-w.boss.position.x,player.position.z-w.boss.position.z)-w.boss.yaw;
@@ -118,6 +122,8 @@ export function boxingHit(w,player,i,damage){
       w.boss.yaw+Math.PI;
     player.startHit(!!b.light,b.harm);
   }
+  if(event!=='jab'&&event!=='low'||w.outcome==='parry'&&w.answer)
+    markStrike(w,player,w.outcome,event==='low'?.27:event==='tail'?.48:event==='jab'?.8:.75);
   w.contacts.push(w.outcome);
   w.aim.copy(player.position);
 }

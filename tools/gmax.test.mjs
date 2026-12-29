@@ -5,13 +5,14 @@ import {DataTexture,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {Player} from '../src/movement.js';
 import {Blastoise,bossCamera,lockOffset} from '../src/boss.js';
-import {arsenal,salvoLimit,salvoReady,sightLine,sweepReach} from '../src/gmax-fire.js';
+import {arsenal,salvoLimit,salvoReady,sightLine,sweepReach,radialFront} from '../src/gmax-fire.js';
 import {cueSheet} from '../src/cue-sheet.js';
 import {arenaRadius,coverStones,between,runway,expanded} from '../src/giant-arena.js';
 import {growth,stampede,giantPose} from '../src/gmax.js';
 import {bindGiant,crownSpan,poseGiant,swapTime} from '../src/gmax-rig.js';
 import {createPosePlayer} from '../src/actionmesh-playback.js';
 import {bossScale} from '../src/turtle-aim.js';
+import {fortressMoves,phaseHealth,footprint} from '../src/fortress.js';
 const dt=1/60,keys=new Set();
 function encounter(){
   const p=new Player(undefined,{strafe:true,faceSprint:true});
@@ -41,10 +42,11 @@ test('20% 진입은 한 번만, 진행 중인 포탄과 문장을 거두고 무�
   assert.equal(b.hp,640);
   for(let i=0;i<270;i++)step();
   assert.equal(w.scale,2);
+  assert.equal(b.hp,phaseHealth);assert.equal(b.maxHp,1600);
   assert.equal(w.clock.move,stampede);
   for(let i=0;i<100;i++){
     w.mind.random=()=>i*.01;
-    assert.ok(['stampede','boxing','iron','salvo','radial','laser'].includes(w.mind.choose(i%15)));
+    assert.ok(['stampede','boxing','iron','salvo','radial','laser',...Object.keys(fortressMoves)].includes(w.mind.choose(i%15)));
   }
   w.think();assert.equal(w.giant,false);
 });
@@ -171,6 +173,41 @@ test('타격한 쪽만 떨리고 0.245초 뒤 복귀, 조준 반대쪽은 그대
   }
 });
 
+test('새 자세의 지면 높이, 첫 두 걸음 및 접촉 순간의 손·박치기 위치를 실제 스킨으로 대조한다',()=>{
+  const parent=giant.parent,old=parent.scale.clone(),q=new Vector3();
+  parent.scale.setScalar(2*bossScale*giant.userData.ratio);
+  try{
+    for(const id of Object.keys(fortressMoves)){
+      const {w,p}=encounter();
+      w.mind.giant=w.mind.awake=true;
+      p.position.z=id==='gauntlet'?3.2:id==='march'?4.25:7;
+      w.mind.take(id);w.clock.time=-.01;w.advance(p,.02);
+      const {arms,head,legs}=giant.userData.joints;
+      const sample=t=>{w.clock.time=t;poseGiant(giant,w,{clip:'idle',u:0},t);};
+      if(id==='march'){
+        for(const [t,leg] of [[1.27,1],[1.77,0],[2.27,1],[3.18,0]]){
+          sample(t);assert.ok(legs[leg].position.y-legs[1-leg].position.y>.08);
+        }
+      }
+      for(const {i,at} of w.clock.move.beats){
+        sample(at);
+        let low=Infinity;
+        for(let j=0;j<giant.geometry.attributes.position.count;j++)
+          low=Math.min(low,giant.getVertexPosition(j,q).y);
+        assert.ok(Math.abs(low)<.00001,id+' '+i+' '+low);
+        if(id==='gauntlet'&&i<2||id==='march'&&i>=4){
+          const {position}=footprint(w,i);
+          const face=id==='march'&&i===5;
+          if(face)q.set(0,-.038,.123).applyMatrix4(head.matrixWorld);
+          else q.set(i===1?-.159:.159,-.156,.187).applyMatrix4(arms[i===1?0:1].matrixWorld);
+          assert.ok(q.y<(face?2:.4));
+          assert.ok(q.setY(0).distanceTo(position)<(face?.4:.08));
+        }
+      }
+    }
+  }finally{parent.scale.copy(old);}
+});
+
 function drill(id,gap=6){
   const s=encounter(),{p,w,b}=s;
   w.mind.giant=w.mind.enraged=true;
@@ -192,7 +229,32 @@ test('사격은 거대형에서만 선택하고 일반형의 물 공격과 섞�
       seen.add(w.mind.choose(2.1));
     }
     for(const id in arsenal)assert.equal(seen.has(id),giant);
-    if(giant)for(const id of seen)assert.ok(arsenal[id]||['stampede','boxing','iron'].includes(id));
+    if(giant)for(const id of seen)assert.ok(arsenal[id]||fortressMoves[id]||['stampede','boxing','iron'].includes(id));
+  }
+});
+test('전방위 파문은 세 번 모두 실제 거리에서 판정과 만나고 피격 후에는 플레이어를 따라가지 않는다',()=>{
+  for(const gap of [3,5,7,15,18]){
+    const {w,p,b,step}=drill('radial');
+    p.position.set(gap*Math.sin(.28),0,gap*Math.cos(.28));
+    assert.equal(between(b.position,p.position),null);
+    for(const {at,i} of arsenal.radial.markers){
+      while(w.clock.time<at-.09)step();
+      assert.equal(w.contacts.length,i);
+      // Earlier bursts can push the player away from the initial spawn.
+      const actual=p.position.distanceTo(b.position);
+      assert.ok(radialFront(w).radius<actual);
+      while(w.contacts.length===i&&w.clock.time<at+.05)step();
+      assert.equal(w.contacts[i],'hit');
+      const atBeat=radialFront({boss:b,fire:w.fire,clock:{move:w.clock.move,time:at}});
+      assert.ok(Math.abs(atBeat.radius-actual)<1e-6);
+      const after=radialFront(w);
+      assert.equal(after.i,i);
+      assert.ok(after.radius>=actual-1e-6);
+      p.position.x+=1;
+      sightLine(w,p);
+      assert.deepEqual(radialFront(w),after);
+      p.position.x-=1;
+    }
   }
 });
 for(const id of ['salvo','radial']){
@@ -254,7 +316,11 @@ test('주포는 정확히 3초 뒤에 조준을 고정하고 바닥을 한 번 �
     while(w.clock.time<m.stop){
       if(!w.contacts.length&&w.incoming(p)){
         assert.equal(w.deflect(p,true),false);
-        if(choice==='parry')assert.ok(w.deflect(p));
+        assert.equal(w.parryLead(p),null);
+        if(choice==='parry'){
+          assert.equal(w.deflect(p,false,.1),false);
+          if(p.parryReady)assert.equal(p.attemptParry(),false);
+        }
         if(choice==='evade'&&!p.roll)p.dodge(new Set(['KeyW']),Math.PI*.5);
       }
       step();
@@ -262,8 +328,10 @@ test('주포는 정확히 3초 뒤에 조준을 고정하고 바닥을 한 번 �
       assert.ok(sweepReach(w)>=last);
       last=sweepReach(w);
     }
-    assert.deepEqual(w.contacts,[choice]);
-    assert.equal(p.hp,choice==='hit'?60:100);
+    const result=choice==='parry'?'hit':choice;
+    assert.deepEqual(w.contacts,[result]);
+    assert.equal(p.hp,result==='hit'?60:100);
+    assert.equal(p.combat.energy,0);
   }
 });
 test('16개 포구의 사격 방향은 포신 축과 일치하며 회전 중에는 360도로 퍼진다',()=>{

@@ -1,3 +1,4 @@
+import {rim,edge as glowLine} from './strike-fx.js';
 import {clamp,ramp,gold,water,earth,tau,groundArc} from './pixel-stage.js';
 import {breakOnWall,floorWash} from './water-motion.js';
 import {wallHalf,wallDepth,sealReach,chargeSeconds,wallSeconds} from './deluge.js';
@@ -140,6 +141,21 @@ export function delugeEffects(stage,w,foot,dot,dir,pitch,player,{sockets,fist,ga
     .map(p=>({...p,depth:foot.depth-p.near/45,scale:foot.scale}));
   const mouth=fist?stage.project(fist.mouth):ports[5];
   const end=f.hitPoint,src=fist?.mouth??w.boss.position.clone().setY(2.8);
+  // Bracket only the actual end of the beam. A wall takes the pressure
+  // in its own plane, leaving the protected side clear.
+  if(stage.world&&age>-.65){
+    const c=f.covered?safe:rune,k=clamp(1+age/.65);
+    if(f.covered){
+      const {right}=f.wall;
+      for(const side of [-1,1]){
+        const pole=y=>stage.project({x:end.x+side*.68*right.x,z:end.z+side*.68*right.z},y);
+        glowLine(stage,pole(.38),pole(.38+1.9*k),.093,safe,k);
+      }
+    }else{
+      const r=age<0?1.65-k:.65+.07*sin(age*15);
+      rim(stage,{position:end,yaw:0},r,.08,Math.PI,.16,k,c);
+    }
+  }
   if(age<0){
     if(!f.covered)guide(stage,f,player);
     const u=t/f.impact,c=f.covered?safe:rune,target=stage.project(end);
@@ -148,7 +164,7 @@ export function delugeEffects(stage,w,foot,dot,dir,pitch,player,{sockets,fist,ga
       edge(stage.stream,mouth,target,3*stage.unit,c[1]);
       edge(stage.stream,mouth,target,1.5*stage.unit,c[f.covered?5:4]);
     }
-    groundArc(stage,player.position,.88,c[5],2);
+    if(!stage.world||age<-.65)groundArc(stage,player.position,.88,c[5],2);
     for(let i=0;i<10;i++){
       if(i>=10*(1-u))break;
       groundArc(stage,w.boss.position,2.6,c[4],2,i*tau/10,.27);

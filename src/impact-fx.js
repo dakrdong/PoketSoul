@@ -1,6 +1,9 @@
 // Contact effects for the duel, drawn with the same dot painter as the rest
 // of the field. Everything is anchored in world space and driven by events.
 import {spatialImpact} from './strike-geometry.js';
+import {returnSpray} from './water-motion.js';
+import {responsePoint} from './parry-feedback.js';
+import {amethyst} from './strike-fx.js';
 import {Vector3} from 'three';
 import {gold,ice,fever,water,earth,ramp,ripple,streak,star,tau,clamp} from './pixel-stage.js';
 import {rng} from '../vendor/pixelfx/src/core/index.js';
@@ -15,10 +18,48 @@ const blows={
   power1:[1.05,.84,.75],power2:[1.1,1.25,.05],power3:[1.3,1.45,0],atk_heavy:[1.35,1.15,0],counter:[1.35,.8,.4]
 };
 const easeOut=u=>1-(1-u)**3;
+const returnInk={orb:gold,jab:gold,sweep:gold,heavy:fever,drop:water,wave:water,bullet:amethyst,beam:amethyst};
+
+// A short, travelling pair of tapering strokes. The tail stays at the
+// resolved contact while the head follows the near side of a moving shell.
+function riposte(stage,e,boss,u,hand){
+  const {profile,at,c}=e,end=responsePoint(boss,at,profile,hand);
+  const dx=end.x-at.x,dz=end.z-at.z,d=Math.max(.1,Math.hypot(dx,dz));
+  const head=1-(1-u)**1.35,tail=Math.max(0,head-.54);
+  const split=profile.kind==='beam'||profile.kind==='wave';
+  for(const hand of split?[-1,1]:[profile.side]){
+    let prev;
+    for(let i=0;i<=9;i++){
+      const f=tail+(head-tail)*i/9;
+      const bow=hand*sin(f*PI)*(profile.low?.53:split?.40:.21)*profile.size;
+      const q=stage.project({x:at.x+dx*f+dz/d*bow,z:at.z+dz*f-dx/d*bow,
+        y:at.y+(end.y-at.y)*f+sin(f*PI)*(profile.low?.06:.26)});
+      if(prev&&Math.min(prev.depth,q.depth)>.4){
+        const pen=stage.over(q.depth),width=q.scale*(.015+.068*(i/9)**2)*profile.size;
+        streak(pen,prev,q,width,c);
+        if(i===9)star(pen,q.x,q.y,Math.max(1,width*1.1),gold[7]);
+      }
+      prev=q;
+    }
+  }
+}
 
 export function impactEffects(stage){
   const live=[],motes=[],R=rng(9,41);
-  let seed=1,yaw=0;
+  let seed=1,yaw=0,primed=null;
+  const tip=new Vector3();
+  // A narrow fan follows the outbound velocity. The returning shell hit
+  // throws cooler droplets out to either side with a slower fall.
+  function spray(at,angle,back){
+    const n=stage.calm?5:back?17:8;
+    for(let i=0;i<n&&motes.length<190;i++){
+      const side=i%2?1:-1,a=angle+side*R.range(.48,1.42);
+      const speed=R.range(2.9,back?5.7:7.8);
+      const v=new Vector3(sin(a)*speed,R.range(.55,back?4.1:3.1),cos(a)*speed);
+      motes.push({at:at.clone(),v,age:0,life:R.range(.17,back?.51:.30),size:R.range(.028,.076),
+        c:back?water:gold,gravity:back?17:8,trail:true});
+    }
+  }
   // `skin` marks a blow on the boss itself. It has to show on the body.
   const spawn=(type,at,life,more)=>{if(live.length<40)live.push({type,at:at.clone(),age:0,life,yaw,seed:seed++,...more});};
   function shards(at,n,{speed=3,up=2.2,c=gold,size=.05,life=.42,gravity=9}={}){
@@ -110,11 +151,19 @@ export function impactEffects(stage){
     shards(at,18,{speed:4.2,up:3.4,c:earth,size:.085,life:.55});
   };
   return {
-    clear(){live.length=motes.length=0;},
-    react(events,player,boss){
+    clear(){live.length=motes.length=0;primed=null;},
+    react(events,player,boss,hand){
       yaw=player.yaw;
       for(const e of events)switch(e.type){
         case 'strike':{
+          if(e.waterReturn){
+            const dir=boss.kick+PI;
+            spawn('flare',e.point,.19,{skin:true,size:.85,c:water,angle:.24,rays:9,yaw:dir+PI});
+            if(stage.world)spawn('returnSpray',e.point,.42,{yaw:dir});
+            else spawn('ring',e.point,.24,{skin:true,size:.82,c:ice,yaw:dir+PI});
+            spray(e.point,dir,true);
+            break;
+          }
           // The boxing controller already spawns the burst at the knuckles.
           if(e.punch)break;
           const [y,size,angle]=blows[e.action]??blows.atk1,k=e.target.isBoss?1:.62;
@@ -130,7 +179,47 @@ export function impactEffects(stage){
           shards(at,big?18:7,{speed:big?4.6:2.8,c,size:big?.07:.048});
           break;
         }
+        case 'tailCharge':
+          primed={player,age:0,life:e.lead,seed:seed++,profile:e.profile};
+          break;
+        case 'recoil':{
+          const {profile,start}=e,{kind,low,side,giant}=profile;
+          const point=hand?responsePoint(boss,start,profile,hand):e.point;
+          const scale=profile.size*(giant?1.46:1)*(stage.calm?.71:1);
+          const dir=Math.atan2(point.x-start.x,point.z-start.z),c=returnInk[kind];
+          spawn('glint',point,.144,{profile,start,c,size:scale});
+          spawn('flare',point,.17,{skin:true,c,size:.81*scale,angle:side*.35,rays:scale>1?10:7,yaw:dir});
+          if(kind==='wave'||kind==='drop'){
+            if(stage.world&&kind==='wave')spawn('returnSpray',point,.36,{yaw:dir+PI});
+            spray(point,dir+PI,true);
+          }else if(kind==='sweep'){
+            spawn('slash',point,.16,{skin:true,c,size:scale,angle:side*(low?.14:.56),bend:side,yaw:dir});
+          }else if(kind==='heavy'||kind==='beam'){
+            spawn('ring',point,.21,{skin:true,c,size:.87*scale,yaw:dir});
+          }
+          if(c!==water)shards(point,stage.calm?3:Math.ceil(8*scale),{c,speed:4.1,up:2.2,life:.22});
+          break;
+        }
         case 'parry':{
+          primed=null;
+          if(e.reflection){
+            const a=e.reflection,at=new Vector3(a.x,a.y,a.z);
+            const angle=Math.atan2(boss.position.x-at.x,boss.position.z-at.z);
+            if(e.profile){
+              const {kind,size,side,low,giant,delay}=e.profile;
+              const k=size*(stage.calm?.7:1)*(giant?1.21:1);
+              spawn('cross',at,.116,{size:k,c:gold,bias:giant?.45:.27});
+              if(kind==='sweep')spawn('slash',at,.148,{size:1.33*k,c:gold,yaw:angle,angle:side*(low?.15:.49),bend:-side});
+              else if(kind!=='jab')spawn('ring',at,.165,{size:.96*k,c:gold,yaw:angle});
+              if(!stage.calm&&kind!=='orb')spawn('riposte',at,delay,{profile:e.profile,c:returnInk[kind]});
+              spray(at,angle,false);
+              break;
+            }
+            spawn('cross',at,.115,{size:stage.calm?.63:.98,c:gold});
+            spawn('ring',at,.18,{size:.94,c:gold,yaw:angle});
+            spray(at,angle,false);
+            break;
+          }
           const at=player.position.clone().setY(.67+player.height);
           if(boss){
             const delta=boss.position.clone().sub(player.position);
@@ -191,7 +280,29 @@ export function impactEffects(stage){
       }
     },
     // dt is real time, so sparks keep flying while a blow holds the scene.
-    draw(dt,boss,pitch){
+    draw(dt,boss,pitch,tailTip,hand){
+      if(primed){
+        const {player:p,age,life,seed}=primed;
+        const active=primed.profile?boss?.water?.answer===primed.profile:boss?.water?.parry;
+        if(!p.parrying||!active||age>=life)primed=null;
+        else{
+          if(tailTip)tailTip(tip);
+          else{
+            const a=p.yaw+tau*(p.atkT-.5);
+            tip.set(p.position.x+.89*sin(a),p.height+.62,p.position.z+.89*cos(a));
+          }
+          const q=stage.project(tip);
+          if(q.depth>.45){
+            const pen=stage.over(q.depth-.08),k=.6+.4*age/life;
+            star(pen,q.x,q.y,Math.max(2,q.scale*.115*k),gold[6]);
+            if(!stage.calm){
+              draw.arcs(pen,{seed,age,count:2,size:.30,c:gold},q.x,q.y,q.scale,.12);
+              stage.emit?.(tip,'lightning',.65*k,1.12);
+            }
+          }
+          primed.age+=dt;
+        }
+      }
       const squeeze=Math.max(.16,sin(pitch));
       if(boss?.hp>0&&boss.water?.mind?.phase===2&&!boss.stun&&R.range(0,1)<dt*34)
         rise(boss.position,1,{radius:1.25,height:1.9,c:water,life:.8,speed:2.1,size:.06});
@@ -202,9 +313,31 @@ export function impactEffects(stage){
         e.age+=dt;
         const u=e.age/e.life;
         if(u>=1){live.splice(i,1);continue;}
+        if(e.type==='riposte'){
+          if(boss?.hp&&boss.water?.answer===e.profile)riposte(stage,e,boss,u,hand);
+          continue;
+        }
+        if(e.type==='glint'){
+          if(!boss?.hp||boss.water?.answer!==e.profile)continue;
+          const pos=responsePoint(boss,e.start,e.profile,hand);
+          const q=stage.project(pos);
+          if(q.depth<.55)continue;
+          const pen=stage.over(q.depth-.17*boss.water.scale);
+          const r=Math.min(q.scale*e.size*.61,stage.height*.11)*(1-u*u);
+          for(let j=0;j<6;j++){
+            const a=.34+j*PI/3,k=j%3===0?1.32:.84;
+            const x=q.x+cos(a)*r*k,y=q.y+sin(a)*r*k;
+            pen.beam(q.x,q.y,x,y,Math.max(1,r*.21),e.c[3]);
+            pen.beam(q.x,q.y,x,y,Math.max(1,r*.092),e.c[7]);
+          }
+          star(pen,q.x,q.y,Math.max(1,r*.38),gold[7]);
+          stage.emit?.(pos,'parry',1.2*(1-u),e.size+1);
+          continue;
+        }
         const a=stage.project(e.at,e.flat?.04:e.at.y);
         if(a.depth<.4)continue;
         if(stage.world){
+          if(e.type==='returnSpray'){returnSpray(stage,e.at,e.yaw,u);continue;}
           if(e.type==='cross'||e.type==='flare'||e.type==='shock'){
             const hue=e.c===leaf?'heal':e.c===ice||e.c===water?'water':e.c===blood?'wound':e.type==='cross'?'parry':'lightning';
             const power=e.type==='cross'?2.8:e.type==='shock'?.62:1.83;
@@ -213,7 +346,7 @@ export function impactEffects(stage){
           if(spatialImpact(stage,e,u))continue;
         }
         if(e.flat)flat[e.type](stage.ground,Object.assign(e,{squeeze}),a.x,a.y,a.scale,u);
-        else draw[e.type](stage.over(a.depth,e.skin?.9:-.35),e,a.x,a.y,a.scale,u);
+        else draw[e.type](stage.over(a.depth-(e.bias??0),e.skin?.9:-.35),e,a.x,a.y,a.scale,u);
       }
       for(let i=motes.length-1;i>=0;i--){
         const m=motes[i];

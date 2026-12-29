@@ -3,15 +3,16 @@ import {localOffset,worldPoint,inSector} from './contact.js';
 
 // Measured from the game skin at extension, including the victim's radius.
 // X is signed. A straight never reaches the opposite shoulder or behind the fist.
-const lanes={
+export const lanes={
   jab:[.29,2.52,.56,1.10],
   cross:[-.32,2.70,.40,1.13],
   shoulder:[-.23,1.92,.56,1.12],
   tumble:[0,1.35,.85,1.03],
   bash:[0,1.40,1.02,1.1]
 };
-const sweeps={
-  low:[2.85,Math.PI,.57],hook:[2.83,1.03,1.07],
+export const lowReach=2.85;
+export const sweeps={
+  low:[lowReach,Math.PI,.57],hook:[2.83,1.03,1.07],
   tail:[2.82,1.18,1.02],slap:[2.68,1.04,1.02]
 };
 export function boxingContains(event,x,z,base=0,back=0){

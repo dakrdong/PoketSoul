@@ -54,6 +54,34 @@ export function waterVolley(p,point,u,tail,r,side,c=water,cue){
   }
 }
 
+// The reflected jet bursts out along the chest. Its two lips curl back
+// toward the incoming shot, then break into drops under gravity.
+export function returnSpray(stage,at,angle,u){
+  const p=stage.stream,dx=sin(angle),dz=cos(angle);
+  const count=stage.calm?6:10;
+  for(let j=0;j<count;j++){
+    const side=j%2?1:-1,a=(j>>1)*.42-.54+side*.07;
+    const f=clamp((u-.015*(j%3))/(.76+.2*sin(j*4)**2));
+    if(f>=1)continue;
+    const reach=(1.35+.61*cos(3.7*j)**2)*(stage.calm?.65:1);
+    const arc=t=>{
+      const r=reach*t*(1.8-.8*t),x=side*cos(a)*r,z=.055+r*(.23+.22*t);
+      return stage.project({x:at.x+dz*x+dx*z,y:at.y+sin(a)*r-.97*t*t,z:at.z-dx*x+dz*z});
+    };
+    const tip=arc(f),k=clamp(f/.49);
+    if(k<1){
+      const sheet=[];
+      for(let i=0;i<=5;i++){
+        const b=i/5,q=arc(f*(k+b*(1-k)));
+        q.r=q.scale*(.117-.08*b)*(1-k*k);
+        sheet.push(q);
+      }
+      crest(p,sheet,water);
+    }
+    bead(p,tip,tip.scale*(.06+.038*sin(7*j)**2)*(1-f*f),water);
+  }
+}
+
 // A low crown spreads across the floor. The sheet breaks into individual
 // droplets, which decelerate at their apex and hit the floor a second time.
 export function floorWash(p,at,r,u,c){

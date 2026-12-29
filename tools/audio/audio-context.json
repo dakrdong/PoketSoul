@@ -5,26 +5,143 @@
   "guide": "https://github.com/zaffre001/synthdive/blob/main/docs/composition/project-audio.md",
   "renderer": "SynthDive 646085d287668636a51b1bff9b4af6686e0644ad",
   "references": {
-    "music": {"context": "music/context.json", "version": "dive-1"},
-    "combat": {"context": "combat/context.json", "version": "dive-1"}
+    "music": {
+      "context": "music/context.json",
+      "version": "champion-v2"
+    },
+    "combat": {
+      "context": "combat/context.json",
+      "version": "rally-pulse-1"
+    }
   },
   "decisions": [
-    {"scope":"제작", "basis":"사용자 요청", "rule":"사운드 용도와 장면을 먼저 파악하고 프로젝트별 오디오 가이드를 읽은 뒤 SynthDive로 제작한다."},
-    {"scope":"거북왕 전투", "basis":"사용자 피드백", "rule":"적 공격마다 나던 금속 패링 안내음을 넣지 않는다. 실제 패링 성공과 가드 불능 사전 경고는 별개다."},
-    {"scope":"거다이맥스", "basis":"사용자 요청", "rule":"변신 포효 이후 더 강한 메탈 연주로 넘어간다."}
+    {
+      "scope": "제작",
+      "basis": "사용자 요청",
+      "rule": "사운드 용도와 장면을 먼저 파악하고 프로젝트별 오디오 가이드를 읽은 뒤 SynthDive로 제작한다."
+    },
+    {
+      "scope": "거북왕 전투",
+      "basis": "사용자 피드백",
+      "rule": "적 공격마다 나던 금속 패링 안내음을 넣지 않는다. 실제 패링 성공과 가드 불능 사전 경고는 별개다."
+    },
+    {
+      "scope": "거다이맥스",
+      "basis": "사용자 요청",
+      "rule": "변신 포효 이후 더 강한 메탈 연주로 넘어간다."
+    }
   ],
   "observations": [
+    "타별 예고음 청취 기록은 로컬의 ../../artifacts/foretell-n8O5NM/sound-results.txt에 있다. 현재 재생 규칙은 ../../src/sound.js와 ../../src/cue-sheet.js에서 확인한다.",
     "게임이 쓰는 파일은 ../../src/sound.js의 import를 기준으로 찾는다. sounds 루트의 bgm-*는 보관본이다.",
     "기본 재생 설정은 음악 0.7과 효과 0.85다. 잔향과 음악 감쇠가 게임 믹서에도 있으므로 단독 음원의 긴 잔향이 연타와 겹칠 수 있다."
   ],
   "proposals": [
-    {"scope":"근접전", "choice":"실사풍 접촉과 짧은 돌가루 소리", "compare":"빗나간 휘두르기와 적중의 첫 소리를 비교한다."},
-    {"scope":"거대형", "choice":"기계식 연사와 점차 조여드는 레이저", "compare":"메탈 드럼과 총성이 함께 들릴 때 패링 성공, 피격, 다음 공격 예고를 구별한다."}
+    {
+      "scope": "포격전과 메아리포",
+      "choice": "포격전의 발사와 접촉을 분리하고 메아리포의 충전을 유지한다.",
+      "compare": "반동포권, 메아리포, 포격전을 실제 전투에서 비교했다. 13회 접촉 프레임이 이전과 같았다. 새 음악과 효과음을 함께 들었다."
+    },
+    {
+      "scope": "거다이맥스 전투곡",
+      "choice": "제공받은 녹음의 선율로 SynthDive 편곡을 만들고 도입 한 번 뒤 본편만 반복한다.",
+      "compare": "도입 14.0625초와 반복 60.46875초를 구분했다. 44.1 및 48kHz로 각각 141초 렌더했고 첫 두 반복 경계의 6초 구간이 일치했다. 48kHz에서 도입 전환과 반복을 청취했다."
+    },
+    {
+      "scope": "연속 공격의 예고",
+      "choice": "접촉 전에 어깨와 추진력, 물의 낙하와 포신 잠금을 분리한다. 장식 연사와 패링 성공음이 겹치지 않게 한다.",
+      "compare": "../../../practice-court.html"
+    },
+    {
+      "scope": "대치에서 전투로 전환",
+      "choice": "환경음만 재생한 뒤 시작 입력에 맞춰 전달받은 음악의 도입을 한 번 재생하고 중간 구절을 반복한다.",
+      "compare": "../../../PoketSoul-Intro.mp4"
+    },
+    {
+      "scope": "일반·거다이맥스 거북왕의 연속 패링",
+      "choice": "물대포의 꼬리 방전을 유지하고 손과 등껍질, 물, 포탄, 주포의 충돌음과 반동음을 구분한다. 0.375초 간격의 연속 공격은 여운을 짧게 자른다.",
+      "compare": "같은 위치에서 같은 프레임에 패링한다. 양쪽 소리를 번갈아 재생해 연타의 시작점과 총성 위의 반사음이 들리는지 비교한다."
+    },
+    {
+      "scope": "정박·엇박 물대포의 꼬리 패링",
+      "choice": "성소의 공간감과 발사음을 유지한다. 꼬리의 짧은 방전, 물과 꼬리가 부딪힐 때의 밝은 파열, 되돌아간 물이 거북왕에게 닿을 때의 낮은 충격과 물방울을 나눈다.",
+      "compare": "같은 거리에서 입력과 반사 사이의 전기음, 반사와 명중 사이의 음역 차이를 배경음 유무에 따라 듣는다. 헛패링과 빗나감에는 전용 소리가 없어야 한다."
+    },
+    {
+      "scope": "근접전",
+      "choice": "실사풍 접촉과 짧은 돌가루 소리",
+      "compare": "빗나간 휘두르기와 적중의 첫 소리를 비교한다."
+    },
+    {
+      "scope": "거대형",
+      "choice": "기계식 연사와 점차 조여드는 레이저",
+      "compare": "메탈 드럼과 총성이 함께 들릴 때 패링 성공, 피격, 다음 공격 예고를 구별한다."
+    }
   ],
   "checks": [
-    {"version":"dive-1", "result":"기존 69개와 신규 4개를 디코딩했다. 최고 -2.38 dBTP. 12개 반복점의 앞뒤를 이어서 청취했다. 현재 게임 연결 63개, 별도 보관 10개.", "evidence":"../../artifacts/sound-RmCGNb/delivered.json"},
-    {"version":"dive-1", "result":"인앱 브라우저에서 일제·전방위·레이저 전환을 실행했다. 전투·거대형·전역기·패링 관련 테스트 40개 통과.", "evidence":"../../artifacts/sound-RmCGNb/battle.log"},
-    {"version":"dive-1", "result":"같은 12초의 전투 이벤트를 Web Audio로 구판·신판·배경음 단독·효과음 단독으로 렌더했다. 비교본의 구판은 0.8dB 감쇠했다.", "evidence":"../../artifacts/sound-RmCGNb/comparison.mp3"},
-    {"pending":"사용자 선호, 모바일 스피커, 장시간 반복 전투, 보관본을 포함한 모든 소리의 전체 길이 개별 청취"}
+    {
+      "version": "rally-pulse-1",
+      "result": "반동포권, 메아리포, 포격전을 실제 전투에서 비교했다. 13회 접촉 프레임이 이전과 같았다. 새 음악과 효과음을 함께 들었다.",
+      "evidence": "../../docs/HANDOFF.md"
+    },
+    {
+      "version": "champion-v2",
+      "result": "도입 14.0625초와 반복 60.46875초를 구분했다. 44.1 및 48kHz로 각각 141초 렌더했고 첫 두 반복 경계의 6초 구간이 일치했다. 48kHz에서 도입 전환과 반복을 청취했다.",
+      "evidence": "../../docs/HANDOFF.md"
+    },
+    {
+      "version": "windup-1",
+      "result": "14장면을 1배속으로 효과음 단독과 음악 포함으로 비교했다. 접촉 81개 유지, 관련 검사 58개 통과. 음원 50% 진폭 보정 후 변경한 타 406~704ms 앞섬. 실제 장치 지연 미측정.",
+      "evidence": "../../../timing.json"
+    },
+    {
+      "version": "court-loop-1",
+      "result": "실제 도입 영상 2초에 버튼과 음악이 동시에 시작한다. 별도 175초 Web Audio 렌더에서 반복 경계를 들었다.",
+      "evidence": "../../../loopqa/log.json"
+    },
+    {
+      "version": "fortress-1",
+      "result": "게임을 60fps로 진행하며 Web Audio로 48kHz 믹스를 기록했다. 패링 21회에서 준비·접촉·반동 63음이 한 번씩 재생됐다. 화면 프레임과 오디오 시작 예약의 최대 차이는 접촉과 반동 2ms, 준비음 18ms였다. 무대응 피격 17회에서 전용 패링음은 0회다. 출력 장치 지연은 미측정이다.",
+      "evidence": "../../artifacts/fortress-DadIG5/verification.json"
+    },
+    {
+      "version": "fortress-1",
+      "result": "메탈 배경음과 섞은 실제 전투의 패링 영상은 최고 -3.4 dBTP, 피격 영상은 -3.7 dBTP였다. 최종 영상에만 구간별 짧은 페이드와 2dB 감쇠를 적용했다.",
+      "evidence": "../../artifacts/fortress-DadIG5/fortress.mp4",
+      "hit_only": "../../artifacts/fortress-DadIG5/impacts.mp4"
+    },
+    {
+      "version": "counter-parry-1",
+      "result": "60fps 자동 입력으로 두 형태 각 8가지, 51회 패링을 비교했다. 수정 전후의 입력 프레임, 반격 횟수, 최종 체력이 일치했다. 수정 후 세 단계의 소리 153개가 각각 한 번 시작했고 게임 이벤트와 오디오 시작 시각의 최대 차이는 2ms였다. 실제 출력 기기의 지연은 미측정이다.",
+      "evidence": "../../artifacts/parry-set-A9lrhB/verification.json"
+    },
+    {
+      "version": "counter-parry-1",
+      "result": "배경음과 효과음을 함께 또는 효과음만 넣어 같은 공격의 수정 전후를 청취했다. 영상의 최대 피크는 일반 -0.9 dBTP, 거다이맥스 -0.7 dBTP, 요약 -1.0 dBTP.",
+      "evidence": "../../artifacts/parry-set-A9lrhB/highlights.mp4"
+    },
+    {
+      "version": "water-parry-1",
+      "result": "정박과 엇박 물대포를 60fps로 실행했다. 성공 입력, 반사, 명중마다 소리가 한 번씩 났고 거북왕의 체력은 한 번만 32 줄었다. 비교 영상에서 배경음이 있을 때와 효과음만 들을 때를 따로 청취했다. 영상 최고 -2.9 dBTP.",
+      "evidence": "../../artifacts/water-parry-J9kFGF/water-parry.mp4"
+    },
+    {
+      "version": "dive-1",
+      "result": "기존 69개와 신규 4개를 디코딩했다. 최고 -2.38 dBTP. 12개 반복점의 앞뒤를 이어서 청취했다. 현재 게임 연결 63개, 별도 보관 10개.",
+      "evidence": "../../artifacts/sound-RmCGNb/delivered.json"
+    },
+    {
+      "version": "dive-1",
+      "result": "인앱 브라우저에서 일제·전방위·레이저 전환을 실행했다. 전투·거대형·전역기·패링 관련 테스트 40개 통과.",
+      "evidence": "../../artifacts/sound-RmCGNb/battle.log"
+    },
+    {
+      "version": "dive-1",
+      "result": "같은 12초의 전투 이벤트를 Web Audio로 구판·신판·배경음 단독·효과음 단독으로 렌더했다. 비교본의 구판은 0.8dB 감쇠했다.",
+      "evidence": "../../artifacts/sound-RmCGNb/comparison.mp3"
+    },
+    {
+      "pending": "사용자 선호, 모바일 스피커, 장시간 반복 전투, 보관본을 포함한 모든 소리의 전체 길이 개별 청취"
+    }
   ]
 }

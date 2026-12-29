@@ -82,6 +82,7 @@ export function trackPunch(mesh,group,stage){
     group.updateMatrixWorld(true);
     if(giant){
       const {arms,tail:base,trunk}=giant.userData.joints;
+      mouth.set(0,-.038,.123).applyMatrix4(giant.userData.joints.head.matrixWorld);
       palm.set(-.159,-.156,.187).applyMatrix4(arms[0].matrixWorld);
       claw.set(.159,-.156,.187).applyMatrix4(arms[1].matrixWorld);
       shoulder.set(-.08,-.009,.041).applyMatrix4(arms[0].matrixWorld);

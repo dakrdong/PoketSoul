@@ -90,10 +90,12 @@ import strawHigh from '../sprites/scarecrow_p60.png';
 import {pilot} from './attacks.js';
 import {query,turtle,motionSheets,motionCell,frameSize,contactInset,walkFrames} from './auto-motion.js';
 import {nightLightGLSL} from './night.js';
+import {radianceGLSL} from './battle-light.js';
+import {panelTag} from './souls-air.js';
 import {overheadPixels,fitRearBack} from './overhead.js';
 import {attackPixels} from './attack-fit.js';
 
-export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
+export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=null) {
   const manager=new T.LoadingManager();
   const loader=new T.TextureLoader(manager);
   const cache=new Map();
@@ -119,16 +121,89 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
   const blank=new T.DataTexture(new Uint8Array(4),1,1);
   blank.needsUpdate=true;
   const echoMask=echoTexture();
-  function create() {
-    const uniforms={echoMask:{value:echoMask},...night?.uniforms,artScale:{value:1},compareLight:{value:0},relief:{value:blank},useRelief:{value:0},ghost:{value:0},echo:{value:0},whipping:{value:false},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
+  const panel3D=!!world3d&&!live3D;
+  const panelVertexShader=`
+    uniform vec4 index;
+    uniform vec2 cellSize;
+    uniform float turn;
+    uniform float padding;
+    uniform vec2 poseOffset;
+    uniform bool boss;
+    uniform float artScale;
+    uniform float flipX;
+    varying vec2 coord;
+    varying vec3 vWorldPos;
+    varying vec3 vPanelNorm;
+    void main(){
+      vec2 at=position.xy,st=uv;
+      if(abs(at.y)<.25){
+        at.y=clamp((7.+padding-poseOffset.y)/cellSize.y-.5,-.5,.5);
+        st.y=at.y+.5;
+      }
+      vec2 p=at*cellSize;
+      float sn=sin(turn),cs=cos(turn);
+      p=mat2(cs,sn,-sn,cs)*p+vec2(0.,cellSize.y*.5-7.-padding);
+      p=(p+poseOffset)*artScale;
+      // Canonical 3D world scale: 1 sprite dot = 2 * 6.32 * tan(17.5 deg) / 180 = 0.022141 m
+      const float M_PER_PX=.022141;
+      vec3 camRight=vec3(viewMatrix[0].x,0.,viewMatrix[2].x);
+      float rLen=length(camRight);
+      camRight=rLen>.001?camRight/rLen:vec3(1.,0.,0.);
+      vec3 camFwdXZ=vec3(viewMatrix[0].z,0.,viewMatrix[2].z);
+      float fLen=length(camFwdXZ);
+      camFwdXZ=fLen>.001?camFwdXZ/fLen:vec3(0.,0.,1.);
+      float pitchSin=clamp(viewMatrix[1].z,0.,.96);
+      float pitchCos=sqrt(max(.04,1.-pitchSin*pitchSin));
+      float yComp=1./max(.62,mix(1.,pitchCos,.68));
+      vec3 base=modelMatrix[3].xyz;
+      float wx=p.x*M_PER_PX;
+      float wy=p.y*M_PER_PX*yComp;
+      vec3 wp;
+      if(p.y<0.&&base.y<.18){
+        float fwd=(-p.y*M_PER_PX)/max(.34,pitchSin);
+        wp=vec3(base.x,.025,base.z)+camRight*wx+camFwdXZ*min(fwd,boss?2.4*artScale:.65);
+      }else{
+        wp=base+camRight*wx+vec3(0.,wy,0.);
+        wp.y=max(.02,wp.y);
+      }
+      vWorldPos=wp;
+      vPanelNorm=camFwdXZ;
+      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+      float u=mix(st.x,1.-st.x,flipX);
+      coord=(index.xy+vec2(u,1.-st.y))/index.zw;
+    }`;
+  const shadowDepthFragment=`
+    #include <packing>
+    varying vec2 coord;
+    uniform sampler2D atlas;
+    uniform float fade;
+    uniform vec4 index;
+    void main(){
+      if(texture2D(atlas,coord).a<.5)discard;
+      if(fade>0.){
+        vec2 texel=floor(coord*vec2(textureSize(atlas,0)));
+        float grain=fract(sin(dot(texel,vec2(12.9898,78.233)))*43758.5453);
+        if(fract(coord.y*index.w)+.34*grain-1.36*fade<0.)discard;
+      }
+      gl_FragColor=packDepthToRGBA(gl_FragCoord.z);
+    }`;
+  const heroDepthFragment=`
+    varying vec2 coord;
+    uniform sampler2D atlas;
+    void main(){
+      if(texture2D(atlas,coord).a<.5)discard;
+    }`;
+  function create(kind='') {
+    const uniforms={echoMask:{value:echoMask},...night?.uniforms,...(panel3D?world3d.light.uniforms:{}),...(panel3D?world3d.sight:heroWindow()),
+      artScale:{value:1},compareLight:{value:0},relief:{value:blank},useRelief:{value:0},ghost:{value:0},echo:{value:0},whipping:{value:false},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
       cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0},
-      ...heroWindow(),fade:{value:0},boss:{value:false},cover:{value:0},steel:{value:-1},poseOffset:{value:new T.Vector2()}};
-    // 발바닥을 3D 좌표에 투영하고 화면 도트 하나에 고정한다.
-    // 원근과 깊이 검사는 유지하되 그림 자체는 카메라를 향한다.
-    const node=new T.Mesh(geometry,new T.ShaderMaterial({
+      fade:{value:0},boss:{value:false},cover:{value:0},steel:{value:-1},poseOffset:{value:new T.Vector2()}};
+    const mat=new T.ShaderMaterial({
       uniforms,
-      defines:night?{NIGHT:1}:{},
-      vertexShader:`
+      defines:panel3D?{WORLD3D:1}:night?{NIGHT:1}:{},
+      side:panel3D?T.DoubleSide:T.FrontSide,
+      blending:panel3D?T.NoBlending:T.NormalBlending,
+      vertexShader:panel3D?panelVertexShader:`
         uniform vec4 index;
         uniform vec2 screenSize;
         uniform vec2 cellSize;
@@ -194,6 +269,20 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
         ${windowGLSL}
         uniform vec4 index;
         uniform bool whipping;
+        uniform bool boss;
+        #ifdef WORLD3D
+        varying vec3 vWorldPos;
+        varying vec3 vPanelNorm;
+        uniform bool uProtectHero;
+        uniform sampler2D uHeroDepth;
+        ${radianceGLSL}
+        bool blocksHero3D(){
+          if(!uProtectHero)return false;
+          if(gl_FragCoord.z<uWindow.w&&clearDot())return true;
+          float d=texelFetch(uHeroDepth,ivec2(gl_FragCoord.xy),0).r;
+          return d<1.&&gl_FragCoord.z<d;
+        }
+        #endif
         #ifdef NIGHT
         varying vec3 surface;
         uniform float flipX;
@@ -237,7 +326,11 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
           vec4 pixel=texture2D(atlas,coord);
           if(whipping&&pixel.a<.9)discard;
           if(pixel.a<.5)discard;
+          #ifdef WORLD3D
+          if(boss&&blocksHero3D())discard;
+          #else
           if(cover>0.&&gl_FragCoord.z<uWindow.w&&clearDot())discard;
+          #endif
           // Come apart dot by dot from the top, along a burning edge.
           float ember=0.;
           if(fade>0.){
@@ -251,7 +344,11 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
             float grid=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,4.);
             vec4 ink=texture2D(echoMask,vec2((grid+min(.999,pixel.g))*.25,(echo*4.+floor((1.-ghost)*4.)+.5)/8.));
             if(ink.a<.5)discard;
+            #ifdef WORLD3D
+            gl_FragColor=vec4(ink.rgb,.5);
+            #else
             gl_FragColor=vec4(ink.rgb,.68);
+            #endif
             return;
           }
           // Only the brown scutes harden. Leave the rim, eyes, belly and
@@ -266,24 +363,52 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
           #ifdef NIGHT
           pixel.rgb=litInk(pixel.rgb);
           #endif
+          #ifdef WORLD3D
+          vec3 bounce=courtLight(vWorldPos,normalize(vPanelNorm+vec3(0.,.35,0.)));
+          float fire=fireLight(vWorldPos);
+          float skin=smoothstep(.12,.38,max(pixel.r,max(pixel.g,pixel.b)));
+          pixel.rgb=pixel.rgb*vec3(.93,.92,.96)+skin*(bounce*.44+fire*vec3(.40,.15,.04));
+          #endif
           pixel.rgb+=glint;
           pixel.rgb=mix(pixel.rgb,vec3(1.,.83,.36),ember);
+          #ifdef WORLD3D
+          gl_FragColor=vec4(clamp(pixel.rgb+charge*vec3(.074,.083,.18),0.,1.),${panelTag});
+          #else
           gl_FragColor=vec4(pixel.rgb+charge*vec3(.074,.083,.18),1.);
+          #endif
         }`
-    }));
+    });
+    const node=new T.Mesh(panel3D?standing:geometry,mat);
     node.frustumCulled=false;
-    node.renderOrder=4;
+    node.renderOrder=panel3D?0:4;
+    if(panel3D&&(kind==='pikachu'||kind==='blastoise')){
+      node.castShadow=true;
+      node.customDepthMaterial=new T.ShaderMaterial({
+        uniforms,
+        vertexShader:panelVertexShader,
+        fragmentShader:shadowDepthFragment,
+        side:T.DoubleSide,
+      });
+      const heroDepth=kind==='pikachu'?new T.ShaderMaterial({
+        uniforms,
+        vertexShader:panelVertexShader,
+        fragmentShader:heroDepthFragment,
+        colorWrite:false,
+        side:T.DoubleSide,
+      }):null;
+      world3d.registerPanel(node,kind,heroDepth);
+    }
     scene.add(node);
     return node;
   }
-  const root=create(),left=create(),right=create();
+  const root=create('pikachu'),left=create(),right=create();
   // Keep the eight level views of the same cel available to the lights.
   // The camera-facing drawing can then change without rotating its shadow.
   const caster=castSheet?{
     inkScale:root.material.uniforms.artScale,ink:{value:blank},inkCells:{value:Array.from({length:8},()=>new T.Vector2())},
     inkGrid:{value:new T.Vector2()},inkGround:{value:frameSize[2]},inkYaw:{value:0}
   }:null;
-  const dummy=create(),straw=live3D?[]:[strawLow,strawEye,strawMid,strawHigh].map(load);
+  const dummy=create('blastoise'),straw=live3D?[]:[strawLow,strawEye,strawMid,strawHigh].map(load);
   const shadow=new T.Mesh(new T.CircleGeometry(.51,20),
     new T.MeshBasicMaterial({color:0x1a281f,transparent:true,opacity:.38,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;
@@ -302,7 +427,7 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
   const marchViews=[marchLow,marchEye,marchMid,marchHigh];
   const shellViews=[[shellLow,shellEye,shellMid,shellHigh],[diveLow,diveEye,diveMid,diveHigh]];
   const gmaxViews=[gmaxLow,gmaxEye,gmaxMid,gmaxHigh];
-  const gmaxTurrets=!live3D&&!turtle?createGmaxTurrets(scene,canvas,night,load,root):null;
+  const gmaxTurrets=!live3D&&!turtle?createGmaxTurrets(scene,canvas,night,load,root,world3d):null;
   function pickGmaxPose(target,water,dir,time){
     const t=water.clock.time,m=water.clock.move,mind=water.mind;
     if(target.hp<=0)return {pose:'fell',dir,steel:-1};
@@ -399,13 +524,15 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
     mark.material.transparent=false;
     mark.renderOrder=3;
   }
-  dummy.renderOrder=3.5;
-  dummy.onBeforeRender=(_renderer,_scene,camera)=>{
-    const u=dummy.material.uniforms;
-    if(u.cover.value)projectWindow(u,root.position,camera,canvas.width,canvas.height);
-  };
-  dummy.material.blending=T.CustomBlending;
-  dummy.material.blendSrcAlpha=T.OneFactor;
+  if(!panel3D){
+    dummy.renderOrder=3.5;
+    dummy.onBeforeRender=(_renderer,_scene,camera)=>{
+      const u=dummy.material.uniforms;
+      if(u.cover.value)projectWindow(u,root.position,camera,canvas.width,canvas.height);
+    };
+    dummy.material.blending=T.CustomBlending;
+    dummy.material.blendSrcAlpha=T.OneFactor;
+  }
   function displayTarget(target,dir,pitch,locked=false,neck=0,cover=0,time=0,player=null){
     gmaxTurrets?.hide();
     if(lockRing){
@@ -415,10 +542,11 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false) {
         lockRing.scale.setScalar(target.isBoss?2.85*(target.water?.scale??1):1);
       }
     }
-    dummy.visible=shadow.visible=!!target;
+    dummy.visible=!!target;
+    shadow.visible=!!target&&!panel3D;
     if(!target)return;
     dummy.position.copy(target.position);
-    dummy.geometry=target.isBoss?standing:geometry;
+    dummy.geometry=panel3D||target.isBoss?standing:geometry;
     shadow.material.opacity=.38;
     shadow.position.copy(target.position).y=.018;
     const u=dummy.material.uniforms;

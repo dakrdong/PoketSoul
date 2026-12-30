@@ -40,6 +40,7 @@ import {BLASTOISE_MOTIONS} from './blastoise-field.js';
 import {BlastoiseHero} from './blastoise-play.js';
 import {createWorld3D} from './world3d.js';
 import {createScarecrow3D} from './scarecrow3d.js';
+import {createSpriteFist} from './sprite-fist.js';
 import vitalsArt from '../sprites/hud/vitals.png';
 import gearArt from '../sprites/hud/gear.png';
 import currencyArt from '../sprites/hud/souls.png';
@@ -68,7 +69,8 @@ const turtleModel=turtle&&bossActionmesh;
 const wantsModel=actionmesh||turtleModel;
 const spriteField=!turtle&&!wantsModel;
 const isNight=spriteField&&query.get('night')==='1';
-const useWorld3D=(actionmesh||turtleModel)&&!isNight;
+// Unified 3D World + 3D Attack FX for both 3D rigs and upright 2D sprite panels (night meadow stays optional via ?night=1).
+const useWorld3D=!isNight;
 const renderModes=document.querySelector('#renderModes');
 let renderMode=query.get('render');
 if(!renderMode)try{renderMode=localStorage.getItem('poketsoul.render');}catch{}
@@ -76,7 +78,7 @@ if(!renderMode)try{renderMode=localStorage.getItem('poketsoul.render');}catch{}
 // never restore their stored values into a normal play session.
 const qFps=Number(query.get('fps')),qAngle=Number(query.get('angleStep')),qSpeed=Number(query.get('speed'));
 const timeScale=Number.isFinite(qSpeed)&&qSpeed>0?Math.max(.1,Math.min(2,Math.round(qSpeed*20)/20)):1;
-const style={toon:query.get('toon')!=='0',dots:query.get('dots')!=='0',density:0,
+const style={toon:query.get('toon')!=='0',dots:query.get('dots')!=='0',density:wantsModel?0:1,
   cel:useWorld3D&&renderMode!=='classic'&&query.get('ink')!=='0',
   spriteInk:query.get('ink')!=='0',
   shoulderRoll:query.get('roll')==='shoulder',timeScale,
@@ -247,7 +249,13 @@ function placeBoss(){
   player.followCamera=true;
 }
 placeBoss();
-const {root,dummy,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster}=sprites(scene,canvas,night,spriteField||wantsModel,useWorld3D);
+let output;
+try{ output=pixelRenderer(canvas); }
+catch(error) { document.querySelector('#error').hidden=false; throw error; }
+// True Unified 3D World Mode: runs the real 3D Ashen Court, 3D lighting/shadows,
+// 3D depth-buffered PixelFX and 3D attack FX for both 3D rigs and upright 2D panels.
+const world3d=useWorld3D?createWorld3D(scene,output.renderer,style,calm):null;
+const {root,dummy,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster}=sprites(scene,canvas,night,spriteField||wantsModel,wantsModel,world3d);
 const updateHud=battleHud();
 const updateSeal=sealKey(stage);
 const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impactEffects(stage),duel=new Duel();
@@ -256,12 +264,7 @@ const veil=document.querySelector('#veil'),pain=document.querySelector('#pain'),
 const banner=document.querySelector('#banner'),again=document.querySelector('#again');
 let curtain=0,ache=0,spark=0,dash=0,finale=false;
 const plants=[];
-let output;
-try{ output=pixelRenderer(canvas); }
-catch(error) { document.querySelector('#error').hidden=false; throw error; }
-// True Unified 3D World Mode when running 3D ActionMesh Pikachu or 3D Blastoise (ruined court).
-const world3d=useWorld3D?createWorld3D(scene,output.renderer,style,calm):null;
-const scarecrow3d=useWorld3D?createScarecrow3D(scene,world3d,style):null;
+const scarecrow3d=wantsModel&&world3d?createScarecrow3D(scene,world3d,style):null;
 const field=world3d?ashenCourt(scene,root,world3d):meadow(scene,root,plants,night,caster);
 if(world3d)stage.emit=world3d.light.emit;
 if(world3d&&encounter)stage.sanctuary=sanctuaryFX(scene,calm);
@@ -272,7 +275,8 @@ const discharge=electricFX(stage);
 let previewCombo=0,previewStrong=false,previewLevel=0,showTrails=true;
 const impact=new T.Vector3();
 const pixels=useWorld3D?worldAura(stage):pixelEffects(scene,canvas,()=>silhouette(output.renderer));
-let drawModel,drawBoss,boxingHand;
+const spriteFist=useWorld3D&&!wantsModel?createSpriteFist(stage):null;
+let drawModel,drawBoss,boxingHand=spriteFist;
 const heroReady=!wantsModel?Promise.resolve(null):
   turtleModel?import('./blastoise-field.js').then(({blastoiseField})=>blastoiseField(output.renderer,{...caster,...night?.uniforms},style,useWorld3D?scene:null,world3d,stage)):
   import('./actionmesh-field.js').then(({actionmeshField})=>actionmeshField(output.renderer,{...caster,...night?.uniforms},style,useWorld3D?scene:null,world3d));
@@ -281,7 +285,7 @@ const bossReady=encounter&&bossActionmesh
     .catch(error=>{console.warn('거북왕 3D 모델을 불러오지 못해 기존 시트를 사용합니다.',error);return null;})
   :Promise.resolve(null);
 const modelReady=Promise.all([heroReady,bossReady]).then(([hero,bossField])=>{
-  boxingHand=(turtleModel?hero:bossField)?.fist;
+  boxingHand=(turtleModel?hero:bossField)?.fist??spriteFist;
   if(turtleModel&&hero){
     const fn=(p,time,dir,pitchDeg,compare,show,action,st,preview,cont,customPose,wEx)=>hero.renderHero(p,time,dir,pitchDeg,compare,show,preview?.clip,customPose,wEx);
     fn.strides=hero.strides;
@@ -876,6 +880,7 @@ function tick(now){
   }
   const events=observe(player,boss,paused?0:rawDt*timeScale);
   const gapToBoss=boss?boss.position.distanceTo(player.position):Infinity;
+  spriteFist?.update(boss,boss?.water,t);
   pace.react(events,1-T.MathUtils.smoothstep(gapToBoss,3,12));
   impacts.react(events,player,boss,boxingHand);
   duel.react(events);
@@ -1068,7 +1073,7 @@ function tick(now){
     headTurn=state.motion.index===0&&!heroTurtle?.busy?lookStep(player,subject,headTurn):0;
     if(canvas.dataset.look!==String(headTurn))canvas.dataset.look=headTurn;
   }
-  if(!useWorld3D)display(state,sheet?centers:null,glow,showTrails?player:null,useModel,headTurn,t,player);
+  if(!useModel)display(state,sheet?centers:null,glow,showTrails?player:null,useModel,headTurn,t,player);
   if(heroTurtle)root.material.uniforms.steel.value=heroTurtle.steel;
   const screwHeight=action==='sideRoll'?screwLift(player.roll):0;
   root.position.y=player.height+(preview?.height??0)+screwHeight+(state.motion.lift??0);
@@ -1082,6 +1087,7 @@ function tick(now){
   const overlap=subject?.isBoss?bossCover(player.position,subject.position,shotAz,cameraPitch,distance):0;
   const cover=useWorld3D?0:overlap;
   displayTarget(subject,dir,pitch,locked||!!state.look,gaze?.step,cover,t,player);
+  spriteFist?.update(subject,subject?.water,t);
   canvas.dataset.boss=String(!!subject?.isBoss);
   canvas.dataset.gaze=String(Math.round(gaze?.degrees??0));
   canvas.dataset.turning=String(!!(boss?.water.roaming&&boss.water.mind.pivoting));
@@ -1169,6 +1175,10 @@ function tick(now){
   }
   camera.lookAt(look);
   const split=entering?opening.frame():null;
+  if(split&&!useModel&&split.axis.z>.025){
+    const faceAz=Math.atan2(split.left.position.x-player.position.x,split.left.position.z-player.position.z);
+    display({...state,dir:facing(player.yaw,faceAz)},null,glow,showTrails?player:null,false,0,t,player);
+  }
   camera.updateMatrixWorld();
   if(!ruler.hidden){
     camera.clearViewOffset();
@@ -1206,7 +1216,7 @@ function tick(now){
   }
   drawBarrier?.(player,t,heroPose,sheet,stage);
   if(heroTurtle&&!sheet)heroTurtle.drawFX(stage,boxingHand);
-  if(!useWorld3D&&heroHitGlow>0)root.material.uniforms.charge.value+=heroHitGlow;
+  if(!useModel&&heroHitGlow>0)root.material.uniforms.charge.value+=heroHitGlow;
   if(drawBoss&&subject?.isBoss){
     const bossPitchDeg=T.MathUtils.clamp(T.MathUtils.radToDeg(cameraPitch),-25,60);
     const du=dummy.material.uniforms;
@@ -1223,8 +1233,8 @@ function tick(now){
     canvas.dataset.bossSource='sprite';
   }
   if(useWorld3D){
-    scarecrow3d.update(subject,t,az);
-    setWorld3D(!!useModel,true);
+    scarecrow3d?.update(subject,t,az);
+    setWorld3D(!!useModel,!!drawBoss);
     canvas.dataset.world='3d';
   }
   probe?.split(2);
@@ -1275,7 +1285,7 @@ function tick(now){
   if(canvas.dataset.bgm!==sound.track)canvas.dataset.bgm=sound.track;
   stage.end();
   probe?.split(3);
-  if(world3d)world3d.render(camera,stage.active,!!(useModel&&(subject?.water?.giant||overlap)),split);
+  if(world3d)world3d.render(camera,stage.active,!!(subject?.water?.giant||overlap),split);
   else output.render(scene,camera);
   if(entering)opening.ready();
   probe?.end();

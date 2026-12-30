@@ -376,7 +376,7 @@ const compositeFragment=`
       gl_FragColor=vec4(graded+.14*bloom+.10*haze,1.);
       return;
     }
-    bool open=z>.99999,fighter=base.a>.9965,slate=base.a<.93;
+    bool open=z>.99999,panel2d=abs(base.a-253./255.)<.0025,fighter=base.a>.9965||panel2d,slate=base.a<.93;
     vec3 p=placeAt(vUv,z),ray=normalize(p-uEye);
     float air=open?0.:mistTo(p);
 
@@ -483,7 +483,7 @@ const compositeFragment=`
       vec2 corners=2.*vUv-1.;
       col*=uExposure*(1.-.34*smoothstep(.42,1.9,dot(corners,corners)));
     }
-    gl_FragColor=vec4(finish(col,fighter,open?.013:.010),1.);
+    gl_FragColor=vec4(panel2d?clamp(col,0.,1.):finish(col,fighter,open?.013:.010),1.);
   }`;
 
 // The dot grid rarely divides the window evenly. Blend only the one screen
@@ -647,7 +647,7 @@ export function createWorld3D(scene,renderer,style,calm=false){
   // One shared uniform switches the shading, not the actors or camera.
   const cel={value:false};
   const sight={...heroWindow(),uProtectHero:{value:false},uHeroDepth:{value:null}};
-  let playerRoot,playerMesh,heroRT;
+  let playerRoot,playerMesh,playerDepthMat=null,heroRT;
   const depthOnly=new T.MeshDepthMaterial({colorWrite:false});
 
   // Pale backlight, cool open shadows and a faint bronze bounce.
@@ -862,12 +862,21 @@ ${kind==='blastoise'?`
     return edgeMatCache.get(key);
   }
 
-  const outlined=[];
+  const outlined=[],panels=[];
   function registerOutlined(object,strength=1,kind='generic'){
     outlined.push({object,strength,kind});
     if(kind==='pikachu'){
       playerRoot=object;
       playerMesh=object.getObjectByProperty('isSkinnedMesh',true);
+      playerDepthMat=null;
+    }
+  }
+  function registerPanel(object,kind='generic',depthMat=null){
+    panels.push({object,kind});
+    if(kind==='pikachu'&&!outlined.some(e=>e.kind==='pikachu')){
+      playerRoot=object;
+      playerMesh=object;
+      playerDepthMat=depthMat;
     }
   }
 
@@ -1032,20 +1041,26 @@ ${kind==='blastoise'?`
       heroRT.setSize(rtW,rtH);
       const old=playerMesh.material,shadows=renderer.shadowMap.autoUpdate;
       renderer.shadowMap.autoUpdate=false;
-      playerMesh.material=depthOnly;
+      playerMesh.material=playerDepthMat||depthOnly;
       renderer.setRenderTarget(heroRT);
       renderer.clearDepth();
       renderer.render(playerRoot,camera);
       playerMesh.material=old;
       renderer.shadowMap.autoUpdate=shadows;
     }
-    // 1. Main 3D world + 3D characters + PixelFX color pass
+    // 1. Main 3D world + 3D characters / upright 2D panels + PixelFX color pass
     const hidden=exclude&&outlined.find(entry=>entry.kind===exclude)?.object;
     const wasVisible=hidden?.visible;
     if(hidden)hidden.visible=false;
+    const hiddenPanels=[];
+    if(exclude)for(const p of panels)if(p.kind===exclude&&p.object.visible){
+      hiddenPanels.push(p.object);
+      p.object.visible=false;
+    }
     renderer.setRenderTarget(colorRT);
     renderer.render(scene,camera);
     if(hidden)hidden.visible=wasVisible;
+    for(const obj of hiddenPanels)obj.visible=true;
 
     // 2. Edge-Data G-Buffer pass (ONLY 3D actors: Pikachu, Blastoise, Scarecrow)
     if(style.toon&&outlined.length){
@@ -1092,7 +1107,7 @@ ${kind==='blastoise'?`
     }
 
     // 4. Pass B: Soft painterly brushed colored-ink + balanced exposure composite to screen
-    compMat.uniforms.uToon.value=style.toon;
+    compMat.uniforms.uToon.value=style.toon&&outlined.length>0;
     compMat.uniforms.uDots.value=ink;
     compMat.uniforms.uHandheld.value=style.dots;
     compMat.uniforms.uExposure.value=style.toon?.95:.90;
@@ -1110,5 +1125,5 @@ ${kind==='blastoise'?`
         'if(blocksHero())discard;\n#include <opaque_fragment>');
     };
   }
-  return {sun,hemi,rim,light,protectHero,height:()=>rtH,sunDir:WORLD_SUN_DIR,createCharacterMaterial,registerOutlined,render};
+  return {sun,hemi,rim,light,sight,protectHero,height:()=>rtH,sunDir:WORLD_SUN_DIR,createCharacterMaterial,registerOutlined,registerPanel,render};
 }

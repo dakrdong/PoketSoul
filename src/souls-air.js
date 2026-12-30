@@ -21,11 +21,12 @@ export const stoneNoise=`
   }`;
 
 // colorRT alpha is a material tag. PixelFX uses .5 and the seals .36. Slate
-// stores its water film between .62 and .92, sparks .95, other scenery .98 and
-// fighters 1.
+// stores its water film between .62 and .92, sparks .95, other scenery .98,
+// upright 2D panels 253/255 (.992) and 3D fighters 1.
 export const wetTag=`(.92-.30*clamp(wet,0.,1.))`;
 export const sparkTag='.95';
 export const sceneryTag='.98';
+export const panelTag='(253./255.)';
 
 const vertexShader='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const gatherFragment=`
@@ -39,7 +40,7 @@ const gatherFragment=`
       vec4 c=texture2D(uColorTex,st);
       float top=max(max(c.r,c.g),.89*c.b);
       bool magic=abs(c.a-.5)<.003||abs(c.a-.36)<.003;
-      float power=magic?smoothstep(.52,.98,top):c.a>.9965?0.:smoothstep(.70,1.,top)*.8;
+      float power=magic?smoothstep(.52,.98,top):c.a>.989?0.:smoothstep(.70,1.,top)*.8;
       sum.rgb+=c.rgb*power;
       // Open sky is the only thing left at the far plane.
       if(texture2D(uDepth,st).r>.99999)sum.a+=smoothstep(.30,.92,dot(c.rgb,vec3(.4,.5,.1)));

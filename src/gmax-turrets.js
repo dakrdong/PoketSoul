@@ -12,6 +12,8 @@ import {arsenal,sweepReach,sweepStart} from './gmax-fire.js';
 import {groupOf,rallyBlast} from './fortress.js';
 import {between} from './giant-arena.js';
 import {nightLightGLSL} from './night.js';
+import {radianceGLSL} from './battle-light.js';
+import {panelTag} from './souls-air.js';
 import {heroWindow,projectWindow,windowGLSL} from './hero-window.js';
 
 const {MathUtils}=T;
@@ -27,15 +29,15 @@ const YAW_STEPS=turretMeta.yawSteps; // 16
 // Every socket sits solidly inside the dorsal brown dome (r^2 < 0.92) so brown mount domes fuse
 // seamlessly into the carapace with zero sky gaps from front, 3/4, side, and rear angles!
 const STANDING_OFFSETS=[
-  [0,     6.65, -0.48], // 0: giant central main bore welded onto top carapace crown
+  [0,     6.82, -0.45], // 0: giant central main bore welded onto top carapace crown
   [0,     5.25, -1.60], // 1: rear-center secondary seated on upper-rear brown dome
-  [-1.72, 5.80, -0.55], [1.72, 5.80, -0.55], // 2..3: upper shoulder pair emerging from brown rim
+  [-1.72, 5.85, -0.55], [1.72, 5.85, -0.55], // 2..3: upper shoulder pair emerging from brown rim
   [-1.92, 4.65, -1.25], [1.92, 4.65, -1.25], // 4..5: mid flank pair
   [-1.42, 3.60, -1.65], [1.42, 3.60, -1.65], // 6..7: lower rear pair
   [-2.22, 5.25, -0.80], [2.22, 5.25, -0.80], // 8..9: outer upper smalls
   [-2.22, 4.30, -0.95], [2.22, 4.30, -0.95], // 10..11: outer mid smalls
   [-1.85, 3.40, -1.30], [1.85, 3.40, -1.30], // 12..13: outer lower smalls
-  [-1.08, 6.28, -0.68], [1.08, 6.28, -0.68], // 14..15: crown twin smalls welded onto brown crown peaks
+  [-1.14, 6.45, -0.64], [1.14, 6.45, -0.64], // 14..15: crown twin smalls welded onto brown crown peaks
 ];
 // Dedicated seated-shell layout for `salvo_seat` (actual 2D dome: y=[1.8..7.8]m, halfW=3.4m):
 // Covers every upper/mid/lower carapace socket symmetrically across the entire circular shell!
@@ -105,7 +107,8 @@ function poseTransform(poseName,time){
   }
 }
 
-export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
+export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null){
+  const panel3D=!!world3d;
   const textures={
     main:load(turretMainUrl),
     medium:load(turretMedUrl),
@@ -121,6 +124,8 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
     const tierInfo=turretMeta.tiers[spec.tier];
     const uniforms={
       ...(night?.uniforms??{}),
+      ...(panel3D?world3d.light.uniforms:{}),
+      ...(panel3D?world3d.sight:heroWindow()),
       atlas:{value:textures[spec.tier]},
       index:{value:new T.Vector4(0,3,YAW_STEPS,TILT_DEGS.length)},
       cellSize:{value:new T.Vector2(tierInfo.w,tierInfo.h)},
@@ -134,12 +139,38 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
       heatColor:{value:new T.Vector3(1.0,0.45,0.12)},
       bossFoot:{value:new T.Vector3()},
       depthOffset:{value:-0.00024},
-      ...heroWindow(),
+      crownForward:{value:0},
     };
     const mat=new T.ShaderMaterial({
       uniforms,
-      defines:night?{NIGHT:1}:{},
-      vertexShader:`
+      defines:panel3D?{WORLD3D:1}:night?{NIGHT:1}:{},
+      side:panel3D?T.DoubleSide:T.FrontSide,
+      blending:panel3D?T.NoBlending:T.NormalBlending,
+      vertexShader:panel3D?`
+        uniform vec4 index;
+        uniform vec2 cellSize;
+        uniform float artScale;
+        uniform float crownForward;
+        varying vec2 coord;
+        varying vec3 vWorldPos;
+        varying vec3 vPanelNorm;
+        void main(){
+          const float M_PER_PX=.022141;
+          vec3 camRight=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
+          vec3 camUp=vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y);
+          vec3 camFwdXZ=vec3(viewMatrix[0].z,0.,viewMatrix[2].z);
+          float fLen=length(camFwdXZ);
+          camFwdXZ=fLen>.001?camFwdXZ/fLen:vec3(0.,0.,1.);
+          vec2 p=position.xy*cellSize*artScale*M_PER_PX;
+          // True 3D world panel anchored directly at port.joint!
+          // Crown apex turrets (0, 14, 15) nudge slightly toward camera only so they sit
+          // flush on top of the vertical carapace crown ridge without z-fighting.
+          vec3 wp=modelMatrix[3].xyz+camRight*p.x+camUp*p.y+camFwdXZ*crownForward;
+          vWorldPos=wp;
+          vPanelNorm=camFwdXZ;
+          gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+          coord=(index.xy+vec2(uv.x,1.-uv.y))/index.zw;
+        }`:`
         uniform vec4 index;
         uniform vec2 screenSize;
         uniform vec2 cellSize;
@@ -175,6 +206,19 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
         uniform vec3 heatColor;
         ${windowGLSL}
         uniform vec4 index;
+        #ifdef WORLD3D
+        varying vec3 vWorldPos;
+        varying vec3 vPanelNorm;
+        uniform bool uProtectHero;
+        uniform sampler2D uHeroDepth;
+        ${radianceGLSL}
+        bool blocksHero3D(){
+          if(!uProtectHero)return false;
+          if(gl_FragCoord.z<uWindow.w&&clearDot())return true;
+          float d=texelFetch(uHeroDepth,ivec2(gl_FragCoord.xy),0).r;
+          return d<1.&&gl_FragCoord.z<d;
+        }
+        #endif
         #ifdef NIGHT
         varying vec3 surface;
         ${night?nightLightGLSL:''}
@@ -182,7 +226,11 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
         void main(){
           vec4 pixel=texture2D(atlas,coord);
           if(pixel.a<.5)discard;
+          #ifdef WORLD3D
+          if(blocksHero3D())discard;
+          #else
           if(cover>0.&&gl_FragCoord.z<uWindow.w&&clearDot())discard;
+          #endif
           float ember=0.;
           if(fade>0.){
             vec2 texel=floor(coord*vec2(textureSize(atlas,0)));
@@ -207,15 +255,26 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
           vec3 glow=lampLight(surface)*vec3(.51,.38,.09);
           pixel.rgb=pixel.rgb*vec3(.58,.62,.86)+glow*pixel.rgb+flyLight(surface)*pixel.rgb*vec3(.30,.38,.10);
           #endif
+          #ifdef WORLD3D
+          vec3 bounce=courtLight(vWorldPos,normalize(vPanelNorm+vec3(0.,.35,0.)));
+          float fire=fireLight(vWorldPos);
+          float skin=smoothstep(.12,.38,max(pixel.r,max(pixel.g,pixel.b)));
+          pixel.rgb=pixel.rgb*vec3(.93,.92,.96)+skin*(bounce*.44+fire*vec3(.40,.15,.04));
+          #endif
           pixel.rgb+=glint;
           pixel.rgb=mix(pixel.rgb,vec3(1.,.83,.36),ember);
+          #ifdef WORLD3D
+          gl_FragColor=vec4(clamp(pixel.rgb+charge*vec3(.074,.083,.18),0.,1.),${panelTag});
+          #else
           gl_FragColor=vec4(pixel.rgb+charge*vec3(.074,.083,.18),1.);
+          #endif
         }`
     });
     const mesh=new T.Mesh(geometry,mat);
     mesh.frustumCulled=false;
     mesh.visible=false;
-    mesh.renderOrder=3.55;
+    mesh.renderOrder=panel3D?0:3.55;
+    if(panel3D)world3d.registerPanel(mesh,'blastoise');
     scene.add(mesh);
 
     const port={
@@ -236,7 +295,7 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
 
     // Select the exact angle-indexed 2D pixel sprite cell in camera view space right before draw!
     mesh.onBeforeRender=(_renderer,_scene,camera)=>{
-      if(uniforms.cover.value&&heroRoot)projectWindow(uniforms,heroRoot.position,camera,canvas.width,canvas.height);
+      if(!panel3D&&uniforms.cover.value&&heroRoot)projectWindow(uniforms,heroRoot.position,camera,canvas.width,canvas.height);
       viewDir.copy(state.curDir).transformDirection(camera.matrixWorldInverse).normalize();
       // Screen roll: 0 = straight UP (+Y), clockwise toward RIGHT (+X) -> matches bake-gmax-turrets.mjs!
       let roll=Math.atan2(viewDir.x,viewDir.y);
@@ -250,9 +309,14 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
         if(err<bestErr){bestErr=err;bestTilt=k;}
       }
       uniforms.index.value.set(yawIdx,bestTilt,YAW_STEPS,TILT_DEGS.length);
-      // Strict horizontal XZ front/back classification against the boss centerline (unaffected by camera pitch/height!):
-      // Top crown mounts (0, 14, 15) sit strictly ABOVE head/shoulders on the brown dome apex so they ALWAYS fuse on top
-      // of the carapace ridge; side/rear turrets use XZ forward sign so near-side mounts sit on the dome and far-side tuck behind!
+      if(panel3D){
+        // Pure hardware 3D Z-buffer depth! Only the apex crown mounts (0, 14, 15) nudge slightly
+        // past the vertical body plane so their brown mount domes sit flush atop the carapace ridge.
+        const isCrown=(spec.i===0||spec.i===14||spec.i===15)&&state.allowCrownFront;
+        uniforms.crownForward.value=isCrown?(state.isRadial?0.18:0.78):0;
+        return;
+      }
+      // Classic 2D screen-space fallback (night meadow)
       const cx=camera.position.x-bossWorldPos.x,cz=camera.position.z-bossWorldPos.z;
       const clen=Math.hypot(cx,cz)||1;
       const dx=mesh.position.x-bossWorldPos.x,dz=mesh.position.z-bossWorldPos.z;
@@ -473,7 +537,8 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
       port.tip.copy(port.joint).addScaledVector(tr.curDir,spec.reach*sc);
 
       // Update mesh transform & shader uniforms
-      tr.allowCrownFront=poseName!=='stun'&&poseName!=='fell';
+      tr.allowCrownFront=poseName!=='stun'&&poseName!=='fell'&&pt.layout!=='salvo';
+      tr.isRadial=pt.layout==='radial';
       mesh.visible=true;
       mesh.position.copy(port.joint);
       uniforms.screenSize.value.set(canvas.width,canvas.height);
@@ -487,6 +552,7 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
     }
 
     water.ports=ports;
+    water.spriteTurrets=true;
     return ports;
   }
 

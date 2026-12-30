@@ -1,7 +1,7 @@
 import {Vector3} from 'three';
 import {ice,gold,streak,star} from './pixel-stage.js';
 
-function handEffects(stage){
+export function handEffects(stage){
   return {
     streak(trail){
       for(let i=1;i<trail.length;i++){

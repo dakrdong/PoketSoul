@@ -154,7 +154,9 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
       camFwdXZ=fLen>.001?camFwdXZ/fLen:vec3(0.,0.,1.);
       float pitchSin=clamp(viewMatrix[1].z,0.,.96);
       float pitchCos=sqrt(max(.04,1.-pitchSin*pitchSin));
-      float yComp=1./max(.62,mix(1.,pitchCos,.68));
+      // Exact 1:1 native pixel aspect ratio across all camera pitches (-30..+60 deg)
+      // while remaining strictly vertical in 3D world space.
+      float yComp=1./max(.50,pitchCos);
       vec3 base=modelMatrix[3].xyz;
       float wx=p.x*M_PER_PX;
       float wy=p.y*M_PER_PX*yComp;

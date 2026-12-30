@@ -10,19 +10,19 @@ mkdirSync(BACKUP,{recursive:true});
 const ANGLES=[-30,0,30,60];
 const gmaxMeta=JSON.parse(readFileSync('sprites/companion/gmax/gmax.json','utf8'));
 
-// Exact Gigantamax steel palette matching gmax_*.png!
+// Exact unified Blastoise/Gigantamax steel & carapace palette matching normalized gmax_*.png!
 const C={
-  outline: [0x17,0x20,0x31,255],
+  outline: [0x14,0x20,0x30,255], // canonical #142030 matching Blastoise look_0 & gmax
   boreDeep:[0x1d,0x14,0x28,255], // shader detects bore interior for heat glow!
   boreWall:[0x2e,0x22,0x3c,255],
   steel0:  [0x53,0x5c,0x65,255], // deepest steel shadow
   steel1:  [0x84,0x90,0x96,255], // dark steel
   steel2:  [0xab,0xb8,0xba,255], // mid steel
   steel3:  [0xd6,0xdf,0xd9,255], // bright steel highlight
-  // Carapace-matched brown armored mount sockets so turrets fuse seamlessly into the shell!
-  collar0: [0x41,0x2d,0x25,255], // deep carapace shadow
-  collar1: [0x60,0x41,0x2f,255], // mid carapace brown
-  collar2: [0x81,0x55,0x38,255], // lit carapace highlight
+  // Unified carapace-matched brown armored mount sockets matching normalized gmax_*.png 1:1!
+  collar0: [0x50,0x36,0x26,255], // deep carapace shadow
+  collar1: [0x7a,0x52,0x37,255], // mid carapace brown
+  collar2: [0xa0,0x6d,0x49,255], // lit carapace highlight
 };
 
 function setPx(png,x,y,rgba){

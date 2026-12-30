@@ -22,63 +22,86 @@ const SPOKES=[0,8,-3,3,-4,4,-7,7,-1,1,-2,2,-5,5,-6,6];
 const TILT_DEGS=turretMeta.tiltDegs; // [75, 50, 25, 0, -25, -50, -75]
 const YAW_STEPS=turretMeta.yawSteps; // 16
 
-// 16 turret specifications aligned with gmax-ports.js & fortress.js groupOf(i):
-// 0 = giant central main bore, 1..7 = medium secondary cannons, 8..15 = small rapid-fire cannons.
-const LOCAL_OFFSETS=[
-  [0,     6.05, -0.35], // 0: giant central main bore (seated snugly on top carapace crown behind head!)
-  [0,     5.55, -1.70], // 1: rear-center secondary
-  [-1.35, 5.15,  0.45], [1.35, 5.15,  0.45], // 2..3: upper shoulder pair
-  [-1.85, 4.45, -0.45], [1.85, 4.45, -0.45], // 4..5: mid flank pair
-  [-1.50, 3.80, -1.35], [1.50, 3.80, -1.35], // 6..7: lower rear pair
-  [-2.20, 4.85,  0.20], [2.20, 4.85,  0.20], // 8..9: outer upper smalls
-  [-2.45, 4.05, -0.35], [2.45, 4.05, -0.35], // 10..11: outer mid smalls
-  [-2.15, 3.25, -1.05], [2.15, 3.25, -1.05], // 12..13: outer lower smalls
-  [-1.00, 5.70, -0.95], [1.00, 5.70, -0.95], // 14..15: top crown twin smalls
+// 16 turret specifications anchored directly onto the stripped brown carapace ellipsoid
+// (measured analytically at 24.55 px/m from gmax_0/gmax_30: center [0, 4.15, -0.65], radii [2.25, 2.55, 1.75]).
+// Every socket sits solidly inside the dorsal brown dome (r^2 < 0.92) so brown mount domes fuse
+// seamlessly into the carapace with zero sky gaps from front, 3/4, side, and rear angles!
+const STANDING_OFFSETS=[
+  [0,     6.65, -0.48], // 0: giant central main bore welded onto top carapace crown
+  [0,     5.25, -1.60], // 1: rear-center secondary seated on upper-rear brown dome
+  [-1.72, 5.80, -0.55], [1.72, 5.80, -0.55], // 2..3: upper shoulder pair emerging from brown rim
+  [-1.92, 4.65, -1.25], [1.92, 4.65, -1.25], // 4..5: mid flank pair
+  [-1.42, 3.60, -1.65], [1.42, 3.60, -1.65], // 6..7: lower rear pair
+  [-2.22, 5.25, -0.80], [2.22, 5.25, -0.80], // 8..9: outer upper smalls
+  [-2.22, 4.30, -0.95], [2.22, 4.30, -0.95], // 10..11: outer mid smalls
+  [-1.85, 3.40, -1.30], [1.85, 3.40, -1.30], // 12..13: outer lower smalls
+  [-1.08, 6.28, -0.68], [1.08, 6.28, -0.68], // 14..15: crown twin smalls welded onto brown crown peaks
 ];
-const PORT_SPECS=LOCAL_OFFSETS.map(([lx,ly,lz],i)=>{
+// Dedicated seated-shell layout for `salvo_seat` (actual 2D dome: y=[1.8..7.8]m, halfW=3.4m):
+// Covers every upper/mid/lower carapace socket symmetrically across the entire circular shell!
+const SALVO_OFFSETS=[
+  [0,     6.75,  1.35], // 0: giant central main bore covering upper-center dome socket
+  [0,     2.85,  1.65], // 1: lower-center secondary
+  [-1.52, 5.85,  1.55], [1.52, 5.85,  1.55], // 2..3: upper inner pair
+  [-1.92, 4.55,  1.72], [1.92, 4.55,  1.72], // 4..5: mid inner pair
+  [-1.38, 3.25,  1.65], [1.38, 3.25,  1.65], // 6..7: lower inner pair
+  [-2.42, 5.55,  1.25], [2.42, 5.55,  1.25], // 8..9: upper outer smalls
+  [-2.72, 4.38,  1.35], [2.72, 4.38,  1.35], // 10..11: mid outer smalls
+  [-2.25, 3.12,  1.30], [2.25, 3.12,  1.30], // 12..13: lower outer smalls
+  [-1.08, 7.02,  1.15], [1.08, 7.02,  1.15], // 14..15: top crown twin smalls
+];
+// Dedicated 360° spinning-disc layout for `radial_spin` (actual 2D disc: y=[1.5..5.70]m, halfW=3.2m)
+const RADIAL_OFFSETS=SPOKES.map((sp,i)=>{
+  if(i===0)return [0,5.55,0];
+  const a=sp*Math.PI/8,rad=i<=7?2.40:2.90,y=i<=7?4.45:3.20;
+  return [Math.sin(a)*rad,y,Math.cos(a)*rad];
+});
+
+const PORT_SPECS=STANDING_OFFSETS.map(([lx,ly,lz],i)=>{
   const tier=i===0?'main':i<=7?'medium':'small';
-  // Resting outward barrel axis in boss-local space (upward + radially outward from shell dome)
-  let rx=lx*0.32, ry=i===0?0.74:i===1?0.68:0.54, rz=i===0?0.67:i===1?-0.73:lz*0.36+0.12;
+  let rx=lx*0.26, ry=i===0?0.78:i===1?0.68:0.56, rz=i===0?0.62:i===1?-0.73:lz*0.28;
   const rlen=Math.hypot(rx,ry,rz)||1;
   return {
     i,tier,
     offset:[lx,ly,lz],
+    salvoOffset:SALVO_OFFSETS[i],
+    radialOffset:RADIAL_OFFSETS[i],
     rest:new T.Vector3(rx/rlen,ry/rlen,rz/rlen),
-    reach:i===0?1.75:i<=7?1.12:0.80,
-    maxExtension:i===0?0.72:i<=7?0.48:0.38,
-    maxSwingRad:i===0?1.45:1.25, // generous independent tracking arc!
-    slewRate:i===0?5.8:4.4+(i%5)*0.95, // staggered mechanical tracking speeds!
+    reach:i===0?1.95:i<=7?1.25:0.88,
+    maxExtension:i===0?0.36:i<=7?0.24:0.18,
+    maxSwingRad:i===0?1.42:1.22,
+    slewRate:i===0?5.8:4.4+(i%5)*0.95,
     r:i===0?0.08:i<=7?0.045:0.03,
   };
 });
 
-// Pose-dependent shell pitch & height transform so all 16 sockets stay anchored to the carapace
-// without ever dropping the main cannon in front of Blastoise's face.
+// Pose-dependent shell pitch & height transform so all 16 sockets stay seated on the carapace.
 function poseTransform(poseName,time){
   switch(poseName){
     case 'salvo_seat':
-      return {yawAdd:Math.PI, pitchX:-0.52, yMul:0.78, yOff:-0.20, zOff:0.12, rMul:0.96};
+      // SALVO_OFFSETS already face forward (+Z) toward Pikachu!
+      return {layout:'salvo', yawAdd:0, pitchX:0, yMul:1, yOff:0, zOff:0, rMul:1};
     case 'radial_spin':
-      return {yawAdd:time*11, pitchX:0.0, yMul:0.54, yOff:-0.18, zOff:0, rMul:1.08};
+      return {layout:'radial', yawAdd:time*11, pitchX:0, yMul:1, yOff:0, zOff:0, rMul:1};
     case 'laser_fire':
-      return {yawAdd:0, pitchX:0.10, yMul:0.95, yOff:0.05, zOff:0.05, rMul:1.0};
+      return {layout:'stand', yawAdd:0, pitchX:0.04, yMul:1.00, yOff:0.12, zOff:0.08, rMul:1};
     case 'gauntlet_raise':
     case 'roar':
-      return {yawAdd:0, pitchX:-0.10, yMul:1.00, yOff:0.05, zOff:-0.12, rMul:1.0};
+      return {layout:'stand', yawAdd:0, pitchX:0, yMul:0.99, yOff:0.04, zOff:0, rMul:1};
     case 'gauntlet_slam':
     case 'march_headbutt':
     case 'stampede_rush':
-      return {yawAdd:0, pitchX:0.14, yMul:0.90, yOff:-0.12, zOff:0.12, rMul:1.0};
+      return {layout:'stand', yawAdd:0, pitchX:0.08, yMul:0.96, yOff:0.04, zOff:0.12, rMul:1};
     case 'gauntlet_l':
     case 'gauntlet_r':
     case 'stampede_scrape':
-      return {yawAdd:0, pitchX:0.08, yMul:0.95, yOff:-0.04, zOff:0.06, rMul:1.0};
+      return {layout:'stand', yawAdd:0, pitchX:0.05, yMul:0.98, yOff:0.08, zOff:0.10, rMul:1};
     case 'stun':
-      return {yawAdd:0, pitchX:0.22, yMul:0.75, yOff:-0.45, zOff:0.15, rMul:0.96};
+      return {layout:'stand', yawAdd:0, pitchX:0.18, yMul:0.76, yOff:-0.40, zOff:0.10, rMul:0.96};
     case 'fell':
-      return {yawAdd:0, pitchX:-0.75, yMul:0.55, yOff:-0.65, zOff:-0.55, rMul:0.95};
+      return {layout:'stand', yawAdd:0, pitchX:-0.65, yMul:0.55, yOff:-0.60, zOff:-0.45, rMul:0.95};
     default:
-      return {yawAdd:0, pitchX:0.0, yMul:1.0, yOff:0, zOff:0, rMul:1.0};
+      return {layout:'stand', yawAdd:0, pitchX:0, yMul:1, yOff:0, zOff:0, rMul:1};
   }
 }
 
@@ -109,7 +132,8 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
       cover:{value:0},
       heat:{value:0},
       heatColor:{value:new T.Vector3(1.0,0.45,0.12)},
-      depthBias:{value:0},
+      bossFoot:{value:new T.Vector3()},
+      depthOffset:{value:-0.00024},
       ...heroWindow(),
     };
     const mat=new T.ShaderMaterial({
@@ -120,7 +144,8 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
         uniform vec2 screenSize;
         uniform vec2 cellSize;
         uniform float artScale;
-        uniform float depthBias;
+        uniform vec3 bossFoot;
+        uniform float depthOffset;
         varying vec2 coord;
         #ifdef NIGHT
         varying vec3 surface;
@@ -137,7 +162,9 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
           surface=modelMatrix[3].xyz+(right*p.x+up*p.y)*(2.*6.32/180.)/projectionMatrix[1].y;
           #endif
           pivot.xy=(2.*(px+p*ratio)/screenSize-1.)*pivot.w;
-          pivot.z-=depthBias*pivot.w;
+          // Anchor depth strictly relative to the boss body plane (bossFoot), never skewed by turret height Y!
+          vec4 bossClip=projectionMatrix*viewMatrix*vec4(bossFoot,1.);
+          pivot.z=(bossClip.z/bossClip.w+depthOffset)*pivot.w;
           gl_Position=pivot;
           coord=(index.xy+vec2(uv.x,1.-uv.y))/index.zw;
         }`,
@@ -223,12 +250,17 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
         if(err<bestErr){bestErr=err;bestTilt=k;}
       }
       uniforms.index.value.set(yawIdx,bestTilt,YAW_STEPS,TILT_DEGS.length);
-      // Depth-sort cleanly against the Gigantamax body plane (bossWorldPos)!
-      tmpA.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse);
-      tmpB.copy(bossWorldPos).applyMatrix4(camera.matrixWorldInverse);
-      // Turrets closer to camera than the boss centerline draw cleanly in front; rear turrets tuck behind!
-      const inFront=(-tmpA.z)<(-tmpB.z)+0.22;
-      uniforms.depthBias.value=inFront?0.00018:-0.00012;
+      // Strict horizontal XZ front/back classification against the boss centerline (unaffected by camera pitch/height!):
+      // Top crown mounts (0, 14, 15) sit strictly ABOVE head/shoulders on the brown dome apex so they ALWAYS fuse on top
+      // of the carapace ridge; side/rear turrets use XZ forward sign so near-side mounts sit on the dome and far-side tuck behind!
+      const cx=camera.position.x-bossWorldPos.x,cz=camera.position.z-bossWorldPos.z;
+      const clen=Math.hypot(cx,cz)||1;
+      const dx=mesh.position.x-bossWorldPos.x,dz=mesh.position.z-bossWorldPos.z;
+      const forward=(dx*cx+dz*cz)/clen;
+      const isCrown=(spec.i===0||spec.i===14||spec.i===15)&&state.allowCrownFront;
+      const inFront=isCrown||forward>0.04;
+      uniforms.bossFoot.value.set(bossWorldPos.x,0,bossWorldPos.z);
+      uniforms.depthOffset.value=inFront?-0.00028:0.00038;
     };
 
     return state;
@@ -302,16 +334,16 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
       else aimPoint.set(bpos.x+Math.sin(target.yaw)*8,0.72,bpos.z+Math.cos(target.yaw)*8);
     }
 
-    // Visual scale matching Gigantamax 288x300 sprite artScale (water.scale * 0.92)
-    const artScale=water.scale*gmaxArt.scaleFactor*0.94;
+    // Visual scale matching the 2D Gigantamax sprite artScale (slightly tighter when standing so sockets fuse cleanly)
+    const baseArtScale=water.scale*gmaxArt.scaleFactor*(pt.layout==='stand'?1.05:1.16);
 
     for(let i=0;i<turrets.length;i++){
       const tr=turrets[i],{spec,mesh,uniforms,port}=tr;
-      const [ox,oy,oz]=spec.offset;
+      const [ox,oy,oz]=pt.layout==='salvo'?spec.salvoOffset:pt.layout==='radial'?spec.radialOffset:spec.offset;
 
-      // Rotate local socket offset by pose pitch around shell hub (~y=3.2m), then boss yaw
-      const py0=(oy-3.2)*pt.yMul, pz0=oz;
-      const ry=3.2*pt.yMul+(py0*cp-pz0*sp)+pt.yOff;
+      // Rotate local socket offset by pose pitch around shell hub (~y=4.15m), then boss yaw
+      const py0=(oy-4.15)*pt.yMul, pz0=oz;
+      const ry=4.15*pt.yMul+(py0*cp-pz0*sp)+pt.yOff;
       const rz=(py0*sp+pz0*cp)+pt.zOff;
       const rx=ox*pt.rMul;
 
@@ -321,8 +353,13 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
       port.socket.set(wx,wy,wz);
 
       // Compute boss-rotated rest direction for this turret
-      const rlx=spec.rest.x, rly=spec.rest.y*cp-spec.rest.z*sp, rlz=spec.rest.y*sp+spec.rest.z*cp;
-      const restWorld=tmpA.set(rlx*cy+rlz*sy,rly,rlz*cy-rlx*sy).normalize();
+      let restWorld;
+      if(pt.layout==='salvo'){
+        restWorld=tmpA.set(ox*0.24*cy+0.92*sy,(oy-3.4)*0.18+0.15,0.92*cy-ox*0.24*sy).normalize();
+      }else{
+        const rlx=spec.rest.x, rly=spec.rest.y*cp-spec.rest.z*sp, rlz=spec.rest.y*sp+spec.rest.z*cp;
+        restWorld=tmpA.set(rlx*cy+rlz*sy,rly,rlz*cy-rlx*sy).normalize();
+      }
 
       // Compute desired target direction & visual heat/recoil for this turret
       const goal=tmpB.copy(restWorld);
@@ -414,7 +451,7 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
           const keep=spec.maxSwingRad/ang;
           goal.copy(restWorld).lerp(goal,keep).normalize();
         }
-        extGoal=0.18;
+        extGoal=0;
       }
 
       // Smooth mechanical slew so every turret visibly pivots to chase Pikachu!
@@ -429,17 +466,18 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot){
       }
       tr.curRecoil=Math.max(recoilImpulse,tr.curRecoil*Math.exp(-dt*14));
 
-      // Place turret joint with telescopic extension minus firing recoil kickback
-      const shift=(spec.maxExtension*tr.curExt-0.42*tr.curRecoil)*sc;
+      // Place turret joint with tight telescopic extension minus firing recoil kickback (mount dome stays seated!)
+      const shift=(spec.maxExtension*tr.curExt-0.28*tr.curRecoil)*sc;
       port.joint.copy(port.socket).addScaledVector(tr.curDir,shift);
       port.direction.copy(tr.curDir);
       port.tip.copy(port.joint).addScaledVector(tr.curDir,spec.reach*sc);
 
       // Update mesh transform & shader uniforms
+      tr.allowCrownFront=poseName!=='stun'&&poseName!=='fell';
       mesh.visible=true;
       mesh.position.copy(port.joint);
       uniforms.screenSize.value.set(canvas.width,canvas.height);
-      uniforms.artScale.value=artScale;
+      uniforms.artScale.value=i===0?baseArtScale*1.08:baseArtScale;
       uniforms.charge.value=charge;
       uniforms.steel.value=steel;
       uniforms.fade.value=fade;

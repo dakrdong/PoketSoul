@@ -19,9 +19,10 @@ const C={
   steel1:  [0x84,0x90,0x96,255], // dark steel
   steel2:  [0xab,0xb8,0xba,255], // mid steel
   steel3:  [0xd6,0xdf,0xd9,255], // bright steel highlight
-  collar0: [0x3b,0x37,0x52,255], // armored hinge socket dark
-  collar1: [0x61,0x5d,0x78,255], // armored hinge socket mid
-  collar2: [0x8c,0x87,0xa6,255], // armored hinge socket light
+  // Carapace-matched brown armored mount sockets so turrets fuse seamlessly into the shell!
+  collar0: [0x41,0x2d,0x25,255], // deep carapace shadow
+  collar1: [0x60,0x41,0x2f,255], // mid carapace brown
+  collar2: [0x81,0x55,0x38,255], // lit carapace highlight
 };
 
 function setPx(png,x,y,rgba){
@@ -71,23 +72,23 @@ function renderTurretCell(spec,rollRad,tiltRad){
   // Segment specs along axis s in [s0, s1]: outer radius rOut, inner bore rIn, kind
   const boreR=isMain?R*0.64:R*0.60;
   const segs=isMain?[
-    // Rear armored turret socket sphere/collar (shifted behind bore so +75° front view stays deep & hollow!)
-    {kind:'ball', center:-0.16*L, rOut:R*0.98},
+    // Carapace-colored armored base mount dome so cannon emerges naturally from the brown shell!
+    {kind:'ball', center:-0.08*L, rOut:R*1.16},
     // Rear reinforced breech cylinder (capped solid behind bore)
-    {kind:'cyl',  s0:0.04*L,  s1:0.44*L, rOut:R*1.05, rIn:0, shade:-0.12},
+    {kind:'cyl',  s0:0.04*L,  s1:0.44*L, rOut:R*1.04, rIn:0, shade:-0.12},
     // Mid barrel shaft (hollow front cap so +75° front view shows deep bore!)
-    {kind:'cyl',  s0:0.42*L,  s1:0.84*L, rOut:R*0.96, rIn:boreR, shade:0.02},
+    {kind:'cyl',  s0:0.42*L,  s1:0.84*L, rOut:R*0.95, rIn:boreR, shade:0.02},
     // Mid reinforcement collar band
-    {kind:'cyl',  s0:0.56*L,  s1:0.68*L, rOut:R*1.07, rIn:boreR, shade:-0.08},
+    {kind:'cyl',  s0:0.56*L,  s1:0.68*L, rOut:R*1.06, rIn:boreR, shade:-0.08},
     // Heavy muzzle lip ring with hollow bore!
-    {kind:'lip',  s0:0.82*L,  s1:1.00*L, rOut:R*1.12, rIn:boreR},
+    {kind:'lip',  s0:0.82*L,  s1:1.00*L, rOut:R*1.11, rIn:boreR},
     // Hollow dark bore cavity inside barrel (bottom at 0.47L sits in front of breech cap 0.44L!)
     {kind:'bore', s0:0.47*L,  s1:1.00*L, rOut:boreR},
   ]:[
-    {kind:'ball', center:-0.16*L, rOut:R*0.96},
-    {kind:'cyl',  s0:0.04*L,  s1:0.44*L, rOut:R*0.95, rIn:0, shade:-0.06},
-    {kind:'cyl',  s0:0.42*L,  s1:0.84*L, rOut:R*0.95, rIn:boreR, shade:0.0},
-    {kind:'lip',  s0:0.80*L,  s1:1.00*L, rOut:R*1.12, rIn:boreR},
+    {kind:'ball', center:-0.08*L, rOut:R*1.14},
+    {kind:'cyl',  s0:0.04*L,  s1:0.44*L, rOut:R*0.94, rIn:0, shade:-0.06},
+    {kind:'cyl',  s0:0.42*L,  s1:0.84*L, rOut:R*0.94, rIn:boreR, shade:0.0},
+    {kind:'lip',  s0:0.80*L,  s1:1.00*L, rOut:R*1.11, rIn:boreR},
     {kind:'bore', s0:0.47*L,  s1:1.00*L, rOut:boreR},
   ];
 
@@ -357,13 +358,13 @@ function stripCannonsFromCell(png,x0,y0,w,h,poseName){
     const avgY=sumY/count;
     // White carapace rim ALWAYS wraps the lower/outer border between brown shell AND purple legs/arms/tail!
     // Never remove any component touching BOTH brown shell & purple skin unless it's the top central cannon above the head!
+    // Strict white carapace rim protection: NEVER remove rim touching purple limbs!
     const isTopMainCannon=compMinY<minY+bh*0.26&&touchShell>=8&&darkSteel>=40&&avgY<minY+bh*0.48;
-    const isSalvoEmbedded=poseName==='salvo_seat'&&touchShell>=10&&touchBelly===0&&touchBody<=4&&darkSteel>=24;
-    const isBellyRim=touchBelly>=3||(!isTopMainCannon&&!isSalvoEmbedded&&touchBody>=8&&touchShell>=2);
+    const isBellyRim=touchBelly>=3||(!isTopMainCannon&&touchBody>=8&&touchShell>=2);
     const isClaw=(avgY>maxY-18&&poseName!=='salvo_seat'&&poseName!=='radial_spin')||(avgY>clawCutY&&touchBody>0&&touchShell<=2);
     const isFaceDetail=count<24&&touchBody>0&&touchShell===0&&touchTrans<4;
     const isCannon=!isBellyRim&&!isClaw&&!isFaceDetail&&(
-      isTopMainCannon||isSalvoEmbedded||
+      isTopMainCannon||
       (touchTrans>=6&&touchTrans>touchBody*1.5&&count>=6)||
       (touchShell>=4&&touchBelly===0&&touchBody<=6&&count>=6)||
       (compMinY<minY+bh*0.42&&touchShell>=2&&touchTrans>=2&&touchBody<=4&&count>=4)
@@ -502,6 +503,86 @@ function stripCannonsFromCell(png,x0,y0,w,h,poseName){
         rgba[i*4]=0x41;rgba[i*4+1]=0x2d;rgba[i*4+2]=0x25;rgba[i*4+3]=255;
         key[i]=0x412d25;
       }
+    }
+  }
+
+  // Step C2: Carapace Dome Smoothness Pass (eliminates jagged cutout spikes & concave notches!)
+  // 1) Trim thin 1-3px jagged brown shell spikes left behind around stripped cannon sockets.
+  const nearRemoved=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    if(!removeMask[i])continue;
+    const cx=i%w,cy=(i/w)|0;
+    for(let dy=-6;dy<=6;dy++)for(let dx=-6;dx<=6;dx++){
+      const nx=cx+dx,ny=cy+dy;
+      if(nx>=0&&nx<w&&ny>=0&&ny<h)nearRemoved[ny*w+nx]=1;
+    }
+  }
+  for(let pass=0;pass<4;pass++){
+    const trim=[];
+    for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+      if(y>maxY-12)continue;
+      const i=y*w+x;
+      if(!nearRemoved[i]||key[i]<0)continue;
+      if(!SHELL_SET.has(key[i])&&!DARK_OUTLINE.has(key[i]))continue;
+      // Count solid neighbors in 5x5 window; thin spikes sticking into sky have <= 9 solid pixels!
+      let solid=0,sky=0;
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+        const k=key[(y+dy)*w+(x+dx)];
+        if(k>=0)solid++;else sky++;
+      }
+      if(solid<=10&&sky>=12)trim.push(i);
+    }
+    if(!trim.length)break;
+    for(const i of trim){rgba[i*4]=rgba[i*4+1]=rgba[i*4+2]=rgba[i*4+3]=0;key[i]=-1;}
+  }
+  // 2) Close concave notches cut into the brown carapace dome (bridge up to 14px across shell rims!)
+  for(let pass=0;pass<4;pass++){
+    const fill=[];
+    for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
+      const i=y*w+x;
+      if(key[i]>=0||!nearRemoved[i])continue;
+      // Check if bracketed by SHELL_SET on opposite sides (horizontal, vertical, or diagonals)
+      let hits=0,sample=-1;
+      for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+        let posHit=-1,negHit=-1;
+        for(let s=1;s<=9;s++){
+          const nx=x+dx*s,ny=y+dy*s;
+          if(nx>=0&&nx<w&&ny>=0&&ny<h&&SHELL_SET.has(key[ny*w+nx])){posHit=ny*w+nx;break;}
+        }
+        for(let s=1;s<=9;s++){
+          const nx=x-dx*s,ny=y-dy*s;
+          if(nx>=0&&nx<w&&ny>=0&&ny<h&&SHELL_SET.has(key[ny*w+nx])){negHit=ny*w+nx;break;}
+        }
+        if(posHit>=0&&negHit>=0){hits++;sample=posHit;}
+      }
+      if(hits>=2){
+        fill.push([i,sample]);
+      }
+    }
+    if(!fill.length)break;
+    for(const [i,s] of fill){
+      // Use clean mid/dark carapace brown (avoid cloning bright red vein into fills)
+      const sk=key[s];
+      const useDark=sk===0x412d25||sk===0xcc2238||sk===0x8a1426||sk===0xff4055;
+      rgba[i*4]=useDark?0x60:rgba[s*4];
+      rgba[i*4+1]=useDark?0x41:rgba[s*4+1];
+      rgba[i*4+2]=useDark?0x2f:rgba[s*4+2];
+      rgba[i*4+3]=255;
+      key[i]=useDark?0x60412f:sk;
+    }
+  }
+  // 3) Clean remaining dark-outline-only dents inside shell (replace dark pixels surrounded by shell with dark brown)
+  for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){
+    const i=y*w+x;
+    if(!nearRemoved[i]||!DARK_OUTLINE.has(key[i]))continue;
+    let sh=0,sk=0,bd=0;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      const k=key[(y+dy)*w+(x+dx)];
+      if(SHELL_SET.has(k))sh++;else if(k<0)sk++;else if(PURE_SKIN.has(k)||BELLY_SET.has(k))bd++;
+    }
+    if(sh>=14&&sk===0&&bd===0){
+      rgba[i*4]=0x41;rgba[i*4+1]=0x2d;rgba[i*4+2]=0x25;rgba[i*4+3]=255;
+      key[i]=0x412d25;
     }
   }
 

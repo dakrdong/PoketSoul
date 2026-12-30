@@ -53,10 +53,28 @@
     "rows": 12,
     "fps": 38.70967741935484
   },
+  "heavy5": {
+    "count": 24,
+    "cols": 16,
+    "rows": 12,
+    "fps": 38.70967741935484
+  },
   "charge": {
     "count": 18,
     "cols": 16,
     "rows": 9,
     "fps": 15
+  },
+  "parry": {
+    "count": 18,
+    "cols": 16,
+    "rows": 9,
+    "fps": 45
+  },
+  "reflect": {
+    "count": 14,
+    "cols": 16,
+    "rows": 7,
+    "fps": 42
   }
 }

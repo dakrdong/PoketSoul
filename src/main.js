@@ -60,14 +60,14 @@ for(const [id,url] of Object.entries({vitals:vitalsArt,gear:gearArt,souls:curren
 const motion=motionClock();
 const sideHop=sideHopClock();
 document.body.classList.add('demo',turtle?'turtle':'mouse');
-document.title=heroName+((actionmesh||turtle&&bossActionmesh)?' · 잿빛 성소':' · 초원');
+document.title=heroName+((actionmesh||turtle&&bossActionmesh)?' · 잿빛 성소':' · 2D 초원');
 canvas.setAttribute('aria-label',document.title);
 startGame();
 function startGame(){
 const turtleModel=turtle&&bossActionmesh;
 const wantsModel=actionmesh||turtleModel;
 const spriteField=!turtle&&!wantsModel;
-const isNight=spriteField&&query.get('night')!=='0';
+const isNight=spriteField&&query.get('night')==='1';
 const useWorld3D=(actionmesh||turtleModel)&&!isNight;
 const renderModes=document.querySelector('#renderModes');
 let renderMode=query.get('render');
@@ -101,7 +101,7 @@ function switchRender(){
   try{localStorage.setItem('poketsoul.render',canvas.dataset.render);}catch{}
   if(help.hidden)tell(modeLabel.textContent);
 }
-if(turtleModel)document.body.classList.add('turtlePlay');
+if(turtle)document.body.classList.add('turtlePlay');
 if(useWorld3D){
   graphics.hidden=false;
   syncFilters();
@@ -159,7 +159,7 @@ function freeze(value){
 addEventListener('contextmenu',e=>e.preventDefault());
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.08,155);
 const player=new Player(undefined,{strafe:!turtle&&(spriteField||wantsModel),faceSprint:(spriteField||actionmesh),lockStrafe:actionmesh});
-const heroTurtle=turtleModel?new BlastoiseHero(player):null;
+const heroTurtle=turtle?new BlastoiseHero(player):null;
 if(heroTurtle){
   // Spawn a sparring target ahead so playable Blastoise can immediately test every move!
   player.yaw=Math.PI;
@@ -175,8 +175,8 @@ if(drawOrbs){
 }
 const night=isNight?nightMeadow(scene):null;
 // The lamp owns the centre. Leave both its base and the character visible.
-const drill=useWorld3D&&['salvo','radial','laser','arsenal',...Object.keys(fortressMoves)].includes(query.get('pattern'))?query.get('pattern'):null;
-const giantPreview=useWorld3D&&(query.get('pattern')==='gmax'||!!drill);
+const drill=['salvo','radial','laser','arsenal',...Object.keys(fortressMoves)].includes(query.get('pattern'))?query.get('pattern'):null;
+const giantPreview=query.get('pattern')==='gmax'||!!drill;
 const shellPreview=query.get('pattern')==='shell';
 const hydroPreview=query.get('pattern')==='hydro';
 const barragePreview=query.get('pattern')==='barrage';
@@ -226,7 +226,7 @@ function placeBoss(){
   bossDir=undefined;
   player.combat.targets.push(boss);
   if(!dueling)return;
-  boss.water.think(Math.random,useWorld3D);
+  boss.water.think(Math.random,true);
   if(giantPreview)boss.hp=boss.maxHp*.2;
   if(drill){
     const m=boss.water.mind;
@@ -265,7 +265,7 @@ const scarecrow3d=useWorld3D?createScarecrow3D(scene,world3d,style):null;
 const field=world3d?ashenCourt(scene,root,world3d):meadow(scene,root,plants,night,caster);
 if(world3d)stage.emit=world3d.light.emit;
 if(world3d&&encounter)stage.sanctuary=sanctuaryFX(scene,calm);
-const giantFx=world3d&&encounter?createGiantFX(scene,calm,world3d.protectHero):null;
+const giantFx=encounter?createGiantFX(scene,calm,world3d?world3d.protectHero:()=>{}) :null;
 const fx=particles(stage,plants,!night&&!world3d);
 const slash=attackTrails(stage);
 const discharge=electricFX(stage);
@@ -586,7 +586,7 @@ const opening=dueling&&useWorld3D&&!giantPreview&&!bossDemo&&!query.has('pattern
   },sound.prepare()):null;
 // A direct practice link can start in phase two. Only a live transformation
 // in the actual fight should switch the score to the phase-two theme.
-const rehearsal=useWorld3D&&!turtle&&!opening;
+const rehearsal=(useWorld3D||!!drill)&&!turtle&&!opening;
 if(rehearsal)sound.play(drill?'giant':'battle');
 if(opening){
   // Browsers can defer ambience until the first accepted user gesture.
@@ -1044,6 +1044,7 @@ function tick(now){
   }
   const action=state.motion.clip;
   const turtlePose=heroTurtle?heroTurtle.pose(t):null;
+  if(turtlePose)state.turtlePose=turtlePose;
   const shownMotion=heroTurtle?(preview?.clip??turtlePose.clip):player.guarding?'guard':player.parrying?'parry':player.backstep?'backstep':preview?.motion??(spriteField&&action==='run'&&!player.runningForward?'walk':drawModel && action==='run' && player.runBlend<.5?'walk':action);
   if(canvas.dataset.motion!==shownMotion)canvas.dataset.motion=shownMotion;
   canvas.dataset.cel=state.motion.rearFrame??state.motion.index;
@@ -1064,7 +1065,7 @@ function tick(now){
   const useModel=!!drawModel;
   const shownPitch=useModel?snapped:elevations[pitch],shownDir=sheet?2:viewDir;
   if(turtle){
-    headTurn=state.motion.index===0?lookStep(player,subject,headTurn):0;
+    headTurn=state.motion.index===0&&!heroTurtle?.busy?lookStep(player,subject,headTurn):0;
     if(canvas.dataset.look!==String(headTurn))canvas.dataset.look=headTurn;
   }
   if(!useWorld3D)display(state,sheet?centers:null,glow,showTrails?player:null,useModel,headTurn,t,player);
@@ -1080,7 +1081,7 @@ function tick(now){
   if(subject?.isBoss)bossDir=dir;
   const overlap=subject?.isBoss?bossCover(player.position,subject.position,shotAz,cameraPitch,distance):0;
   const cover=useWorld3D?0:overlap;
-  displayTarget(subject,dir,pitch,locked||!!state.look,gaze?.step,cover);
+  displayTarget(subject,dir,pitch,locked||!!state.look,gaze?.step,cover,t,player);
   canvas.dataset.boss=String(!!subject?.isBoss);
   canvas.dataset.gaze=String(Math.round(gaze?.degrees??0));
   canvas.dataset.turning=String(!!(boss?.water.roaming&&boss.water.mind.pivoting));
@@ -1194,7 +1195,7 @@ function tick(now){
         hue,.70*glow,2.36);
       if(tip)stage.emit(stage.local(player,tip.x,tip.y+player.height,tip.z).world,hue,.84,2.25);
     }
-  }else field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered,locked?target.position:null);
+  }else field(t,camera,lift,glow,sheet?centers:null,player.speed,impact,tip,combat.powered,locked?target.position:null,boss?.water);
   // The live shadow uses the light directions just updated by the field.
   const heroHitGlow=(player.hit&&(target?.water?.outcome==='hit'||target?.water?.curtainResult==='hit'||target?.water?.slamResult==='hit'||player.hitVertical))
     ?3.5*Math.max(0,1-player.hit/.35):0;

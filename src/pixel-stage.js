@@ -44,12 +44,19 @@ export function pixelStage(scene,canvas,camera){
   const ground=surface(2),current=surface(3.75);
   const v=new T.Vector3();
   let soil,water,w,h,heroAt=Infinity,bossAt=Infinity;
+  function wrapPainter(p){
+    p.tube=()=>p;
+    p.along=()=>p;
+    p.at=()=>p;
+    p.emit=()=>{};
+    return p;
+  }
   function layer(surface,texture){
     if(!surface.visible){
       if(!texture||texture.frame.w!==w||texture.frame.h!==h){
         texture?.map.dispose();
         texture=pixelTexture(w,h);
-        texture.painter=painterFor(texture.frame);
+        texture.painter=wrapPainter(painterFor(texture.frame));
         surface.material.uniforms.ink.value=texture.map;
       }
       clearFrame(texture.frame);
@@ -62,18 +69,20 @@ export function pixelStage(scene,canvas,camera){
     texture.map.needsUpdate=true;
   }
   function project(pos,y=pos.y){
+    const wx=pos.x,wz=pos.z;
     v.copy(pos).setY(y).applyMatrix4(camera.matrixWorldInverse);
     const depth=-v.z;
     v.applyMatrix4(camera.projectionMatrix);
     return {x:Math.round((1+v.x)*w*.5),y:Math.round((1-v.y)*h*.5),depth,
-      scale:h*camera.projectionMatrix.elements[5]*.5/Math.max(depth,.5)};
+      scale:h*camera.projectionMatrix.elements[5]*.5/Math.max(depth,.5),
+      world:{x:wx,y,z:wz}};
   }
   function local(actor,x,y,z){
     const s=Math.sin(actor.yaw),c=Math.cos(actor.yaw);
     return project(v.set(actor.position.x+x*c+z*s,y,actor.position.z+z*c-x*s));
   }
   return {
-    project,local,
+    project,local,emit(){},
     get ground(){
       soil=layer(ground,soil);
       return soil.painter;

@@ -34,10 +34,22 @@ import heavy4_m30 from '../sprites/autosprite/combat/m30/heavy4.png';
 import heavy4_00 from '../sprites/autosprite/combat/00/heavy4.png';
 import heavy4_p30 from '../sprites/autosprite/combat/p30/heavy4.png';
 import heavy4_p60 from '../sprites/autosprite/combat/p60/heavy4.png';
+import heavy5_m30 from '../sprites/autosprite/combat/m30/heavy5.png';
+import heavy5_00 from '../sprites/autosprite/combat/00/heavy5.png';
+import heavy5_p30 from '../sprites/autosprite/combat/p30/heavy5.png';
+import heavy5_p60 from '../sprites/autosprite/combat/p60/heavy5.png';
 import charge_m30 from '../sprites/autosprite/combat/m30/charge.png';
 import charge_00 from '../sprites/autosprite/combat/00/charge.png';
 import charge_p30 from '../sprites/autosprite/combat/p30/charge.png';
 import charge_p60 from '../sprites/autosprite/combat/p60/charge.png';
+import parry_m30 from '../sprites/autosprite/combat/m30/parry.png';
+import parry_00 from '../sprites/autosprite/combat/00/parry.png';
+import parry_p30 from '../sprites/autosprite/combat/p30/parry.png';
+import parry_p60 from '../sprites/autosprite/combat/p60/parry.png';
+import reflect_m30 from '../sprites/autosprite/combat/m30/reflect.png';
+import reflect_00 from '../sprites/autosprite/combat/00/reflect.png';
+import reflect_p30 from '../sprites/autosprite/combat/p30/reflect.png';
+import reflect_p60 from '../sprites/autosprite/combat/p60/reflect.png';
 
 export const strikeSheets={
   atk1:[atk1_m30,atk1_00,atk1_p30,atk1_p60],
@@ -49,5 +61,8 @@ export const strikeSheets={
   heavy2:[heavy2_m30,heavy2_00,heavy2_p30,heavy2_p60],
   heavy3:[heavy3_m30,heavy3_00,heavy3_p30,heavy3_p60],
   heavy4:[heavy4_m30,heavy4_00,heavy4_p30,heavy4_p60],
-  charge:[charge_m30,charge_00,charge_p30,charge_p60]
+  heavy5:[heavy5_m30,heavy5_00,heavy5_p30,heavy5_p60],
+  charge:[charge_m30,charge_00,charge_p30,charge_p60],
+  parry:[parry_m30,parry_00,parry_p30,parry_p60],
+  reflect:[reflect_m30,reflect_00,reflect_p30,reflect_p60]
 };

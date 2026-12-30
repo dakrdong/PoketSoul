@@ -8,6 +8,7 @@ import {PNG} from 'pngjs';
 // `--web <new folder>` writes the same game as separate files for static hosting.
 // A visitor then downloads only the views in use instead of one huge page.
 const web=process.argv.includes('--web')&&process.argv[process.argv.indexOf('--web')+1];
+const only2d=process.argv.includes('--2d');
 const image=web?'file':'dataurl',binary=web?'file':'binary';
 const combatRigs=['pikachu-actionmesh-game.glb','blastoise-actionmesh-game.glb','blastoise-gmax-game.glb'];
 
@@ -54,6 +55,18 @@ async function webp(png){
 const gameImages={
   name:'game-images',
   setup(builder){
+    if(only2d){
+      // Pure 2D edition build omits 3D GLB rigs (~10MB) so web loading stays fast and lightweight.
+      builder.onResolve({filter:/(actionmesh|blastoise)-field\.js$/},({path})=>({
+        path,namespace:'stub-3d'
+      }));
+      builder.onLoad({filter:/.*/,namespace:'stub-3d'},({path})=>({
+        contents:path.includes('actionmesh')
+          ?'export const ACTIONMESH_MOTIONS=[];export async function actionmeshField(){return null;}'
+          :'export const BLASTOISE_MOTIONS=[];export async function blastoiseField(){return null;}',
+        loader:'js'
+      }));
+    }
     builder.onResolve({filter:/-game\.glb$/},({path,resolveDir})=>({
       path:resolve(resolveDir,path)+'.pack',namespace:'packed-rig'
     }));
@@ -95,7 +108,7 @@ async function writeSite(){
   await mkdir(web+'/assets');
   const assets=bundle.outputFiles.filter(f=>basename(dirname(f.path))==='assets');
   const entry=basename(bundle.outputFiles.find(f=>/^app-.*\.js$/.test(basename(f.path))).path);
-  const [hero,boss]=combatRigs.map(file=>{
+  const [hero,boss]=only2d?['','']:combatRigs.map(file=>{
     const output=assets.find(f=>basename(f.path).startsWith(file+'-')&&f.path.endsWith('.pack'));
     if(!output||output.contents[0]!==31||output.contents[1]!==139)throw new Error('게임 모델 누락: '+file);
     return './assets/'+basename(output.path);
@@ -106,7 +119,7 @@ async function writeSite(){
     for(const key of ['review','tripo','art','idle','compare','model','bossSprite'])asked.delete(key);
     const search=asked.size?'?'+asked:'';
     if(location.search!==search)history.replaceState(null,'',location.pathname+search+location.hash);
-    const sprite=asked.get('sprite')==='1';
+    const sprite=${only2d?'true':"asked.get('sprite')==='1'"};
     const rigs=sprite?[]:asked.get('hero')==='blastoise'?['${boss}']:asked.has('demo')?['${hero}']:['${hero}','${boss}'];
     for(const url of rigs){
       const link=document.createElement('link');

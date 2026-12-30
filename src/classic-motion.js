@@ -10,6 +10,10 @@ export function classicMotion(p,base,pitch,dir){
   const moving=p.velocity.lengthSq()>0;
   const phase=p.gaitSide>0?-p.step:p.step;
   const step=Math.floor((phase/(2*Math.PI)+1)%1*8);
+  if(p.blockDelay>0&&!p.atk){
+    const u=Math.max(0,Math.min(1,1-p.blockDelay/.28));
+    return {clip:'reflect',index:Math.min(13,Math.floor(u*14))};
+  }
   if(p.guarding){
     if(p.guardAge<.2)return {clip:'barrier',index:Math.floor(p.guardAge*20)};
     if(moving)return {clip:'guardwalk',index:step};

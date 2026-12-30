@@ -35,8 +35,8 @@ export function rim(stage,axis,r,y,half,thick,k,c=ice,offset=0){
 
 // Static disc tests hit the whole area at once. A fixed thin boundary
 // remains visible as the thicker inner ring expands to meet it on the beat.
-export function disc(stage,position,radius,age,lead=.32,c=ice){
-  if(!stage.world||age< -lead||age>.16)return;
+export function disc(stage,position,radius,age,lead=.32,c=ice,force=false){
+  if((!stage.world&&!force)||age< -lead||age>.16)return;
   const u=clamp(1+age/lead),k=clamp(1-age/.16);
   const axis={position,yaw:0};
   rim(stage,axis,radius,.065,Math.PI,age>=0?.16:.065,k*(.35+.65*u),c);
@@ -86,7 +86,7 @@ export function meleeWake(stage,w,event,age){
 // player. A miss, an i-frame and a protected lane produce no hit accent.
 export function strikeFlash(stage,w){
   const hit=w.strike;
-  if(!hit||!stage.world)return;
+  if(!hit||(!stage.world&&!w.giant))return;
   const u=(w.clock.time-hit.at)/.15;
   if(u<0||u>=1)return;
   const q=stage.project(hit);

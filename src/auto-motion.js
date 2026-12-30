@@ -46,9 +46,9 @@ import walk_p30 from '../sprites/companion/tripo/atlas.png?view=2';
 import walk_p60 from '../sprites/companion/tripo/atlas.png?view=3';
 export const query=new URLSearchParams(location.search);
 export const turtle=query.get('hero')==='blastoise';
-// Older links with model=legacy or tripo=1 now use the two shipped rigs.
-export const actionmesh=!turtle&&query.get('sprite')!=='1';
-export const bossActionmesh=query.get('sprite')!=='1';
+// Standalone 2D edition defaults to sprite mode even without ?sprite=1.
+export const actionmesh=!turtle&&query.get('sprite')==='0';
+export const bossActionmesh=query.get('sprite')==='0';
 export const heroName=turtle?'거북왕':'피카츄';
 export const idleTakes=[directLow,idle,directMid,directHigh];
 const classicViews=[poses_m30,poses_00,poses_p30,poses_p60];
@@ -97,6 +97,10 @@ export function motionClock(){
     const vital=vitalMotion(player);
     if(vital)return vital;
     if(player.atk){
+      if(player.parrying&&strikes.parry){
+        const n=strikes.parry.count;
+        return {clip:'parry',index:Math.min(n-1,Math.floor(player.atkT*n))};
+      }
       const clip=player.atk==='atk_heavy'?'heavy'+pose.branch:player.atk;
       // Keep the launch pose until a follow-up or an actual drop. Playing
       // the landing here would rewind to the airborne cel on release.

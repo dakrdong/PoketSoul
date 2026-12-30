@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>피카츄 · 잿빛 성소</title>
+<title>피카츄 · 2D 초원</title>
 <style>
 *{box-sizing:border-box}
 :root{--edge:clamp(14px,3.1vmin,44px);--vitals:min(42vw,51vh,560px);--gear:min(21vw,25vh,286px);--coin:min(24vw,20vh,228px);--paper:#ffe5aa;--gold:#cca069;--ink:#1b1820}

@@ -365,6 +365,7 @@ export function fireEffects(scene,calm,protectHero){
       for(const q of pool)q.at=-1;
     }
     mounts(w.ports);
+    sleeve.visible=hub.visible=!!stage.world;
     pulseRing.visible=heat.visible=beam.visible=false;
     core.count=halo.count=0;
     if(m===arsenal.laser)laser(w,stage,t,m);

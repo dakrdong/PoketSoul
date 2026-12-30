@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {nightLightGLSL,nightSkyGLSL} from './night.js';
 import {maxRadius} from './movement.js';
+import {age as giantAge,arenaRadius,between,coverStones,outerRadius} from './giant-arena.js';
 
 export function seedRandom(seed) {
   return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -137,6 +138,7 @@ function terrain(scene,hero,night,caster) {
   const mat=new T.ShaderMaterial({
     defines:caster?(night?{SHEET_SHADOW:1,NIGHT:1}:{SHEET_SHADOW:1}):{},
     uniforms:{shadowSlope:{value:new T.Vector3(.71,-.82,0)},...night?.uniforms,...caster,
+      flatRadius:{value:0},
       stride:{value:new T.Vector3()},centers:{value:new T.Vector3()},hero:{value:hero.position},lift:{value:0},charge:{value:0},
       flash:{value:new T.Vector3()},sunAxis:{value:new T.Vector2()},
       screenSize:hero.material.uniforms.screenSize,
@@ -146,18 +148,22 @@ function terrain(scene,hero,night,caster) {
     vertexShader:`
       varying vec3 v;
       varying float shade;
+      uniform float flatRadius;
       #ifdef SHEET_SHADOW
       uniform vec3 hero;
       uniform vec2 screenSize;
       varying vec3 footScreen;
       #endif
-      void main(){v=position;shade=normal.x*.24+normal.y*.9+normal.z*.13;
+      void main(){
+        vec3 pos=position;
+        if(flatRadius>0.)pos.y*=smoothstep(flatRadius,flatRadius+10.,length(pos.xz));
+        v=pos;shade=normal.x*.24+normal.y*.9+normal.z*.13;
         #ifdef SHEET_SHADOW
         vec4 foot=projectionMatrix*viewMatrix*vec4(hero,1.);
         vec4 center=projectionMatrix*viewMatrix*vec4(hero+vec3(0.,.97,0.),1.);
         footScreen=vec3(round((.5+foot.xy/foot.w*.5)*screenSize),screenSize.y/180.*6.32/max(.5,center.w));
         #endif
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,
     fragmentShader:`varying vec3 v;
       varying float shade;
@@ -854,6 +860,106 @@ function boundaryWall(scene,hero,night,world3d) {
   return mesh;
 }
 
+function coverWalls2D(scene,hero,night,pillar){
+  const pieces=[];
+  for(const [i,w] of coverStones.entries()){
+    if(w.pillar!==pillar)continue;
+    const {half:h,depth:b,height:y}=w;
+    function block(x,cy,z,width,height,depth,tone,tilt=0){
+      const g=new T.BoxGeometry(width,height,depth).rotateZ(tilt).translate(x,cy,z).rotateY(w.a).translate(w.x,0,w.z);
+      const attr=[];
+      for(let j=0;j<g.attributes.position.count;j++)attr.push(tone,i,w.x,w.z);
+      g.setAttribute('masonry',new T.Float32BufferAttribute(attr,4));
+      pieces.push(g);
+    }
+    block(0,.12,0,2*h,.26,2*b,.86);
+    block(0,.31,0,2*h-.08,.13,2*b-.09,1.22);
+    const rows=pillar?6:4,step=(y-.7)/rows;
+    for(let j=0;j<rows;j++){
+      const at=.38+(j+.5)*step;
+      const gap=(j%2?.36:-.36)*h;
+      for(const [l,r] of pillar?[[-h,h]]:[[-h,gap],[gap,h]]){
+        block((l+r)/2,at,0,r-l-.024,step-.018,2*b-.16,.88+((j+i*3+(r===h?4:1))%7)*.04);
+      }
+    }
+    block(0,y-.28,0,2*h-.06,.088,2*b-.04,2);
+    block(0,y-.125,0,2*h,.207,2*b,1.26);
+    for(const s of [-1,1]){
+      block((h-.15)*s,y*.5,0,.22,y-.47,2*b-.06,.78);
+      block(0,1.29,s*(b-.078),.68,.68,.042,.64,Math.PI/4);
+      block(0,1.29,s*(b-.052),.5,.5,.04,2,Math.PI/4);
+      block(0,1.29,s*(b-.031),.32,.32,.014,.64,Math.PI/4);
+      block(0,1.29,s*(b-.02),.12,.12,.015,2,Math.PI/4);
+    }
+  }
+  const time={value:0},signal={value:0},safe={value:-1};
+  const mat=new T.ShaderMaterial({
+    defines:night?{NIGHT:1}:{},
+    uniforms:{hero:{value:hero.position},time,signal,safe,...(night?.uniforms??{})},
+    vertexShader:`
+      attribute vec4 masonry;
+      varying vec4 vBlock;
+      varying vec3 wp,wn;
+      void main(){
+        vec4 world=modelMatrix*vec4(position,1.);
+        wp=world.xyz;
+        wn=normalize(mat3(modelMatrix)*normal);
+        vBlock=masonry;
+        gl_Position=projectionMatrix*viewMatrix*world;
+      }`,
+    fragmentShader:`
+      varying vec4 vBlock;
+      varying vec3 wp,wn;
+      uniform vec3 hero;
+      uniform float time,signal,safe;
+      ${noise}
+      ${night?nightLightGLSL:''}
+      void main(){
+        float distEye=length(cameraPosition-wp);
+        if(distEye<.9)discard;
+        vec2 eye=cameraPosition.xz-hero.xz;
+        float span=max(.01,length(eye));
+        vec2 axis=eye/span,offset=vBlock.zw-hero.xz;
+        float along=dot(axis,offset),side=abs(dot(axis,vec2(-offset.y,offset.x)));
+        float sight=mix(hero.y+.65,cameraPosition.y,along/span);
+        if(along>0.&&along<span&&side<2.05&&sight<4.&&wp.y>.30&&
+           mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)>.5)discard;
+        vec3 n=normalize(wn);
+        float sun=clamp(dot(n,normalize(vec3(.42,.82,.38)))*.55+.45,0.,1.);
+        float shade=sun<.46?.70:sun<.76?.90:1.06;
+        vec2 qp=floor((wp.xz+wp.y*vec2(.75,-.74))*18.)/18.;
+        float grain=hash21(qp);
+        vec3 col=vec3(.56,.54,.49)*vBlock.x*shade*(.92+.14*step(.52,grain));
+        col*=mix(vec3(.65,.74,.58),vec3(1.),smoothstep(0.,.38,wp.y));
+        if(vBlock.x>1.9){
+          float held=1.-step(.25,abs(vBlock.y-safe));
+          vec3 glow=mix(vec3(1.,.72,.26),vec3(.28,1.,.94),held);
+          col=mix(vec3(.66,.46,.22),glow,.18+signal*(.74+.08*cos(time*5.)));
+        }
+        #ifdef NIGHT
+          col=meadowLight(col,wp,1.);
+        #else
+          float mist=smoothstep(10.,42.,distEye);
+          col=mix(col,vec3(.683,.879,.798),mist*.55);
+        #endif
+        gl_FragColor=vec4(col,1.);
+      }`
+  });
+  const mesh=new T.Mesh(mergeGeometries(pieces),mat);
+  mesh.visible=false;
+  mesh.name=pillar?'2D 외곽 석주':'2D 방벽';
+  scene.add(mesh);
+  const ready=coverStones.find(w=>w.pillar===pillar).ready;
+  return (t,now,lit,index,hide)=>{
+    const u=T.MathUtils.smoothstep(t,ready-.64,ready);
+    mesh.visible=!hide&&u>0;
+    mesh.position.y=-(1-u)*4.2;
+    time.value=now;
+    signal.value=lit;
+    safe.value=index;
+  };
+}
+
 export function meadow(scene,hero,plants=[],night,caster,world3d=null) {
   const dome=sky(scene,night,world3d);
   const ground=world3d?terrain3D(scene,hero,world3d):terrain(scene,hero,night,caster);
@@ -866,10 +972,34 @@ export function meadow(scene,hero,plants=[],night,caster,world3d=null) {
     grass(scene,plants,night);
   }
   const wall=boundaryWall(scene,hero,night,world3d);
-  return (t,camera,jump,charge,centers,running,impact,tip,boost,lockedTarget)=>{
+  const walls2D=!world3d?coverWalls2D(scene,hero,night,false):null;
+  const pillars2D=!world3d?coverWalls2D(scene,hero,night,true):null;
+  const outerRing=!world3d?new T.Mesh(
+    new T.RingGeometry(outerRadius+.15,outerRadius+.55,96).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({color:night?0x455a7e:0xc4b79b,side:T.DoubleSide})
+  ):null;
+  if(outerRing){
+    outerRing.position.y=.025;
+    outerRing.visible=false;
+    scene.add(outerRing);
+  }
+  return (t,camera,jump,charge,centers,running,impact,tip,boost,lockedTarget,water=null)=>{
     night?.update(t,centers,hero.position,camera,lockedTarget);
     if(wind)wind.uTime.value=t;
-    wall.visible=!centers;
+    const gt=giantAge(water);
+    const shrink=T.MathUtils.smoothstep(gt,.12,.92);
+    wall.visible=!centers&&shrink<.99;
+    wall.position.y=-shrink*.55;
+    if(ground.flatRadius)ground.flatRadius.value=gt>0?Math.max(12,arenaRadius(water)+1.5):0;
+    if(outerRing)outerRing.visible=!centers&&gt>.9;
+    if(walls2D&&pillars2D){
+      const m=water?.clock?.move;
+      const lit=!!(water?.giant&&water.active&&(m?.id==='salvo'||m?.id==='radial'||m?.id==='echo')&&water.clock.time>=0&&water.clock.time<(m.stop??m.beats.at(-1).at));
+      const block=lit?between(water.boss.position,hero.position):null;
+      const index=block?coverStones.indexOf(block.wall):-1;
+      walls2D(gt,t,Number(lit),index,!!centers);
+      pillars2D(gt,t,Number(lit),index,!!centers);
+    }
     ground.flash.value.copy(impact);
     const yaw=hero.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw);
     const reflected=ground.reflection.value;

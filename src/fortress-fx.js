@@ -55,7 +55,7 @@ function groundAttack(stage,w,p,cue,hand){
     const {position,r}=footprint(w,i);
     const fist=hammer&&i!==3||!hammer&&i===4;
     const c=hammer&&i===3?plume:ice;
-    disc(stage,position,r,age,.42,c);
+    disc(stage,position,r,age,.42,c,true);
     if(age<0&&age>-.27&&fist&&hand){
       const hands=hammer&&i===2?[hand.palm,hand.claw]:[i===1?hand.palm:hand.claw];
       for(const v of hands)if(v){
@@ -222,7 +222,7 @@ function battery(stage,w,p,cue){
     const u=clamp((t-shot.t)/(at-shot.t));
     if(t<=at){
       const end=shot.end;
-      if(!shot.block)disc(stage,end,footprint(w,i).r,t-at,.31,plume);
+      if(!shot.block)disc(stage,end,footprint(w,i).r,t-at,.31,plume,true);
       if(orb){
         pin=lance(stage,port,shot,t,i===0?.69:.50+.047*i);
         continue;

@@ -342,7 +342,7 @@ export function waterEffects(stage,calm=false){
     if(w.growing)return;
     if(move.fortress)return fortressEffects(stage,w,player,cue,fist,foot,dot);
     if(w.artillery){
-      if(stage.world&&w.fire&&w.ports&&move.id!=='radial'){
+      if(w.fire&&w.ports&&move.id!=='radial'){
         artilleryCue(stage,w,player,cue);
         return;
       }
@@ -358,7 +358,7 @@ export function waterEffects(stage,calm=false){
       return;
     }
     if(w.rushing){
-      if(stage.world&&w.lane&&!w.lane.hit){
+      if(w.lane&&!w.lane.hit){
         const lane=w.lane,run=clamp(1+(t-lane.go)/.23);
         const half=Math.asin(rushHalfWidth/rushContact);
         rim(stage,w.boss,rushContact,.46,half,.22,run,amethyst);

@@ -257,13 +257,11 @@ body.faceoff canvas{pointer-events:none}
 #faceoff .callout{position:absolute;pointer-events:none;filter:drop-shadow(0 3px 0 #07060a80)}
 #faceoff .callout svg{height:auto}
 #faceoff .callout g path{visibility:hidden}
-#faceoff.retro{overflow:hidden;background:#fffbed}
-#faceoff.retro>canvas{position:absolute;left:0;top:0;z-index:-1}
-#faceoff.retro button{position:relative;border:none;padding:0;height:auto;background:none;filter:none;cursor:pointer}
-#faceoff.retro button canvas{width:100%;height:auto}
+#faceoff.retro{overflow:hidden}
+#faceoff.retro button{position:relative;width:min(56vw,37vh,318px);border:none;padding:0;height:auto;background:none;filter:none;cursor:pointer}
+#faceoff.retro button canvas{width:100%;height:auto;image-rendering:pixelated}
 #faceoff.retro button:hover,#faceoff.retro button:focus-visible{filter:brightness(1.09);transform:translateY(-2px)}
 #faceoff.retro button:active{transform:translateY(3px)}
-#faceoff.retro .callout{bottom:3%;left:50%;transform:translateX(-50%)}
 #sealKey span{position:relative}
 #sealKey:not([data-mode=wall]) span::after{content:"";position:absolute;left:var(--gate,50%);top:-3px;bottom:-3px;width:2px;background:#fff6cf;box-shadow:0 0 0 1px #281b21}
 #sealKey.linked i{background:repeating-linear-gradient(115deg,#ffbc25 0 9px,#ffffc0 10px 13px,#ffbe23 14px 19px);animation:voltage .48s steps(9) infinite;box-shadow:0 0 9px #ffdb46}

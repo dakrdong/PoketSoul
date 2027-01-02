@@ -277,12 +277,12 @@ catch(error) { document.querySelector('#error').hidden=false; throw error; }
 // True Unified 3D World Mode: runs the real 3D Ashen Court, 3D lighting/shadows,
 // 3D depth-buffered PixelFX and 3D attack FX for both 3D rigs and upright 2D panels.
 const world3d=useWorld3D?createWorld3D(scene,output.renderer,style,calm):null;
-const {introArt,root,dummy,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster}=sprites(scene,canvas,night,spriteField||wantsModel,wantsModel,world3d);
+const {clashArt,root,dummy,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster}=sprites(scene,canvas,night,spriteField||wantsModel,wantsModel,world3d);
 const updateHud=battleHud();
 const updateSeal=sealKey(stage);
 const linkKey=document.getElementById('linkKey');
 const clash=new BeamClash();
-const cinematic=introArt?beamScene(document.getElementById('beamStage'),introArt,calm):null;
+const cinematic=clashArt?beamScene(document.getElementById('beamStage'),clashArt,calm):null;
 const lens=clashCamera(camera,calm);
 const beamField=cinematic?clashField(scene,calm):null;
 let clashStamp=null,clashDrag=null,lastClashPhase='idle';
@@ -324,7 +324,7 @@ const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impac
 const markLock=lockMark(stage,calm);
 const veil=document.querySelector('#veil'),pain=document.querySelector('#pain'),flash=document.querySelector('#flash');
 const banner=document.querySelector('#banner'),again=document.querySelector('#again');
-const capture=dueling&&introArt?gbCapture(again,sound,calm):null;
+const capture=dueling&&clashArt?gbCapture(again,sound,calm):null;
 const duel=new Duel(capture?rematch:undefined);
 let curtain=0,ache=0,spark=0,dash=0,finale=false;
 const plants=[];
@@ -654,7 +654,7 @@ const opening=dueling&&useWorld3D&&!giantPreview&&!bossDemo&&!query.has('pattern
     keys.clear();
     sound.engage();
     if(mousePlay&&matchMedia('(pointer:fine)').matches)mouseLook.request();
-  },sound.prepare(),introArt):null;
+  },sound.prepare()):null;
 // A direct practice link can start in phase two. Only a live transformation
 // in the actual fight should switch the score to the phase-two theme.
 const rehearsal=(useWorld3D||!!drill)&&!turtle&&!opening;
@@ -1137,7 +1137,8 @@ function tick(now){
   // A grounded character cannot show its underside.
   const actorPitch=catching?capture.view.pitch:wantsModel?Math.max(0,cameraPitch):cameraPitch;
   // Snap only the actor. Camera orbit, steering and combat still use the continuous angles.
-  const state=animation(player,t,shotAz,cheer>.5,actorPitch,pitch,viewDir);
+  const viewAz=entering?opening.view(shotAz):shotAz;
+  const state=animation(player,t,viewAz,cheer>.5,actorPitch,pitch,viewDir);
   viewDir=state.dir;
   if(spriteField&&!shot)state.look=lockOn.sample(player,target,az,viewDir);
   canvas.dataset.locked=String(locked||!!state.look);
@@ -1192,13 +1193,14 @@ function tick(now){
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
   const source=wantsModel?'actionmesh':'sprite';
   if(canvas.dataset.source!==source)canvas.dataset.source=source;
-  const dir=shot?shot.bossDir:subject?facing(subject.yaw,shotAz,subject.isBoss?bossDir:undefined):0;
-  const gaze=subject?.isBoss?subject.gaze(subject,player,dt,shotAz,dir):null;
+  const enemyAz=entering?opening.bearing(shotAz):viewAz;
+  const dir=shot?shot.bossDir:subject?facing(subject.yaw,enemyAz,subject.isBoss?bossDir:undefined):0;
+  const gaze=subject?.isBoss?subject.gaze(subject,player,dt,enemyAz,dir):null;
   if(subject?.isBoss)bossDir=dir;
   const overlap=subject?.isBoss?bossCover(player.position,subject.position,shotAz,cameraPitch,distance):0;
   const cover=useWorld3D?0:overlap;
   if(clash.downed&&!clash.downed.stun)clash.downed=null;
-  displayTarget(subject,dir,pitch,!shot&&(locked||!!state.look),shot?0:gaze?.step,cover,t,player,catching,clash,shotAz,cameraPitch);
+  displayTarget(subject,dir,pitch,!shot&&(locked||!!state.look),shot?0:gaze?.step,cover,t,player,catching,clash,enemyAz,cameraPitch);
   spriteFist?.update(subject,subject?.water,t);
   canvas.dataset.boss=String(!!subject?.isBoss);
   canvas.dataset.gaze=String(Math.round(gaze?.degrees??0));
@@ -1288,11 +1290,8 @@ function tick(now){
   camera.lookAt(look);
   if(catching)capture.hold(camera);
   if(shot)lens.place(camera);
-  const split=shot?.split??(entering?opening.frame():null);
-  if(!shot&&split&&!useModel&&split.axis.z>.025){
-    const faceAz=Math.atan2(split.left.position.x-player.position.x,split.left.position.z-player.position.z);
-    display({...state,dir:facing(player.yaw,faceAz)},null,glow,showTrails?player:null,false,0,t,player);
-  }
+  if(entering)opening.frame();
+  const split=shot?.split??null;
   camera.updateMatrixWorld();
   spriteFist?.alignPorts(subject?.water,dir,dummy.userData.artPitch??pitch,camera,dummy);
   if(!ruler.hidden){
@@ -1326,7 +1325,7 @@ function tick(now){
     ?3.5*Math.max(0,1-player.hit/.35):0;
   let heroPose;
   if(useModel){
-    const wHero={y:root.position.y,charge:glow+heroHitGlow,boost:combat.powered,steel:heroTurtle?heroTurtle.steel:-1,az:shotAz};
+    const wHero={y:root.position.y,charge:glow+heroHitGlow,boost:combat.powered,steel:heroTurtle?heroTurtle.steel:-1,az:viewAz};
     heroPose=drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing,turtlePose,wHero);
   }
   drawBarrier?.(player,t,heroPose,sheet,stage);
@@ -1335,10 +1334,8 @@ function tick(now){
   if(drawBoss&&subject?.isBoss){
     const bossPitchDeg=T.MathUtils.clamp(T.MathUtils.radToDeg(cameraPitch),-25,60);
     const du=dummy.material.uniforms;
-    // Gaze follows the portrait lens while waiting. Return it to the player during the cut.
-    const follow=split?.follow??1;
-    const bossClip=drawBoss(subject,t,dir,bossPitchDeg,displayBossModel,previewBossClip,(gaze?.degrees??0)*follow,{
-      steel:du.steel.value,charge:du.charge.value,az:shotAz,opponent:player,level:gaze?.level
+    const bossClip=drawBoss(subject,t,dir,bossPitchDeg,displayBossModel,previewBossClip,gaze?.degrees??0,{
+      steel:du.steel.value,charge:du.charge.value,az:viewAz,opponent:player,level:gaze?.level
     });
     canvas.dataset.bossSource='actionmesh';
     if(canvas.dataset.bossMotion!==bossClip)canvas.dataset.bossMotion=bossClip;
@@ -1411,7 +1408,8 @@ function tick(now){
   probe?.split(3);
   if(world3d)world3d.render(camera,stage.active,!shot&&!!(subject?.water?.giant||overlap),split);
   else output.render(scene,camera);
-  if(entering)opening.ready();
+  // Wait for both live sheets, including the actual pitch chosen on load.
+  if(entering&&(!spriteField||[root,dummy].every(node=>node.material.uniforms.atlas.value?.image?.width>1)))opening.ready();
   cinematic?.draw(clash,shot);
   probe?.end();
   requestAnimationFrame(tick);

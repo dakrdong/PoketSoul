@@ -1124,10 +1124,8 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
     }
     if(hideTarget)dummy.visible=shadow.visible=false;
   }
-  const introArt=bossViews?{
+  const clashArt=bossViews?{
     prepareClash:giant=>{for(const page of (giant?gmaxViews:hydroViews))load(page);},
-    hero:sheets.idle[1],rear:motionCell({clip:'idle',index:0},3),
-    boss:bossViews[1],front:[7,headSteps+1,8,headSteps*2+1]
   }:null;
-  return {introArt,root,dummy,shadow,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster};
+  return {clashArt,root,dummy,shadow,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster};
 }

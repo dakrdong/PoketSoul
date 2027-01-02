@@ -116,6 +116,11 @@ async function writeSite(){
     if(!output||output.contents[0]!==31||output.contents[1]!==139)throw new Error('게임 모델 누락: '+file);
     return './assets/'+basename(output.path);
   });
+  // Fetch the opening pair and their audio before the attack atlases occupy
+  // the connection. Resolve names from this build so content hashes can change.
+  const first=only2d?assets.filter(f=>/^(?:idle|look_0|ashen-court-edit|courtyard-embers)-[A-Z0-9]+\.(?:webp|mp3)$/.test(basename(f.path)))
+    .map(f=>'./assets/'+basename(f.path)):[];
+  if(only2d&&first.length!==4)throw Error('전투 시작 리소스 누락');
   const loader=`
     // Keep the explicit sprite edition. Ignore retired test and rig selectors.
     const asked=new URLSearchParams(location.search);
@@ -129,12 +134,27 @@ async function writeSite(){
       link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';link.href=url;
       document.head.appendChild(link);
     }
+    if(!asked.has('pattern')&&!asked.has('demo')&&!asked.has('dir')){
+      for(const url of ${JSON.stringify(first)}){
+        const link=document.createElement('link');
+        link.rel='preload';link.as=url.endsWith('.webp')?'image':'fetch';
+        link.crossOrigin='anonymous';link.fetchPriority='high';link.href=url;
+        document.head.appendChild(link);
+      }
+    }
     const bar=document.querySelector('#loading');
     const canvas=document.querySelector('canvas');
     const error=document.querySelector('#error');
     const retry=document.querySelector('#retry');
+    const gate=document.querySelector('#faceoff');
+    if(sprite){
+      bar.style.setProperty('visibility','visible','important');
+      bar.style.zIndex='52';
+      bar.style.top='88%';
+    }
     // The module is ready before the skeletons and textures. Wait for the first frame.
     const observer=new MutationObserver(()=>{
+      if(sprite&&error.hidden&&document.body.classList.contains('faceoff')&&gate.hidden)return;
       if(canvas.dataset.world==='3d'||(sprite&&canvas.dataset.source==='sprite')||!error.hidden){
         observer.disconnect();
         bar.remove();
@@ -142,6 +162,7 @@ async function writeSite(){
       }
     });
     observer.observe(canvas,{attributes:true,attributeFilter:['data-world','data-source']});
+    if(sprite)observer.observe(gate,{attributes:true,attributeFilter:['hidden']});
     observer.observe(error,{attributes:true,attributeFilter:['hidden']});
     try{
       await import('./${entry}');

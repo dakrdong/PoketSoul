@@ -6,7 +6,7 @@
 
 ## 독립 2D판 · 2027-01-02
 
-[독립 2D판](https://dakrdong.github.io/PoketSoul/2d/)은 `edition/2d`에서 `node tools/build.mjs --2d`로 [단일 HTML](../index.html)을 만든다. 아래의 실시간 3D판과 별도다. 2D 기본 주소는 [전장 카메라](../src/faceoff.js) 하나로 좌하단의 피카츄와 우상단의 거북왕을 함께 잡는다. 두 캐릭터가 보이면 중앙에 [도트 버튼](../src/gb-intro.js)이 나타난다. 배틀 스타트 또는 Enter·Space를 누르면 음악과 “가랏! 피카츄!”가 나오고 같은 카메라가 뒤로 빠지며 조작이 열린다. 인앱 브라우저에서 가로와 세로 구도를 확인했다. 실제 휴대폰은 미확인이다. 연습 주소는 시작 화면을 건너뛴다.
+[독립 2D판](https://dakrdong.github.io/PoketSoul/2d/)은 `edition/2d`에서 `node tools/build.mjs --2d`로 [단일 HTML](../index.html)을 만든다. 아래의 실시간 3D판과 별도다. 2D 기본 주소는 [전장 카메라](../src/faceoff.js) 하나로 좌하단의 피카츄와 우상단의 거북왕을 함께 잡는다. [공개판 로더](../tools/build.mjs)가 기본 대기 그림 두 장과 환경음·첫 곡을 먼저 부른다. 로딩 표시가 사라지면 중앙에 [도트 버튼](../src/gb-intro.js)이 나타난다. 배틀 스타트 또는 Enter·Space를 누르면 음악과 “가랏! 피카츄!”가 나오고 같은 카메라가 뒤로 빠지며 조작이 열린다. 인앱 브라우저에서 가로와 세로 구도를 확인했다. 실제 휴대폰은 미확인이다. 연습 주소는 시작 화면을 건너뛴다.
 
 - [광선 대결 규칙과 연습](BOSS_PATTERNS.md#독립-2d판-광선-대결)을 추가했다. 일반형과 거대형의 [충전 및 승패 판정](../src/beam-clash.js), [전장 안내](../src/link-fx.js), [연타 표시](../src/beam-scene.js)는 독립 2D판에서 확인한다. [전용 동작 35개](../src/pump-motion.js)를 추가했다. [AGY 원화 9종](../sprites/companion/hydro-ink.json)은 몸통과 포신을 유지하고 손, 입, 눈과 쓰러진 발바닥 및 갑각을 바꾼다. [합성기](../src/pump-cels.js)는 방향별로 분리한 밑그림 6개, 화면용 그림 24개까지만 보관한다.
 - [입 좌표](../src/pump-rig.js)를 발사와 기싸움에서 공유한다. [검사](../tools/pump-motion.test.mjs)는 양 형태의 입 위치, 준비와 반동, 직격부터 기상까지의 순서를 확인한다. 거북왕 패배 때의 전격과 갑각 충돌은 [기존 효과음](../src/sound.js)을 사용한다. 정산 시 일반 피격과 기절 효과를 중복 재생하지 않는다.

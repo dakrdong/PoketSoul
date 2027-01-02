@@ -43,7 +43,6 @@ export function startGrowth(w,player){
   mind.pivoting=false;
   boss.stun=boss.shock=0;
   w.clearVolley();
-  w.field.seals.length=0;
   w.field.charging=null;
   clock.selected=growth;
   clock.time=clock.cursor=0;

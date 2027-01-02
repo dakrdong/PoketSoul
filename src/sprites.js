@@ -1,3 +1,4 @@
+import {armBeat,armCel,bodyBeat,batteryPose,shellSteps,ironStep} from './sprite-beats.js';
 import {echoTexture} from './pixel-stage.js';
 import {heroWindow,projectWindow,windowGLSL} from './hero-window.js';
 import bossLow from '../sprites/companion/tripo/look_-30.png';
@@ -25,6 +26,8 @@ import marchMid from '../sprites/companion/tripo/march_30.png';
 import marchHigh from '../sprites/companion/tripo/march_60.png';
 import {marchArt,marchFrame} from './march.js';
 import {shellArt,shellFrame,punchOffset,shellAnchor} from './shell-motion.js';
+import {pumpCels} from './pump-cels.js';
+import {pumpKey,getUp} from './pump-motion.js';
 import {hydroArt,hydroFrame} from './hydro.js';
 import {ironArt,ironFrame,cycloneYaw} from './iron.js';
 import {surfArt,surfFrame} from './surf.js';
@@ -91,6 +94,7 @@ import {pilot} from './attacks.js';
 import {query,turtle,motionSheets,motionCell,frameSize,contactInset,walkFrames} from './auto-motion.js';
 import {nightLightGLSL} from './night.js';
 import {radianceGLSL} from './battle-light.js';
+import {panelLightGLSL} from './panel-light.js';
 import {panelTag} from './souls-air.js';
 import {overheadPixels,fitRearBack} from './overhead.js';
 import {attackPixels} from './attack-fit.js';
@@ -122,8 +126,10 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
   blank.needsUpdate=true;
   const echoMask=echoTexture();
   const panel3D=!!world3d&&!live3D;
+  const swingPanel=panel3D?new T.PlaneGeometry(1,1,30,34):null;
   const panelVertexShader=`
     uniform vec4 index;
+    uniform vec4 motionWeight;
     uniform vec2 cellSize;
     uniform float turn;
     uniform float padding;
@@ -136,13 +142,25 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
     varying vec3 vPanelNorm;
     void main(){
       vec2 at=position.xy,st=uv;
-      if(abs(at.y)<.25){
+      // Only the boss uses the subdivided panel for wind-up and recoil.
+      bool swing=boss&&any(notEqual(motionWeight,vec4(0.)));
+      if(!swing&&abs(at.y)<.25){
         at.y=clamp((7.+padding-poseOffset.y)/cellSize.y-.5,-.5,.5);
         st.y=at.y+.5;
       }
       vec2 p=at*cellSize;
       float sn=sin(turn),cs=cos(turn);
       p=mat2(cs,sn,-sn,cs)*p+vec2(0.,cellSize.y*.5-7.-padding);
+      if(swing){
+        float lift=smoothstep(2.,118.,p.y);
+        float shoulder=clamp(p.x/70.,-1.,1.);
+        float arm=smoothstep(0.,48.,sign(motionWeight.w)*p.x);
+        float fist=arm*lift*abs(motionWeight.w);
+        // Keep the skull rigid. Shoulder roll decays above the collar.
+        float torso=1.-smoothstep(96.,167.,p.y);
+        p.x+=motionWeight.x*lift*120.+motionWeight.z*max(0.,p.y-91.)*.58;
+        p.y+=lift*(motionWeight.y*136.-motionWeight.z*shoulder*80.*torso)-fist*16.;
+      }
       p=(p+poseOffset)*artScale;
       // Canonical 3D world scale: 1 sprite dot = 2 * 6.32 * tan(17.5 deg) / 180 = 0.022141 m
       const float M_PER_PX=.022141;
@@ -174,14 +192,32 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
       float u=mix(st.x,1.-st.x,flipX);
       coord=(index.xy+vec2(u,1.-st.y))/index.zw;
     }`;
+  // In the frontal stance both shoulders are visible. Borrow a single raised
+  // or guarded arm from the neighbouring AGY cel without changing its torso.
+  // The shadow pass samples exactly the same silhouette.
+  const armSample=`
+    uniform vec4 armLayer;
+    vec2 limbUV(vec2 uv){
+      if(armLayer.x==0.)return uv;
+      vec2 p=(fract(uv*index.zw)-vec2(.5,0.))*vec2(288.,300.);
+      // Cut along the curved outside edge of the breastplate.
+      float hip=smoothstep(139.,193.,p.y);
+      float edge=mix(43.+clamp((p.y-108.)*.18,-3.,13.),12.,hip);
+      if(p.x*armLayer.x<edge||p.y<armLayer.w)return uv;
+      // Keep the whole outside leg on one cel and cancel shoulder offset at the heel.
+      vec2 offset=armLayer.yz;
+      offset.y=mix(offset.y,floor(offset.y+.5),hip);
+      return uv+offset/index.zw;
+    }`;
   const shadowDepthFragment=`
     #include <packing>
     varying vec2 coord;
     uniform sampler2D atlas;
     uniform float fade;
     uniform vec4 index;
+    ${armSample}
     void main(){
-      if(texture2D(atlas,coord).a<.5)discard;
+      if(texture2D(atlas,limbUV(coord)).a<.5)discard;
       if(fade>0.){
         vec2 texel=floor(coord*vec2(textureSize(atlas,0)));
         float grain=fract(sin(dot(texel,vec2(12.9898,78.233)))*43758.5453);
@@ -196,7 +232,7 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
       if(texture2D(atlas,coord).a<.5)discard;
     }`;
   function create(kind='') {
-    const uniforms={echoMask:{value:echoMask},...night?.uniforms,...(panel3D?world3d.light.uniforms:{}),...(panel3D?world3d.sight:heroWindow()),
+    const uniforms={armLayer:{value:new T.Vector4(0,0,0,0)},motionWeight:{value:new T.Vector4(0,0,0,0)},echoMask:{value:echoMask},...night?.uniforms,...(panel3D?world3d.light.uniforms:{}),panelSun:{value:world3d?.sunDir},...(panel3D?world3d.sight:heroWindow()),
       artScale:{value:1},compareLight:{value:0},relief:{value:blank},useRelief:{value:0},ghost:{value:0},echo:{value:0},whipping:{value:false},atlas:{value:Object.values(sheets)[0]?.[1]??blank},index:{value:new T.Vector4(0,0,1,1)},
       cellSize:{value:new T.Vector2(144,104)},screenSize:{value:new T.Vector2()},turn:{value:0},charge:{value:0},flipX:{value:0},padding:{value:0},
       fade:{value:0},boss:{value:false},cover:{value:0},steel:{value:-1},poseOffset:{value:new T.Vector2()}};
@@ -270,6 +306,7 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
         uniform float ghost,echo,cover,steel,fade;
         ${windowGLSL}
         uniform vec4 index;
+        ${armSample}
         uniform bool whipping;
         uniform bool boss;
         #ifdef WORLD3D
@@ -278,6 +315,8 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
         uniform bool uProtectHero;
         uniform sampler2D uHeroDepth;
         ${radianceGLSL}
+        ${panelLightGLSL}
+        uniform float flipX;
         bool blocksHero3D(){
           if(!uProtectHero)return false;
           if(gl_FragCoord.z<uWindow.w&&clearDot())return true;
@@ -325,7 +364,8 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
         }
         #endif
         void main(){
-          vec4 pixel=texture2D(atlas,coord);
+          vec2 sampleUV=limbUV(coord);
+          vec4 pixel=texture2D(atlas,sampleUV);
           if(whipping&&pixel.a<.9)discard;
           if(pixel.a<.5)discard;
           #ifdef WORLD3D
@@ -340,7 +380,7 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
             float grain=fract(sin(dot(texel,vec2(12.9898,78.233)))*43758.5453);
             float left=fract(coord.y*index.w)+.34*grain-1.36*fade;
             if(left<0.)discard;
-            ember=1.-smoothstep(0.,.10,left);
+            ember=1.-smoothstep(0.,boss?.24:.10,left);
           }
           if(ghost>0.){
             float grid=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*3.,4.);
@@ -366,10 +406,7 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
           pixel.rgb=litInk(pixel.rgb);
           #endif
           #ifdef WORLD3D
-          vec3 bounce=courtLight(vWorldPos,normalize(vPanelNorm+vec3(0.,.35,0.)));
-          float fire=fireLight(vWorldPos);
-          float skin=smoothstep(.12,.38,max(pixel.r,max(pixel.g,pixel.b)));
-          pixel.rgb=pixel.rgb*vec3(.93,.92,.96)+skin*(bounce*.44+fire*vec3(.40,.15,.04));
+          pixel.rgb=lightCel(pixel.rgb,sampleUV,1.-2.*flipX,boss);
           #endif
           pixel.rgb+=glint;
           pixel.rgb=mix(pixel.rgb,vec3(1.,.83,.36),ember);
@@ -430,49 +467,44 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
   const shellViews=[[shellLow,shellEye,shellMid,shellHigh],[diveLow,diveEye,diveMid,diveHigh]];
   const gmaxViews=[gmaxLow,gmaxEye,gmaxMid,gmaxHigh];
   const gmaxTurrets=!live3D&&!turtle?createGmaxTurrets(scene,canvas,night,load,root,world3d):null;
-  function pickGmaxPose(target,water,dir,time){
+  const renderPump=pumpCels(gmaxTurrets?.park);
+  // Turning into a cold height tier must not replace a punch with idle.
+  // Keep sampling the current action (and its matching foot and muzzle
+  // anchors) from the closest decoded tier while the requested one loads.
+  function artPitch(views,pitch){
+    if(!views||load(views[pitch]).image?.width)return pitch;
+    let nearest=pitch,delta=views.length;
+    for(let i=0;i<views.length;i++){
+      if(Math.abs(i-pitch)<delta&&cache.get(views[i])?.image?.width){
+        nearest=i;delta=Math.abs(i-pitch);
+      }
+    }
+    return nearest;
+  }
+  function pickGmaxPose(target,water,dir){
     const t=water.clock.time,m=water.clock.move,mind=water.mind;
     if(target.hp<=0)return {pose:'fell',dir,steel:-1};
     if(target.stun>0)return {pose:'stun',dir,steel:-1};
+    if(water.flood&&t<water.flood.stop)return {pose:'roar',dir,steel:-1};
     if(water.growing)return {pose:t>=2.85?'roar':'idle',dir,steel:-1};
+    const battery=batteryPose(water,dir,target.yaw);
+    if(battery)return battery;
     if(m?.fortress&&water.fort){
       const b=m.beats;
-      if(m.id==='gauntlet'){
-        const pose=t<b[0].at-.06?'gauntlet_raise':t<b[0].at+.22?'gauntlet_l':
-          t<b[1].at-.06?'gauntlet_raise':t<b[1].at+.22?'gauntlet_r':
-          t<b[2].at-.06?'gauntlet_raise':t<m.recover-.45?'gauntlet_slam':'idle';
-        return {pose,dir,steel:-1};
-      }
+      const arm=armBeat(water);
+      if(arm)return {pose:armCel(arm),dir,steel:-1};
       if(m.id==='march'){
-        const pose=t<b[3].at+.22?(Math.floor(t*2)%2?'march_stomp':'walk'):
-          t<b[4].at-.06?'gauntlet_raise':t<b[4].at+.22?'gauntlet_l':
-          t<b[5].at+.55?'march_headbutt':t<m.recover-.25?'stun':'idle';
+        const stomp=b.findIndex((v,i)=>i<4&&t>=v.at-.3&&t<v.at+.175);
+        const pose=t>=b[4].at+.24&&t<b[5].at+.55?'march_headbutt':
+          t>=b[5].at+.55&&t<m.recover-.25?'stun':
+          stomp>=0?'march_stomp':t<b[3].at+.23?'walk':'idle';
         return {pose,dir,steel:-1};
       }
-      if(m.id==='fault'){
-        const pose=t<1.18?'gauntlet_raise':t<5.75?'gauntlet_slam':'idle';
-        return {pose,dir,steel:-1};
-      }
-      if(m.id==='echo'){
-        const pose=water.fort.down&&t<m.recover-.45?'stun':'laser_fire';
-        return {pose,dir,steel:-1};
-      }
-      if(m.id==='rally'){
-        const pose=water.fort.down&&t<m.recover-.45?'fell':'laser_fire';
-        return {pose,dir,steel:-1};
-      }
+      if(m.id==='fault'||m.id==='gauntlet')return {pose:'idle',dir,steel:-1};
     }
-    if(water.artillery){
-      if(m===arsenal.salvo){
-        // salvo_seat col 0 already faces the 16-cannon back shell toward the viewer.
-        const turn=t<.65?Math.round(4*(1-t/.65)):t>m.stop+.25?Math.round(4*Math.min(1,(t-m.stop-.25)/.65)):0;
-        return {pose:'salvo_seat',dir:(dir+turn+8)%8,steel:-1};
-      }
-      if(m===arsenal.radial){
-        const spin=t>=.45&&t<m.recover-.25;
-        return {pose:spin?'radial_spin':'idle',dir:spin?(dir+Math.floor(t*14))%8:dir,steel:-1};
-      }
-      return {pose:'laser_fire',dir,steel:-1};
+    if(water.artillery&&m===arsenal.radial){
+      const spin=t>=.45&&t<m.recover-.25;
+      return {pose:spin?'radial_spin':'idle',dir:spin?(dir+shellSteps(m,t))%8:dir,steel:-1};
     }
     if(water.rushing){
       if(t>=m.kneel)return {pose:'stun',dir,steel:-1};
@@ -483,16 +515,29 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
     if(water.boxing&&t>=0){
       const {strikes,kind}=water.boxing;
       if(kind==='spin'&&t>=strikes[4].at+.25&&t<m.recover-.35)return {pose:'stun',dir,steel:-1};
-      if(t<strikes[1].at+.18)return {pose:'gauntlet_l',dir,steel:-1};
-      if(t<strikes[2].at+.25)return {pose:'gauntlet_r',dir,steel:-1};
-      if(kind==='roll')return {pose:'radial_spin',dir:(dir+Math.floor(t*12))%8,steel:-1};
-      return {pose:'gauntlet_slam',dir,steel:-1};
+      const beat=strikes.find(s=>t>=s.at-.17&&t<s.at+.178);
+      const low=water.boxing.low;
+      if(low&&t>=low.start&&t<low.end){
+        const spin=Math.round((t-low.start)*8/(low.end-low.start));
+        return {pose:'stampede_scrape',dir:(dir+spin)%8,steel:-1};
+      }
+      const roll=kind==='roll'&&t>=strikes[3].at-.31&&t<strikes[3].at+.38;
+      if(roll)return {pose:'radial_spin',dir:(dir+Math.round((t-strikes[3].at+.31)*8/.69))%8,steel:-1};
+      if(kind==='spin'&&t>=strikes[3].at&&t<strikes[4].at+.18){
+        const spin=Math.round((t-strikes[3].at)*8/(strikes[4].at+.18-strikes[3].at));
+        return {pose:'stampede_rush',dir:(dir+spin)%8,steel:-1};
+      }
+      const pose=beat?.event==='cross'?'gauntlet_r':beat?.event==='shoulder'?'stampede_rush':
+        beat?.event==='jab'||beat?.event==='hook'?'gauntlet_l':
+        kind==='roll'&&t>strikes[1].at+.25&&t<strikes[2].at?'stampede_scrape':'idle';
+      return {pose,dir,steel:-1};
     }
     if(water.iron&&t>=0){
       const st=['brace','coil','bash'].includes(water.clock.phase)||!m.counter&&t<m.impact+.14?t-water.iron.open:-1;
-      if(m.counter)return {pose:'salvo_seat',dir:(dir+Math.round(cycloneYaw(water.clock)*4/Math.PI)+16)%8,steel:st};
-      const back=t<m.impact+.25;
-      return {pose:back?'salvo_seat':'gauntlet_r',dir,steel:st};
+      const step=ironStep(m,t);
+      if(step===4)return {pose:'salvo_seat',dir:(dir+Math.round(cycloneYaw(water.clock)*4/Math.PI)+16)%8,steel:st};
+      const slap=!m.counter&&t>=m.iron.slap-.22&&t<m.iron.slap+.25;
+      return {pose:step?'walk':slap?'gauntlet_r':'idle',dir:(dir+step)%8,steel:st};
     }
     if(water.roaming&&mind?.walking)return {pose:Math.floor(mind.stride/2.6)%2?'walk':'walk_m',dir,steel:-1};
     return {pose:'idle',dir,steel:-1};
@@ -535,7 +580,19 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
     dummy.material.blending=T.CustomBlending;
     dummy.material.blendSrcAlpha=T.OneFactor;
   }
-  function displayTarget(target,dir,pitch,locked=false,neck=0,cover=0,time=0,player=null){
+  function displayTarget(target,dir,pitch,locked=false,neck=0,cover=0,time=0,player=null,catching=false,clash=null,az,elevation){
+    // Keep the last visible cel, its pose and the deployed barrels in place.
+    if(catching&&target&&dummy.visible){
+      if(lockRing)lockRing.visible=false;
+      const u=dummy.material.uniforms;
+      u.fade.value=target.fade;
+      u.charge.value=Math.max(0,1-target.hitAge/.105)*1.9;
+      u.steel.value=-1;
+      shadow.material.opacity=.38*(1-target.fade);
+      gmaxTurrets?.fade(target.fade);
+      return;
+    }
+    dummy.userData.pump=null;
     gmaxTurrets?.hide();
     if(lockRing){
       lockRing.visible=locked&&!!target;
@@ -552,6 +609,13 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
     shadow.material.opacity=.38;
     shadow.position.copy(target.position).y=.018;
     const u=dummy.material.uniforms;
+    u.armLayer.value.set(0,0,0,0);
+    const weight=u.motionWeight.value;
+    weight.set(0,0,0,0);
+    if(panel3D&&target.isBoss&&target.water&&target.hp>0&&!target.stun){
+      bodyBeat(weight,target.water,dir);
+      if(weight.lengthSq()>0)dummy.geometry=swingPanel;
+    }
     u.steel.value=-1;
     u.artScale.value=1;
     u.cover.value=cover;
@@ -572,16 +636,59 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
         if(locked)load(gmaxViews[1]);
         if(water.growing&&water.clock.time>1.59&&water.clock.time<2.49)dummy.visible=false;
       }
+      const downed=clash?.downed===target&&target.stun&&target.hp>0;
+      const pump=downed?getUp(target.stun):pumpKey(water,clash);
+      if(pump){
+        const views=enlarged?gmaxViews:hydroViews;
+        const tier=artPitch(views,pitch),sheet=load(views[tier]);
+        if(sheet.image?.width){
+          const tx=renderPump(sheet,enlarged,tier,dir,pump);
+          const r=dummy.userData.pump=tx.userData.pump;
+          dummy.userData.artPitch=tier;
+          dummy.geometry=standing;
+          weight.set(0,0,0,0);
+          u.atlas.value=tx;
+          u.index.value.set(0,0,1,1);
+          u.cellSize.value.set(tx.image.width,tx.image.height);
+          u.artScale.value=water.scale*(enlarged?gmaxArt.scaleFactor:1);
+          u.padding.value=tx.image.height-7-r.ground;
+          u.fade.value=target.fade??0;
+          u.charge.value=pump==='collapse'?1.9:pump==='struck'?.74:Math.max(0,1-target.hitAge/.105)*1.9;
+          u.screenSize.value.set(canvas.width,canvas.height);
+          u.poseOffset.value.x+=target.rattle??0;
+          shadow.scale.set(2.8*water.scale,2.05*water.scale,1);
+          shadow.material.opacity*=(1-u.fade.value)/(1+target.position.y);
+          const normal=enlarged?gmaxNormals:bossNormals;
+          if(normal){
+            u.relief.value=normal(tx,u.index.value);
+            u.useRelief.value=1;
+          }
+          return;
+        }
+      }
       if(enlarged){
+        pitch=artPitch(gmaxViews,pitch);
         const gSheet=load(gmaxViews[pitch]);
-        const {pose:gp,dir:gdir,steel:gsteel}=pickGmaxPose(target,water,dir,time);
+        const {pose:gp,dir:gdir,steel:gsteel}=pickGmaxPose(target,water,dir);
         const pi=gmaxArt.poses[gp]??0,cell=pi*8+gdir;
+        const arm=armBeat(water);
+        if(arm?.side&&gdir===0&&target.hp>0&&!target.stun&&panel3D){
+          const wind=arm.dt<-.12;
+          if(wind||gp==='gauntlet_slam'){
+            const other=gmaxArt.poses[wind?'gauntlet_raise':'gauntlet_l']*8;
+            const dx=other%gmaxArt.cols-cell%gmaxArt.cols;
+            const dy=Math.floor(other/gmaxArt.cols)-Math.floor(cell/gmaxArt.cols);
+            u.armLayer.value.set(wind?arm.side:-arm.side,dx,dy-(wind?7:15)/gmaxArt.h,wind?12:76);
+          }
+        }
         shadow.scale.set(2.8*water.scale,2.05*water.scale,1);
         u.cellSize.value.set(gmaxArt.w,gmaxArt.h);
         u.artScale.value=water.scale*gmaxArt.scaleFactor;
         u.index.value.set(cell%gmaxArt.cols,Math.floor(cell/gmaxArt.cols),gmaxArt.cols,gmaxArt.rows);
         u.padding.value=gmaxArt.h-7-gmaxArt.ground+gmaxArt.contactInset[pitch];
-        u.atlas.value=gSheet;
+        const parked=gmaxTurrets?.resting(gSheet,u.index.value,gp,gdir,water.clock.move?.id);
+        if(parked)u.index.value.set(0,0,1,1);
+        u.atlas.value=parked??gSheet;
         u.steel.value=gsteel;
         u.fade.value=target.fade??0;
         shadow.material.opacity*=1-u.fade.value;
@@ -589,10 +696,10 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
         u.screenSize.value.set(canvas.width,canvas.height);
         u.charge.value=Math.max(0,1-target.hitAge/.105)*(water.mind?1.9:3.6);
         gmaxTurrets?.update(target,water,gp,time,dummy.visible,{
-          cover,steel:gsteel,fade:u.fade.value,charge:u.charge.value,rattle:target.rattle??0,player
+          cover,weight,dir,gdir,az,elevation,parked:!!parked,steel:gsteel,fade:u.fade.value,charge:u.charge.value,rattle:target.rattle??0,player
         });
         if(gmaxNormals&&gSheet.image?.width){
-          u.relief.value=gmaxNormals(gSheet,u.index.value);
+          u.relief.value=gmaxNormals(u.atlas.value,u.index.value);
           u.useRelief.value=1;
         }
         return;
@@ -602,13 +709,25 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
       u.artScale.value=wScale;
       u.cellSize.value.set(companion.w,companion.h);
       u.index.value.set(dir,headSteps+neck,8,headSteps*2+1);
-      u.padding.value=companion.h-7-companion.ground+companion.contactInset[pitch];
-      u.atlas.value=bossViews[pitch];
       const pose=water?.pose;
       const pressure=water?.hydro||water?.flood?hydroFrame(water):-1;
       const clock=water?.clock;
       const box=water?.boxing?boxingFrame(water):-1;
       const mind=water?.mind,soon=mind&&clock.time<0?mind.plan?.id:null;
+      const pageSize=boxingArt.cols*boxingArt.rows/8;
+      const iron=water?.iron?ironFrame(water):-1;
+      const surf=water?.surf?surfFrame(water):-1;
+      const shell=water?.shell&&water.clock.time<water.clock.move.recover?shellFrame(water,dir):null;
+      const down=target.hp<=0?target.down??0:target.stun?5-target.stun:-1;
+      const swing=water?.far?hammerFrame(water):-1;
+      const active=down>=0?boxingViews[2]:water?.roaming&&mind?.walking?strollViews:
+        box>=0?boxingViews[Math.floor(box/pageSize)]:surf>=0?surfViews:iron>=0?ironViews:
+        pressure>=0?hydroViews:shell?shellViews[shell.page]:swing>=0?hammerViews:
+        water?.marching?marchViews:pose?water?.far?volleyViews:waterViews:null;
+      pitch=artPitch(active,pitch);
+      dummy.userData.artPitch=pitch;
+      u.padding.value=companion.h-7-companion.ground+companion.contactInset[pitch];
+      u.atlas.value=bossViews[pitch];
       const stroll=mind?load(strollViews[pitch]):null;
       if(soon){
         // The mind settles on an attack before the pause ends. Decode its
@@ -621,7 +740,6 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
         }
         if(soon==='barrage'){load(marchViews[pitch]);load(hammerViews[pitch]);}
       }
-      const pageSize=boxingArt.cols*boxingArt.rows/8;
       if(clock&&(clock.openWithBox&&clock.time<0||clock.boxNext&&!clock.selected&&clock.move.next-clock.time<.65))
         load(boxingViews[0][pitch]);
       if(box>=0){
@@ -629,11 +747,9 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
         if(next<boxingArt.at.length)load(boxingViews[Math.floor(next/pageSize)][pitch]);
       }
       const gloves=box>=0?load(boxingViews[Math.floor(box/pageSize)][pitch]):null;
-      const iron=water?.iron?ironFrame(water):-1;
       const plating=iron>=0||clock?.ironNext&&!clock.selected&&clock.move.next-clock.time<.65?load(ironViews[pitch]):null;
       const prepareJets=clock&&!clock.selected&&clock.index===clock.score.sequence.length-1&&
         clock.move.next-clock.time<.65;
-      const surf=water?.surf?surfFrame(water):-1;
       const wave=surf>=0||prepareJets&&clock.surfNext?load(surfViews[pitch]):null;
       if(locked&&surf>=0&&clock.time<clock.move.release)load(surfMid);
       const stream=pressure>=0||prepareJets&&!clock.surfNext?load(hydroViews[pitch]):null;
@@ -642,7 +758,6 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
       // The lock camera changes tier twice during the same attack.
       if(water&&!water.shell&&(water.clock.openWithShell&&water.clock.time<0||
         water.clock.move.next-water.clock.time<.65&&!water.far))load(shellViews[0][pitch]);
-      const shell=water?.shell&&water.clock.time<water.clock.move.recover?shellFrame(water,dir):null;
       const skin=shell?load(shellViews[shell.page][pitch]):null;
       if(shell){
         const lift=water.height;
@@ -662,9 +777,7 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
       const march=water?.far?load(marchViews[pitch]):null;
       const hammer=water?.far?load(hammerViews[pitch]):null;
       // A broken stance and the final fall share the drawings of the knee.
-      const down=target.hp<=0?target.down??0:target.stun?5-target.stun:-1;
       const kneeling=down>=0||mind&&(target.shock>=60||target.hp<target.maxHp*.2)?load(boxingViews[2][pitch]):null;
-      const swing=hammer?hammerFrame(water):-1;
       if(down>=0&&kneeling?.image?.width){
         const rest=target.hp>0?target.stun:Infinity;
         const cel=down<.2?83:rest<.16?89:rest<.42?88:rest<.75?87:[84,85,86,85][target.hp>0?Math.floor((down-.2)/.38)%4:0];
@@ -1011,5 +1124,10 @@ export function sprites(scene,canvas,night,castSheet=false,live3D=false,world3d=
     }
     if(hideTarget)dummy.visible=shadow.visible=false;
   }
-  return {root,dummy,shadow,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster};
+  const introArt=bossViews?{
+    prepareClash:giant=>{for(const page of (giant?gmaxViews:hydroViews))load(page);},
+    hero:sheets.idle[1],rear:motionCell({clip:'idle',index:0},3),
+    boss:bossViews[1],front:[7,headSteps+1,8,headSteps*2+1]
+  }:null;
+  return {introArt,root,dummy,shadow,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster};
 }

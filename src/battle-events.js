@@ -18,7 +18,7 @@ function read(p,boss){
   const contact=receipt&&(!receipt.answer.curtain||k.time+1e-8>=receipt.answer.at);
   return {combat:c,boss,strike:c.strike,powered:c.powered,charging:c.charging,
     jet,answer:w?.answer,receipt,reflection:contact||jet&&w.strike?.result==='parry'?w.strike:null,returned:w?.returnPoint,
-    hp:p.hp,miss:p.parryMiss,hit:p.hit,flasks:p.flasks,dead:!!p.dead,drink:!!p.drink,roll:p.roll,guarding:p.guarding,blockDelay:p.blockDelay,
+    hp:p.hp,miss:p.parryMiss,hit:p.hit,down:p.knockdown,flasks:p.flasks,dead:!!p.dead,drink:!!p.drink,roll:p.roll,guarding:p.guarding,blockDelay:p.blockDelay,
     exhausted:!!p.exhausted,landing:p.landing,foot:Math.floor(p.step/Math.PI),locked:!!p.lockTarget,
     bossHp:boss?.hp??0,bossHits:boss?.hits??0,stun:!!boss?.stun,awake:!!m?.awake,enraged:!!m?.enraged,
     tread:Math.floor((m?.stride??0)/treadLength),move:running?k.move:null,time:running?k.time:0,
@@ -82,6 +82,7 @@ export function battleEvents(){
     if(landed)
       add('strike',{action:'counter',level:1,boost:false,volts:0,target:boss,point:now.returned,waterReturn:true});
     if(now.dead&&!was.dead)add('death');
+    else if(now.down&&!was.down&&now.hp<was.hp)add('hurt',{amount:p.lastHurt,heavy:true});
     else if(now.hit&&(!was.hit||now.hit<was.hit))add('hurt',{amount:p.lastHurt,heavy:!!p.hitForce||p.lastHurt>=heavyBlow});
     if(now.drink&&!was.drink)add('drink');
     if(now.flasks<was.flasks)add('heal');

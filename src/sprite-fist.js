@@ -1,3 +1,6 @@
+import muzzleCells from '../sprites/companion/tripo/muzzle-cells.json';
+import {armBeat} from './sprite-beats.js';
+import {footprint} from './fortress.js';
 // Virtual 3D world-space socket tracker for 2D upright character panels.
 // Exposes the exact same interface as trackPunch() in boxing-hand.js so every
 // 3D-world attack effect (waterVolley, hydro, surf, boxing, shell, iron, deluge,
@@ -37,6 +40,51 @@ export function createSpriteFist(stage){
     if(!d)return out;
     const lx=d[0]*INV_PX,ly=Math.max(minY,d[1]*INV_PX),lz=d[2]*INV_PX*zScale;
     return setWorld(out,bx,by,bz,sy,cy,sc,lx,ly,lz);
+  }
+
+  // Project the authored socket through the discrete sprite view first.
+  // The panel itself is vertical in the live camera, including its pitch
+  // compensation. Apply this only to rendering, after combat has stepped.
+  function alignPorts(w,dir,pitch,camera,panel){
+    const pump=panel?.userData?.pump;
+    if(pump){
+      const m=camera.matrixWorld.elements;
+      const unit=panel.material.uniforms.artScale.value*.022141;
+      const k=unit*pump.mouthX,depth=pump.behind?-.46:.12;
+      const cp=Math.hypot(m[8],m[10])||1;
+      mouth.copy(panel.position);
+      mouth.x+=(k*m[10]+depth*m[8])/cp;
+      mouth.z+=(-k*m[8]+depth*m[10])/cp;
+      mouth.y+=unit*pump.mouthHeight/Math.max(.5,cp);
+      return;
+    }
+    if(!w||w.giant||(!w.far&&w.clock.move.effect!=='water'))return;
+    const art=w.marching?marchArt:w.far?volleyArt:waterArt;
+    const frame=w.marching?marchFrame(w.clock.time):w.far?w.pose-1:w.pose;
+    const row=art.tips[frame];
+    if(!row||w.far&&w.clock.time>=w.clock.move.release)return;
+    const a=dir*Math.PI/4,p=art.angles[pitch]*Math.PI/180;
+    const v=camera.matrixWorld.elements;
+    const sin=v[8]/(Math.hypot(v[8],v[10])||1),cos=v[10]/(Math.hypot(v[8],v[10])||1);
+    const comp=1/Math.max(.50,Math.sqrt(1-Math.min(.96,Math.max(0,v[9]))**2));
+    const u=panel.material.uniforms,k=u.motionWeight.value;
+    const sheet=w.marching?'march':w.far?'barrage':'water';
+    const cell=u.index.value.y*u.index.value.z+u.index.value.x;
+    const measured=w.pose||w.marching?muzzleCells[sheet][pitch][cell]:null;
+    for(let i=0;i<2;i++){
+      const [x,y,z]=row[i],depth=z*Math.cos(a)-x*Math.sin(a);
+      const hole=measured?.[i];
+      const px=hole?hole[0]+.5-u.cellSize.value.x/2:x*Math.cos(a)+z*Math.sin(a);
+      const py=hole?u.cellSize.value.y-7-u.padding.value-hole[1]-.5:
+        y*Math.cos(p)-depth*Math.sin(p)*(p<0?Math.min(1,y/155):1)+1;
+      const lateral=(px+k.x*120+u.poseOffset.value.x)*.022141;
+      const h=(py+k.y*136+u.poseOffset.value.y)*.022141*comp;
+      const face=!hole&&depth<0?-.045:.07;
+      ports[i].copy(panel.position);
+      ports[i].x+=lateral*cos+face*sin;
+      ports[i].z+=-lateral*sin+face*cos;
+      ports[i].y+=h;
+    }
   }
 
   function update(boss,w,time){
@@ -79,25 +127,33 @@ export function createSpriteFist(stage){
         setWorld(ports[0],bx,by,bz,sy,cy,gs,-1.72,5.80,-0.55);
         setWorld(ports[1],bx,by,bz,sy,cy,gs, 1.72,5.80,-0.55);
       }
-      // Track raised/slamming fists for Gigantamax Gauntlet & March!
-      let rX=-2.25,rY=3.10,rZ=2.35, lX=2.25,lY=3.10,lZ=2.35;
-      if(m?.fortress&&w.fort){
-        const b=m.beats;
-        if(m.id==='gauntlet'){
-          if(t<b[0].at-.06){lX=2.45;lY=5.55;lZ=1.75;rX=-2.35;rY=4.85;rZ=1.85;}
-          else if(t<b[0].at+.22){lX=1.45;lY=0.75;lZ=3.35;next='jab';}
-          else if(t<b[1].at-.06){rX=-2.45;rY=5.55;rZ=1.75;lX=2.35;lY=4.85;lZ=1.85;}
-          else if(t<b[1].at+.22){rX=-1.45;rY=0.75;rZ=3.35;next='cross';}
-          else if(t<b[2].at-.06){lX=2.25;lY=5.90;lZ=1.65;rX=-2.25;rY=5.90;rZ=1.65;}
-          else if(t<m.recover-.45){lX=1.35;lY=0.65;lZ=3.45;rX=-1.35;rY=0.65;rZ=3.45;next='hammer';}
-        }else if(m.id==='march'){
-          if(t>=b[3].at+.22&&t<b[4].at-.06){lX=2.45;lY=5.55;lZ=1.75;}
-          else if(t>=b[4].at-.06&&t<b[4].at+.22){lX=1.45;lY=0.80;lZ=3.35;next='jab';}
-          else if(t>=b[4].at+.22&&t<b[5].at+.55){setWorld(mouth,bx,by,bz,sy,cy,gs,0,2.85,3.55);}
+      // Use the very same raised / driving / planted beat as the visible cel.
+      const arm=armBeat(w);
+      for(const side of [-1,1]){
+        const hand=side>0?claw:palm;
+        const active=arm&&(!arm.side||arm.side===side);
+        const lift=active?arm.lift:0;
+        setWorld(hand,bx,by,bz,sy,cy,gs,side*(2.25+.19*lift),3.1+2.69*lift,2.35-.60*lift);
+        if(active&&m.id!=='fault'){
+          const at=footprint(w,arm.i).position;
+          if(!arm.side){at.x+=side*.9*cy;at.z-=side*.9*sy;}
+          hand.lerp(at.setY(.46*gs),arm.drive);
+          if(arm.dt>=-.16&&arm.dt<=.16)next=!arm.side?'hammer':side>0?'jab':'cross';
         }
       }
-      setWorld(palm,bx,by,bz,sy,cy,gs,rX,rY,rZ);
-      setWorld(claw,bx,by,bz,sy,cy,gs,lX,lY,lZ);
+      if(m?.id==='march'&&t>=m.beats[4].at+.22&&t<m.beats[5].at+.55)
+        setWorld(mouth,bx,by,bz,sy,cy,gs,0,2.85,3.55);
+      if(w.boxing){
+        for(const s of w.boxing.strikes){
+          if(!['jab','cross','hook'].includes(s.event))continue;
+          const d=Math.abs(t-s.at);
+          if(d>.153)continue;
+          const side=s.event==='cross'?-1:1;
+          const hand=side>0?claw:palm;
+          hand.lerp(setWorld(origin,bx,by,bz,sy,cy,gs,side*.88,1.05,3.45),1-(d/.153)**2);
+          next=s.event;
+        }
+      }
     }else if(w.hydro||w.flood){
       const k=hydroFrame(w);
       if(k>=0){
@@ -156,7 +212,7 @@ export function createSpriteFist(stage){
         setDots(claw,    bx,by,bz,sy,cy,sc,row[4]);
         if(t>=m.release&&t<1.18)next='shell';
       }
-    }else if(w.barrage){
+    }else if(w.far){
       if(w.marching){
         const k=marchFrame(t);
         if(k>=0){
@@ -195,6 +251,6 @@ export function createSpriteFist(stage){
     tip,fx,ports,mouth,palm,claw,tail,shoulder,back,
     streak:()=>fx?.streak(trail),
     get event(){return event;},
-    update
+    update,alignPorts
   };
 }

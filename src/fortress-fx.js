@@ -39,7 +39,7 @@ function pulse(stage,at,duration,r,c){
   shatter(stage,center,k,r*.88,earth,true);
 }
 function chamber(stage,port,r,c){
-  if(!port||r<=0)return;
+  if(!port||port.visible===false||r<=0)return;
   const {tip,direction}=port;
   const front=tip.clone().addScaledVector(direction,.04);
   core(stage,front,r,c);
@@ -142,6 +142,7 @@ function projectile(stage,from,to,u,r,c,spin){
 // Lock the aim on the original beat. The orb then pinches down in the
 // muzzle before a straight, depth-tested lance crosses the entire lane.
 function batteryCharge(stage,port,r,t,u,initial,main){
+  if(port.visible===false)return;
   const {tip,direction}=port;
   const lift=.54+.31*u+.04*Math.sin(13*t);
   const radius=r*Math.max(initial,lift);
@@ -205,7 +206,7 @@ function battery(stage,w,p,cue){
         batteryCharge(stage,port,(i===3?.68:.38)*k,t,pressure,flash,j===0);
       });
     }
-  }else if(!f.shots[0]){
+  }else if(!f.shots[0]&&ports[0].visible!==false){
     const charge=clamp(t/1.97);
     chamber(stage,ports[0],charge*.69,plume);
     for(let j=0;j<10;j++){

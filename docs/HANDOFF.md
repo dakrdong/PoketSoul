@@ -2,7 +2,57 @@
 
 [피카츄 대결](https://dakrdong.github.io/PoketSoul/) · [거북왕 직접 플레이](https://dakrdong.github.io/PoketSoul/?hero=blastoise) · [2D 스프라이트판](https://dakrdong.github.io/PoketSoul/sprite.html) · [피카츄 0.25배속](https://dakrdong.github.io/PoketSoul/?speed=0.25) · [거북왕 0.25배속](https://dakrdong.github.io/PoketSoul/?hero=blastoise&speed=0.25)
 
-**현재 기준은 실시간 3D 전투다.** 캐릭터, 카메라, 발사체와 충돌 위치를 같은 3D 월드에서 계산한다. 피카츄로 거북왕과 대결하거나 거북왕을 직접 조작해 허수아비에 기술을 시험할 수 있다. 기존 도트 원화는 색과 선의 기준으로 남겼다. [무료 비상업 팬 프로젝트의 취지](../FAN_PROJECT.md)와 [전체 조작법](../README.md)을 함께 참고한다.
+**아래 3D판 기록은 본편 기준이다.** 캐릭터, 카메라, 발사체와 충돌 위치를 같은 3D 월드에서 계산한다. 피카츄로 거북왕과 대결하거나 거북왕을 직접 조작해 허수아비에 기술을 시험할 수 있다. 기존 도트 원화는 색과 선의 기준으로 남겼다. [무료 비상업 팬 프로젝트의 취지](../FAN_PROJECT.md)와 [전체 조작법](../README.md)을 함께 참고한다.
+
+## 독립 2D판 · 2027-01-02
+
+[독립 2D판](https://dakrdong.github.io/PoketSoul/2d/)은 `edition/2d`에서 `node tools/build.mjs --2d`로 [단일 HTML](../index.html)을 만든다. 아래의 실시간 3D판과 별도다. 2D 기본 주소는 [도트 전투 구도](../src/gb-intro.js)에서 시작한다. 배틀 스타트를 누르거나 Enter 또는 Space를 입력하면 [시작 연출](../src/faceoff.js)이 음악을 켜고 “가랏! 피카츄!”를 표시한 뒤 전투 입력을 연다. 연습 주소는 시작 화면을 건너뛴다.
+
+- [광선 대결 규칙과 연습](BOSS_PATTERNS.md#독립-2d판-광선-대결)을 추가했다. 일반형과 거대형의 [충전 및 승패 판정](../src/beam-clash.js), [전장 안내](../src/link-fx.js), [연타 표시](../src/beam-scene.js)는 독립 2D판에서 확인한다. [전용 동작 35개](../src/pump-motion.js)를 추가했다. [AGY 원화 9종](../sprites/companion/hydro-ink.json)은 몸통과 포신을 유지하고 손, 입, 눈과 쓰러진 발바닥 및 갑각을 바꾼다. [합성기](../src/pump-cels.js)는 방향별로 분리한 밑그림 6개, 화면용 그림 24개까지만 보관한다.
+- [입 좌표](../src/pump-rig.js)를 발사와 기싸움에서 공유한다. [검사](../tools/pump-motion.test.mjs)는 양 형태의 입 위치, 준비와 반동, 직격부터 기상까지의 순서를 확인한다. 거북왕 패배 때의 전격과 갑각 충돌은 [기존 효과음](../src/sound.js)을 사용한다. 정산 시 일반 피격과 기절 효과를 중복 재생하지 않는다.
+- [필드 카메라](../src/clash-camera.js) 두 대가 실제 자리의 캐릭터를 당겨 잡는다. 사선이 열리면 마우스 이동과 터치 드래그로 [두 광선의 충돌점](../src/clash-field.js) 주위를 돌거나 높이를 바꾼다. 광원은 석판과 캐릭터에 함께 적용하고 [두 발의 접촉 그림자](../src/sole-contact.js)는 현재 그림의 아래 윤곽과 떠오른 높이로 계산한다.
+- 광선 대결이 성립하면 거북왕이 필드 바깥쪽으로 물러난다. 기본 시점은 피카츄를 왼쪽 아래에 크게 잡는다. 수동 회전 중에는 [그림과 광선](../src/clash-camera.js)이 같은 방향을 쓰고, 대결 중 거대형을 투명하게 뚫지 않는다.
+- [거대형 그림 정리](../tools/seat-shell.mjs)는 묶음 생성 때 17자세 × 8방향 × 4높이의 좌우 방향과 빈틈을 고친다. 원본 PNG는 유지한다. [포신](../src/gmax-turrets.js)과 [철벽 회전](../src/sprite-beats.js)의 중간 방향을 보정했다. [표시 코드](../src/sprites.js)는 높이 변경 시 같은 동작을 유지하고 피카츄에 주먹 변형이 들어가지 않게 한다.
+- 이번 관련 검사 75개가 통과했고 공격 시각은 그대로다. [후퇴 지점](../tools/beam-clash.test.mjs)과 [시점](../tools/clash-field.test.mjs)을 검사했다. 인앱에서 일반형 승리와 거대형 승패, 수동 회전, 세로 화면 모의를 확인했다. 필드 효과를 뺀 회전 검수는 일반형 11개, 거대형 16개, 반사 후속 4개, 피카츄 16개를 높이별로 32장씩 기록했다. 실제 모바일 기기와 첫 전투부터 두 형태를 연속 완료하는 플레이는 미확인이다. 로컬 단일 HTML에만 반영했다.
+- [공격 자세](../src/sprite-beats.js)는 기존 접촉 시각을 읽어 상체, 팔, 발 디딤, 반동을 제어한다. [2D 렌더러](../src/sprites.js)는 정면의 반동포권과 행진에서 기존 한쪽 팔을 골라 합성한다. 다른 각도는 기존 방향별 그림을 활용한다. [거대 포신](../src/gmax-turrets.js)은 몸과 같은 회전 단계를 따른다.
+- AGY의 [한글 도트 글자](../src/gb-type.json)와 [6장씩 세 줄인 효과 시트](../sprites/companion/gmax/salvo-cels.png)를 사용한다. [재생 코드](../src/sprite-cels.js)가 포구 섬광, 먼지, 물보라를 전투 시간에 맞춘다. 공격음, 피해 및 패링 판정은 유지한다.
+- [거대형 등포](../src/shell-battery.js)는 전장의 비사격 자세와 [광선 대결](../src/beam-scene.js)에서 등껍질 위쪽을 따라 배치한다. 정면은 가리고 사선에서는 뒤로 기울인다. 광선은 입에서 나간다. 4개 높이 × 7개 방향 × 12개 자세에서 포좌 누락과 5도트 이상 분리된 신규 조각이 없었다. 관련 검사 30개가 통과했고 공격 시각 목록은 동일하다.
+- 포격 중에는 [독립 포신 16개](../src/gmax-turrets.js)가 조준과 반동을 맡는다. 일제 사격·레이저포·메아리포·포격전은 [등 방향](../src/sprite-beats.js)을 먼저 맞춘다. 전방위 사격은 몸을 넣고 회전한다. 가려진 포의 섬광과 충전 입자는 숨겨도 투사체와 피격 경고는 유지한다.
+- [필드 포획](../src/gb-capture.js)은 마지막 카메라와 전장을 유지하며 상대를 빛가루로 바꾼다. AGY의 [볼 두 장](../src/gb-ball.json)을 사용한다. [같은 시계](../src/capture-time.js)에서 착지, 3회 흔들림, 잠금, 성공 문구와 [효과음](../tools/audio/capture/context.json)을 제어한다. 볼이 흔들린 뒤 24fps에서 16장, 19장, 22장씩 멈춘다. 승리 후 7.125초에 잠금과 별빛, 7.5초에 성공 문구와 승리 음악이 나온다. 2D판의 재대결은 문구가 다 나온 뒤 버튼, Enter, Space, Backspace로 시작한다.
+- 직전 포획 검수에서는 관련 검사 78개와 공격 시각 대조를 마쳤다. 이번 필드 수정 후에는 결투, 포획, 공격 자세, 거대형 도트, 전장 깊이와 픽셀 효과에 한정해 검사 42개가 통과했다. 단일 HTML에서 시작 버튼부터 결투까지 확인했다. 별도 검수 페이지에서는 치명 피해 이벤트를 넣어 일반형, 거대형, 근접, 세로 화면의 포획과 재대결을 확인했다. 처음부터 직접 보스를 격파하는 검사는 하지 않았다.
+- 물대포나 곡사 시트를 교체하면 [포구 측정](../tools/measure-sprite-ports.mjs)을 실행해 표준 출력과 [현 좌표](../sprites/companion/tripo/muzzle-cells.json)를 비교한 뒤 갱신한다. 화면에서 보이는 포구는 원화에서 측정하고 가린 쪽은 [기존 좌표를 투영](../src/sprite-fist.js)한다.
+- 검수는 [자세와 시트 검사](../tools/sprite-beats.test.mjs), 권투, 거대형, 포격, 패링, 물대포 검사와 브라우저 실행을 포함했다. 1280×720 및 390×844에서 구도와 대사를 확인했다. 24fps 비교 영상은 소리를 제외한 연속 잽, 반동포권, 행진, 일제 사격, 전방위 사격, 메아리포 여섯 구간이다. 실제 모바일 기기와 모든 시점의 전 프레임은 미확인이다.
+
+### 도트 캐릭터와 3D 전장이 어울리는 조건
+
+**결론은 피카츄의 표정과 거북왕의 자세를 원화에 맡기고, 빛이 닿는 방향과 바닥까지의 거리를 전장이 설명하게 하는 것이다.** 전투 중에는 주먹이 향하는 쪽과 바닥 경고를 함께 읽어야 한다. 원경의 명암을 줄이는 쪽을 택했고 화면 전체를 흐리는 효과는 넣지 않았다. 승리하는 순간에도 같은 돌바닥, 엄폐물, 카메라를 쓴다.
+
+아래는 공개 자료로 표현 방식이나 제작 의도를 대조할 수 있었던 사례다. 시리즈와 합본은 묶었고, 다른 구현 방식이 섞인 비교작은 따로 구분했다. 전 세계 출시작의 전수 목록은 아니다. 왼쪽 링크는 출처, 오른쪽은 포켓소울에 대한 판단이다.
+
+| 작품과 자료 | 확인한 점 | 전투 화면에 내린 결정 |
+| --- | --- | --- |
+| [포켓몬스터 블랙·화이트의 그래픽](https://pokemondb.net/black-white)과 [마스다 준이치 발언](https://www.shacknews.com/article/75791/pokemon-dev-explains-why-the-series-hasnt-gone-3d-yet) | 배경에 입체감을 주면서 캐릭터 그림의 만화적인 매력을 중시했다. | 눈, 입, 등 무늬의 색차를 표면의 높이로 해석하지 않는다. |
+| [카세트 비스트 개발자 인터뷰](https://www.pockettactics.com/cassette-beasts/interview) | 3D 환경에서 2D 몬스터의 통일감과 높이가 있는 탐험을 함께 살렸다. | 전투에서 포획으로 이어질 때도 높이, 착지, 가림을 같은 월드에서 처리한다. |
+| [라그나로크 온라인 프리뷰](https://classic.rpgfan.com/previews/ro/ro.html) | 회전과 확대가 가능한 폴리곤 필드에 거리별로 스프라이트를 표시한다. | 볼과 발밑 그림자까지 실제 전투 카메라의 투영을 기준으로 한다. 작은 볼에는 최소 도트 수를 보장한다. |
+| [그란디아](https://www.mobygames.com/game/5751/grandia/) · [제노기어스](https://www.mobygames.com/game/4154/xenogears/) | 3D 공간과 작은 캐릭터 그림을 결합한 초기 사례다. | 캐릭터가 작을 때도 밝은 윗면과 어두운 접점을 분리한다. |
+| [파이널 판타지 택틱스 제작진](https://www.destructoid.com/ff-tactics-the-ivalice-chronicles-devs-explain-how-the-team-kept-it-authentic-yet-appealing-to-new-fans/) · [마계전기 디스가이아](https://rpgamer.com/review/disgaea-hour-of-darkness-review-2/) · [디스가이아 DS](https://www.pocketgamer.com/disgaea-ds/review/) | 입체 지형과 캐릭터 도트가 서로 다른 정보를 전달한다. | 피격 범위는 지면에 남기고 접지 그림자가 공격 경고를 덮지 않게 한다. |
+| [백영웅전 제작진](https://nintendoeverything.com/interview-eiyuden-chronicle-devs-on-how-the-game-came-to-be-art-style-making-a-unique-rpg-more/) · [스타 오션 더 세컨드 스토리 R 제작진](https://game.watch.impress.co.jp/docs/interview/1532119.html) | 도트 특유의 감정 표현과 3D 배경의 조합을 작품별로 조율했다. | 형태를 새로 만들지 않고 원화 주변의 빛과 배경 대비를 조절한다. |
+| [옥토패스 트래블러 개발 발표](https://business.4gamer.net/article/1810/18101801/) · [옥토패스 트래블러 0 소개](https://na.store.square-enix-games.com/octopath-traveler-0) | 1편의 기술 발표에서는 도트에 법선과 반사를 적용해 동적 명암을 만들었다. | 원화의 알파 경계로 기울기를 추정하고 외곽 바로 안쪽의 빛만 강조한다. |
+| [옥토패스 트래블러 II 개발자 인터뷰](https://www.unrealengine.com/developer-interviews/octopath-traveler-ii-builds-a-bigger-bolder-world-in-its-stunning-hd-2d-style) · [트라이앵글 스트래티지 제작진](https://nintendoeverything.com/triangle-strategy-devs-on-how-the-game-uses-accurate-hd-2d/) | 큰 카메라 회전과 자유 회전에서 그림이 버티는지 따로 검토했다. | 좌우 반전된 그림은 광원 방향까지 뒤집히지 않게 보정한다. 포획은 구도를 다시 잡지 않는다. |
+| [라이브 어 라이브](https://blog.playstation.com/?p=378606) · [드래곤 퀘스트 I & II](https://na.store.square-enix-games.com/dragon-quest-i-_-ii-hd2d-remake) · [드래곤 퀘스트 III 제작진](https://blog.playstation.com/2024/11/08/dragon-quest-iii-hd-2d-remake-interview-how-the-classic-rpg-was-revamped-for-its-ps5-debut/) | 같은 HD-2D 형식에서도 배경의 초점과 선명도는 다르게 설계한다. | 먼 탑과 아치 사이에 차가운 안개를 두고 전투 바닥과 포구는 선명하게 유지한다. |
+| [엘리엇의 천년 이야기 제작진](https://www.square-enix-games.com/zh_TW/news/the-adventures-of-elliot-the-millennium-tales-interview) · [컬트 오브 더 램 개발자 인터뷰](https://unity.com/blog/games/recipe-behind-smash-hit-cult-of-the-lamb) | 내려다보는 각도 및 스프라이트 배치를 실제 카메라에서 조정한다. | 가로뿐 아니라 세로에서도 검수한다. 가로 최소 칸 수 때문에 세로에서 볼이 길어지는 문제를 고쳤다. |
+| [타이니킨 개발진](https://www.cnc.fr/jeu-video/actualites/comment-le-studio-splashteam-joue-sur-la-nostalgie-avec--tinykin_1893268) · [돈 스타브 공식 소개](https://support.klei.com/hc/en-us/articles/360029554792-What-is-Don-t-Starve) | 입체 배경에 평면 캐릭터를 세우는 방식 자체를 미술 스타일로 활용했다. | 그림의 실루엣을 보존하고 발 밑의 어두운 면으로 땅과의 거리를 전달한다. |
+| [문 리더 기술 분석](https://jettelly.com/blog/breaking-down-moon-reader-s-2-5d-pixel-art-style) | 구성 부위의 깊이를 이용해 외곽선을 처리한다. | 기존 깊이 버퍼를 이용해 포획 이펙트에 앞뒤 관계를 준다. 신체 부위별 깊이 맵 생성은 보류했다. |
+| [나이트메어 리퍼 개발자 인터뷰](https://80.lv/articles/nightmare-reaper-how-an-indie-studio-created-a-retro-inspired-fps-game) · [워해머 40,000 볼트건 2 아트 인터뷰](https://www.creativebloq.com/3d/video-game-design/warhammer-40-000-boltgun-2s-lead-artist-reveals-how-they-made-pixel-art-feel-authentically-retro) | 전자는 스프라이트의 방향과 범프 맵을, 후자는 8방향 시트 및 법선과 차폐 맵을 설명한다. | 몸과 분리된 포신도 동일한 셰이더로 조명한다. 원화를 다시 굽지 않고 현재 칸 내부만 읽는다. |
+
+표현 범위가 다른 비교작도 참고했다. [페이퍼 마리오 스티커 스타](https://iwataasks.nintendo.com/interviews/3ds/papermario/0/1/)와 [버그 페이블즈](https://store.epicgames.com/news/bug-fables-is-a-paper-rpg-that-stands-toe-to-toe-with-its-aaa-inspiration?lang=en-US)의 종이 표현, [슈퍼 페이퍼 마리오](https://www.nintendo.com/en-gb/News/2007/Interview-Super-Paper-Mario-249673.html)의 차원 전환은 이번 결투의 목표와 거리가 있다. [실크 앤 소로우의 배경 시차](https://jettelly.com/blog/the-2d-sprites-behind-silk-sorrow-s-3d-look)는 여러 겹의 그림으로 깊이를 만든다. 포켓소울의 기둥과 아치는 이미 실제 입체 구조여서 대기 색의 차이로 층을 나눴다.
+
+### 전장 렌더링 근거와 구현 범위
+
+1. [픽셀 아트 법선 생성법 6종 비교 연구](https://arxiv.org/abs/2212.09692)는 원화 명암에 따라 내부 노이즈가 생길 수 있다고 정리했다. [DynaPix 연구 포스터](https://yaksoy.github.io/papers/SIG22b-DynaPix.pdf)는 픽셀화한 이미지와 법선의 일관성을 다룬다. 이번 [조명 코드](../src/panel-light.js)는 신경망이나 별도 텍스처 없이 구현했다. 현재 칸의 상하좌우를 1도트와 3도트 또는 5도트 두 거리에서 읽고, 화면의 오른쪽 방향과 위쪽 방향으로 기울기를 만든다. 캐릭터 내부 굴곡 전체를 복원하는 방식은 아니다.
+2. [그림자의 움직임과 깊이 지각 실험](https://www.cns.nyu.edu/csh/csh04/Articles/Kersten-etal-97.pdf)과 [회전하는 빌보드의 그림자 분석](https://tw0catsgames.com/update/2023/11/06/perfecting-unitys_billboard_shader_for_hd2d_01.html)을 참고했다. [석판 셰이더](../src/ashen-court.js)는 기존 방향성 그림자에 캐릭터의 높이와 크기에 맞춘 접지 음영을 더한다. 공중에서 폭은 넓어지고 중심은 옅어진다. 그림자가 깔린 젖은 부분은 반사도 함께 낮춘다. 화로 8개의 빛 번짐은 한 번에 그리며 앞에 있는 물체의 깊이와 재질 정보는 유지한다.
+3. [전장](../src/world3d.js)과 [픽셀 효과](../src/world-pixels.js)는 [같은 격자 높이](../src/handheld.js)를 쓴다. 세로 390×844에서 기본 160×240 격자는 약 160×347이 된다. 지나치게 긴 화면에서는 높이를 480칸으로 제한하고 가로 칸 수를 맞춘다. 실제 기기 성능은 미측정이다.
+4. [포획 경로](../src/capture-trajectory.js)는 마지막 장면의 카메라와 상대의 발밑을 기준으로 한다. 피카츄와 가려질 때는 볼이 옆으로 떨어지게 한다. 상대의 마지막 몸 그림에서 빛가루를 뽑고 볼과 가루를 전장의 깊이 버퍼에 그린다. 성공 문구와 재대결 버튼은 별도 투명 화면에서 위아래를 선택한다. 무늬가 움직이는 팔과 독립 포신까지 입자 하나하나가 추적하지는 않는다.
 
 ## 조작과 시점
 

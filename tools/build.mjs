@@ -3,6 +3,7 @@ import {execFile} from 'node:child_process';
 import {basename,dirname,relative,resolve} from 'node:path';
 import {packModel} from './pack-model.mjs';
 import {build} from 'esbuild';
+import {seatShell} from './seat-shell.mjs';
 import {PNG} from 'pngjs';
 
 // `--web <new folder>` writes the same game as separate files for static hosting.
@@ -81,7 +82,9 @@ const gameImages={
     });
     builder.onLoad({filter:/.*/,namespace:'art'},async({path,suffix})=>{
       const file=path.replace(/webp$/,'png');
-      const png=suffix?await atlasView(file,suffix.at(-1)):await readFile(file);
+      let png=suffix?await atlasView(file,suffix.at(-1)):await readFile(file);
+      const shell=/^sprites\/companion\/gmax\/gmax_(-?\d+)\.png$/.exec(file);
+      if(shell)png=PNG.sync.write(seatShell(PNG.sync.read(png),Number(shell[1])),{filterType:0,deflateStrategy:1});
       return {contents:path.endsWith('.webp')?await webp(png):png,loader:image};
     });
   }

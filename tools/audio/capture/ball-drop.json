@@ -1,0 +1,36 @@
+{
+  "kind": "sfx",
+  "seed": 72,
+  "events": [
+    {
+      "voice": "foley",
+      "clip": "wood_tap",
+      "at": 0.002,
+      "duration": 0.09,
+      "rate": 0.71,
+      "lowpass": 900,
+      "decay": 0.022,
+      "gain": 0.88
+    },
+    {
+      "voice": "foley",
+      "clip": "switch_on",
+      "at": 0.001,
+      "duration": 0.07,
+      "rate": 0.72,
+      "highpass": 300,
+      "decay": 0.014,
+      "gain": 0.24
+    },
+    {
+      "voice": "sine",
+      "at": 0,
+      "duration": 0.088,
+      "pitch": 340,
+      "end_pitch": 95,
+      "gain": 0.18,
+      "attack": 0.002
+    }
+  ],
+  "length": 0.154
+}

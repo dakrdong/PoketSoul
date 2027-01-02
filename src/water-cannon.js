@@ -10,6 +10,7 @@ import {beatSeconds} from './boss-rhythm.js';
 import {parryWindow} from './practice-orbs.js';
 import {landingStance} from './shell-motion.js';
 import {hydroRange,pressure,curtainContact} from './hydro.js';
+import {clearCircle} from './beam-clash.js';
 import {SealField,Deluge,delugeHit} from './deluge.js';
 import {ironRange,ironHit,moveIron,startCounter} from './iron.js';
 import {surfHit,surfThreat,deflectSurf,waveArrival,tideTiming} from './surf.js';
@@ -381,9 +382,9 @@ export class WaterCannon{
   }
   advance(player,dt,charging=false){
     const {boss,clock,mind}=this;
-    if(!this.disabled&&boss.hp>0&&!this.giant)this.field.advance(dt,player,boss,charging);
+    if(!this.disabled&&boss.hp>0)this.field.advance(dt,player,boss,charging);
     mind?.watch(boss,player,dt);
-    if(mind&&this.allowGiant&&!mind.giant&&!this.disabled&&boss.hp>0&&boss.hp<=boss.maxHp*giantThreshold)
+    if(mind&&this.allowGiant&&!mind.giant&&!this.disabled&&!boss.stun&&boss.hp>0&&boss.hp<=boss.maxHp*giantThreshold)
       startGrowth(this,player);
     if(!this.active){this.reset();return;}
     if(mind&&player.dead&&clock.time<0){mind.speed=0;return;}
@@ -446,6 +447,7 @@ export class WaterCannon{
       else if(event==='slam')this.slam(player);
     },boss.position.distanceTo(player.position),mind?bearing(boss,player):0);
     if(!clock.move.deluge)this.flood=null;
+    clearCircle(this,dt);
     if(this.roaming)mind.roam(boss,player,clock,dt);
     else if(clock.move.fortress)moveFortress(this,player);
     else if(this.artillery)fireAdvance(this,player,returnDamage);

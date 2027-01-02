@@ -16,10 +16,12 @@ export function shielded(player){
 // one plays the tumble backwards, and a fall ends on its low, folded cel.
 const recoil=[1,2,3,3,4,5,6,7];
 const tumbleBack=[24,22,20,18,17,16,15,14,13,11,10,9,8,7,6,5,4,3,2,1];
+const down=[24,22,20,18,16,14,12,10,9,8,7,7,7,7,7,6,5,4,2,1];
 const collapse=[24,22,20,18,16,14,12,10,9,8,7,7,6,7];
 const pick=(cels,u)=>cels[Math.max(0,Math.min(cels.length-1,Math.floor(u*cels.length)))];
 export function vitalMotion(player){
   if(player.dead)return {clip:'roll',index:pick(collapse,player.dead/.72)};
+  if(player.knockdown)return {clip:'roll',index:pick(down,player.knockdown)};
   if(player.hit)return player.hitForce
     ?{clip:'roll',index:pick(tumbleBack,player.hit)}
     :{clip:'backstep',index:pick(recoil,player.hit)};

@@ -1,5 +1,6 @@
 import {fortressMenu} from './fortress.js';
-import {bossLimit,shellPadding,slide,between} from './giant-arena.js';
+import {linked} from './beam-clash.js';
+import {bossLimit,normalBossLimit as arena,shellPadding,slide,between} from './giant-arena.js';
 // Chooses what the boss does next, and walks it there. Every attack keeps its
 // authored tell, contact and recovery; only the order, the pauses and the
 // footwork between attacks belong to this file.
@@ -25,7 +26,7 @@ export const menu={
 export const wakeRange=6.4,enrageAt=.5;
 // Health for a full duel, and how much harder the second half hits.
 export const duelHealth=3200,enragedHarm=1.25;
-const arena=8.4,lampRadius=1.25;
+const lampRadius=1.25;
 const floodThresholds=[.70,.30];
 const tempo=[
   null,
@@ -70,8 +71,9 @@ export class BossMind{
     this.hits=boss.hits;
     if(!this.awake&&(boss.hp<boss.maxHp||boss.position.distanceTo(player.position)<=wakeRange))this.awake=true;
     if(this.phase===1&&boss.hp>0&&boss.hp<=boss.maxHp*enrageAt)this.phase=2;
-    this.pendingFlood=!this.giant&&boss.hp>0&&this.deluges<floodThresholds.length&&
-      boss.hp<=boss.maxHp*floodThresholds[this.deluges];
+    this.pendingFlood=boss.hp>0&&(this.giant
+      ?!!boss.water?.field&&linked(boss.water.field,true)
+      :this.deluges<floodThresholds.length&&boss.hp<=boss.maxHp*floodThresholds[this.deluges]);
   }
   weigh(id,gap,behind){
     const m=menu[id];
@@ -107,7 +109,8 @@ export class BossMind{
   rest(gap,behind){
     const {rest:[low,high],chain}=this.tempo;
     if(this.giant){
-      const next=this.practice?.shift()??(!this.recent.length?'stampede':this.choose(gap*.5,behind));
+      // A linked triad is the only route to the giant's mouth jet.
+      const next=this.practice?.shift()??(this.pendingFlood&&this.recent[0]!=='deluge'?'deluge':!this.recent.length?'stampede':this.choose(gap*.5,behind));
       this.take(next);
       return this.recent.length?.48:.1;
     }

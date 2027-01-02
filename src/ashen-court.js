@@ -1,6 +1,7 @@
 // A suspended ring of slate. All textures are sampled in world space, so
 // individual joints, inlays and patches of water stay put during an orbit.
 import * as T from 'three';
+import {soleContact} from './sole-contact.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {maxRadius} from './movement.js';
 import {seedRandom} from './meadow.js';
@@ -79,7 +80,7 @@ function eclipse(scene,time){
 function flagstones(scene,world,hero,time,contact,field){
   const floor=new T.MeshLambertMaterial();
   floor.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,world.light.uniforms,{hero:{value:hero.position},time,contact,quake:field.quake,lane:field.lane,rise:field.rise,courtLimit:field.limit});
+    Object.assign(shader.uniforms,world.light.uniforms,{hero:{value:hero.position},foe:field.foe,soles:field.feet.patches,time,contact,quake:field.quake,lane:field.lane,rise:field.rise,courtLimit:field.limit});
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>','#include <common>\nvarying vec3 vStone;attribute vec2 slab;varying vec2 vSlab;uniform float rise,lane;uniform vec4 quake;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -97,6 +98,24 @@ function flagstones(scene,world,hero,time,contact,field){
         varying vec3 vStone;varying vec2 vSlab;
         uniform float time,courtLimit,rise,lane;uniform vec4 quake;
         uniform vec3 hero;
+        uniform vec4 foe; // floor xz, footprint radius, remaining opacity
+        uniform vec4 soles[4];
+        float planted(vec2 at){
+          float a=0.;
+          for(int i=0;i<4;i++){
+            vec4 foot=soles[i];
+            if(foot.w<=0.)continue;
+            vec3 local=mat3(viewMatrix)*vec3(at.x-foot.x,0.,at.y-foot.y);
+            float r=length(local*vec3(1.,1.65,1.65))/max(.04,foot.z);
+            a=max(a,foot.w*(.57*(1.-smoothstep(.32,1.03,r))+.32*(1.-smoothstep(.32,1.57,r))));
+          }
+          return a;
+        }
+        float castFoot(vec2 delta,float radius){
+          vec2 q=delta/max(.05,radius);
+          float r2=dot(q,q);
+          return .63*(1.-smoothstep(.12,1.,r2))+.37*(1.-smoothstep(.25,2.8,r2));
+        }
         uniform float contact;
         ${radianceGLSL}
         ${stoneNoise}
@@ -157,12 +176,19 @@ function flagstones(scene,world,hero,time,contact,field){
         rock+=traceLine(r-9.5,.018,aa)*vec3(.52,.29,.095)*(1.-.78*smoothstep(9.5,10.5,courtLimit));
         float shade=worldShadow();
         rock*=mix(vec3(.43,.47,.59),vec3(1.),shade);
-        rock*=1.-.27*(1.-smoothstep(.11,.49,length(p-hero.xz)))*(1.-smoothstep(.08,.78,hero.y));
+        // Contact occlusion belongs to the receiver, including risen tiles.
+        // Keep the existing directional shadows and all attack warnings.
+        float liftHero=smoothstep(.02,.95,hero.y);
+        float small=castFoot(p-hero.xz,.50+.24*liftHero)*(.49-.43*liftHero);
+        float large=castFoot(p-foe.xy,foe.z)*foe.w;
+        float grounding=max(max(small,large),planted(p));
         rock+=courtLight(vStone,vec3(0.,1.,0.))*(.8+.65*wet)*(.55+.45*border);
         rock+=vec3(.96,.41,.12)*fireLight(vStone)*(.56+wet*.39)*(.45+.55*border+.3*max(0.,bevel));
         float wisp=strata(p*vec2(.62,1.9)+vec2(.18,.044)*time+weather*.52);
         float haze=smoothstep(5.7,9.9,r)*smoothstep(.38,.82,wisp);
         rock=mix(rock,vec3(.48,.51,.57),haze*.26);
+        rock*=1.-grounding*vec3(1.,.96,.86);
+        wet*=1.-grounding;
         float rim=length(hero.xz);
         float edgeHeat=smoothstep(courtLimit-1.75,courtLimit-.01,rim)*(1.-smoothstep(.7,2.85,length(p-hero.xz)));
         float lipLight=traceLine(r-courtLimit,.048,aa);
@@ -331,6 +357,12 @@ function ruins(scene,time,field){
         vec3 toward=normalize(wp-cameraPosition);
         vec3 fog=mix(vec3(.135,.165,.235),vec3(.37,.42,.49),smoothstep(-15.,1.,wp.y));
         fog=mix(fog,vec3(.62,.38,.22),.75*pow(max(0.,dot(toward,sun)),14.));
+        // Reduce contrast behind the fighting plane. Keep the high spires
+        // cooler and lighter than the arches, even at a low camera angle.
+        float depthBand=smoothstep(17.,51.,dist);
+        float veil=depthBand*(1.-smoothstep(.2,6.5,wp.y+1.3*n));
+        fog+=vec3(.048,.075,.127)*depthBand+vec3(.053,.046,.053)*veil;
+        mist=mix(mist,1.,.34*veil);
         rock=mix(rock,vec3(1.,.62,.26),lamp*(1.-.35*mist));
         mist*=1.-.8*lamp;
         gl_FragColor=vec4(mix(rock,fog,mist),${sceneryTag});
@@ -338,6 +370,47 @@ function ruins(scene,time,field){
   }));
   mesh.name='심연의 회랑';
   scene.add(mesh);
+}
+
+// Eight world-space light pools on airborne ash. A single draw with
+// depth testing prevents spill over foreground sprites and cover. Keep
+// the alpha channel intact: the resolve uses it as the material ID.
+function fireMist(scene,time,spread){
+  const centers=[];
+  for(let i=0;i<8;i++){
+    const a=i*tau/8-.055;
+    centers.push(Math.sin(a),1.57,Math.cos(a));
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(centers,3));
+  const screen={value:180};
+  const pools=new T.Points(geometry,new T.ShaderMaterial({
+    uniforms:{time,spread,screen},transparent:true,depthTest:true,depthWrite:false,
+    blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,
+    blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
+    vertexShader:`uniform float spread,time,screen;varying float density;
+      void main(){
+        vec3 p=position;
+        p.xz*=${fireRadius}+${maxRadius}*spread;
+        vec4 v=viewMatrix*vec4(p,1.);
+        float a=atan(p.x,p.z);
+        density=(.86+.08*sin(time*7.+a*8.)+.06*sin(time*13.+a*4.))*smoothstep(3.,7.,-v.z);
+        gl_PointSize=clamp(5.8*screen/max(1.,-v.z),1.,190.);
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`varying float density;
+      void main(){
+        vec2 d=gl_PointCoord*2.-1.;
+        d.x*=1.14;
+        float a=max(0.,1.-length(d));
+        vec3 light=vec3(.48,.164,.042)*a*a*a+vec3(.52,.31,.085)*pow(a,11.);
+        gl_FragColor=vec4(light*density,0.);
+      }`
+  }));
+  pools.frustumCulled=false;
+  pools.name='화로 잿빛 번짐';
+  scene.add(pools);
+  return screen;
 }
 
 function embers(scene,time,spread){
@@ -393,16 +466,27 @@ function embers(scene,time,spread){
 export function ashenCourt(scene,hero,world){
   const time={value:0},contact={value:0};
   const dome=eclipse(scene,time);
-  const field={quake:{value:new T.Vector4()},lane:{value:0},rise:{value:0},limit:{value:maxRadius},spread:{value:0}};
+  const field={feet:soleContact(),foe:{value:new T.Vector4(0,0,1,0)},quake:{value:new T.Vector4()},lane:{value:0},rise:{value:0},limit:{value:maxRadius},spread:{value:0}};
   const slabs=flagstones(scene,world,hero,time,contact,field);
   const expand=giantCourt(scene,world,hero,time,slabs,field);
   ruins(scene,time,field);
   const ash=embers(scene,time,field.spread);
-  return (t,camera,pressure=0,w)=>{
+  const fireScreen=fireMist(scene,time,field.spread);
+  return (t,camera,pressure=0,w,panel)=>{
+    field.feet.project(hero,0,camera);
+    field.feet.project(panel,2,camera);
+    const footprint=field.foe.value;
+    if(panel?.visible&&panel.material.uniforms.boss.value){
+      const {x,y,z}=panel.position;
+      const scale=w?.scale??1;
+      const lift=T.MathUtils.smoothstep(y,.04,3.2*scale);
+      const opacity=(1-panel.material.uniforms.fade.value)*(.59-.54*lift);
+      footprint.set(x,z,scale*(1.52+.53*lift),opacity);
+    }else footprint.w=0;
     expand(w);
     contact.value=Math.min(1,pressure*6);
     time.value=t;
     dome.position.copy(camera.position);
-    ash.material.uniforms.screen.value=world.height();
+    fireScreen.value=ash.material.uniforms.screen.value=world.height();
   };
 }

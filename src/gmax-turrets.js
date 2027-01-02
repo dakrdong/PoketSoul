@@ -10,9 +10,13 @@ import turretMeta from '../sprites/companion/gmax/turrets.json';
 import gmaxArt from '../sprites/companion/gmax/gmax.json';
 import {arsenal,sweepReach,sweepStart} from './gmax-fire.js';
 import {groupOf,rallyBlast} from './fortress.js';
+import {dorsalMount} from './sprite-beats.js';
+import {cut} from './gb-intro.js';
+import {fitBattery,crown,parkedPose} from './shell-battery.js';
 import {between} from './giant-arena.js';
 import {nightLightGLSL} from './night.js';
 import {radianceGLSL} from './battle-light.js';
+import {panelLightGLSL} from './panel-light.js';
 import {panelTag} from './souls-air.js';
 import {heroWindow,projectWindow,windowGLSL} from './hero-window.js';
 
@@ -61,7 +65,7 @@ const RADIAL_OFFSETS=SPOKES.map((sp,i)=>{
 
 const PORT_SPECS=STANDING_OFFSETS.map(([lx,ly,lz],i)=>{
   const tier=i===0?'main':i<=7?'medium':'small';
-  let rx=lx*0.26, ry=i===0?0.78:i===1?0.68:0.56, rz=i===0?0.62:i===1?-0.73:lz*0.28;
+  let rx=lx*0.26, ry=i===0?0.78:i===1?0.68:0.56, rz=i===0?-0.82:i===1?-0.73:lz*0.28;
   const rlen=Math.hypot(rx,ry,rz)||1;
   return {
     i,tier,
@@ -69,41 +73,38 @@ const PORT_SPECS=STANDING_OFFSETS.map(([lx,ly,lz],i)=>{
     salvoOffset:SALVO_OFFSETS[i],
     radialOffset:RADIAL_OFFSETS[i],
     rest:new T.Vector3(rx/rlen,ry/rlen,rz/rlen),
-    reach:i===0?1.95:i<=7?1.25:0.88,
+    reach:turretMeta.tiers[tier].L*.022141,
     maxExtension:i===0?0.36:i<=7?0.24:0.18,
-    maxSwingRad:i===0?1.42:1.22,
     slewRate:i===0?5.8:4.4+(i%5)*0.95,
     r:i===0?0.08:i<=7?0.045:0.03,
   };
 });
 
 // Pose-dependent shell pitch & height transform so all 16 sockets stay seated on the carapace.
-function poseTransform(poseName,time){
+function poseTransform(poseName){
   switch(poseName){
     case 'salvo_seat':
       // SALVO_OFFSETS already face forward (+Z) toward Pikachu!
-      return {layout:'salvo', yawAdd:0, pitchX:0, yMul:1, yOff:0, zOff:0, rMul:1};
+      return {layout:'salvo', pitchX:0, yMul:1, yOff:0, zOff:0, rMul:1};
     case 'radial_spin':
-      return {layout:'radial', yawAdd:time*11, pitchX:0, yMul:1, yOff:0, zOff:0, rMul:1};
-    case 'laser_fire':
-      return {layout:'stand', yawAdd:0, pitchX:0.04, yMul:1.00, yOff:0.12, zOff:0.08, rMul:1};
+      return {layout:'radial', pitchX:0, yMul:1, yOff:0, zOff:0, rMul:1};
     case 'gauntlet_raise':
     case 'roar':
-      return {layout:'stand', yawAdd:0, pitchX:0, yMul:0.99, yOff:0.04, zOff:0, rMul:1};
+      return {layout:'stand', pitchX:0, yMul:0.99, yOff:0.04, zOff:0, rMul:1};
     case 'gauntlet_slam':
     case 'march_headbutt':
     case 'stampede_rush':
-      return {layout:'stand', yawAdd:0, pitchX:0.08, yMul:0.96, yOff:0.04, zOff:0.12, rMul:1};
+      return {layout:'stand', pitchX:0.08, yMul:0.96, yOff:0.04, zOff:0.12, rMul:1};
     case 'gauntlet_l':
     case 'gauntlet_r':
     case 'stampede_scrape':
-      return {layout:'stand', yawAdd:0, pitchX:0.05, yMul:0.98, yOff:0.08, zOff:0.10, rMul:1};
+      return {layout:'stand', pitchX:0.05, yMul:0.98, yOff:0.08, zOff:0.10, rMul:1};
     case 'stun':
-      return {layout:'stand', yawAdd:0, pitchX:0.18, yMul:0.76, yOff:-0.40, zOff:0.10, rMul:0.96};
+      return {layout:'stand', pitchX:0.18, yMul:0.76, yOff:-0.40, zOff:0.10, rMul:0.96};
     case 'fell':
-      return {layout:'stand', yawAdd:0, pitchX:-0.65, yMul:0.55, yOff:-0.60, zOff:-0.45, rMul:0.95};
+      return {layout:'stand', pitchX:-0.65, yMul:0.55, yOff:-0.60, zOff:-0.45, rMul:0.95};
     default:
-      return {layout:'stand', yawAdd:0, pitchX:0, yMul:1, yOff:0, zOff:0, rMul:1};
+      return {layout:'stand', pitchX:0, yMul:1, yOff:0, zOff:0, rMul:1};
   }
 }
 
@@ -116,7 +117,7 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
   };
   const geometry=new T.PlaneGeometry(1,1);
   const viewDir=new T.Vector3();
-  const tmpA=new T.Vector3(),tmpB=new T.Vector3(),tmpC=new T.Vector3();
+  const tmpA=new T.Vector3(),tmpB=new T.Vector3(),tmpC=new T.Vector3(),aimDir=new T.Vector3();
   const bossWorldPos=new T.Vector3();
 
   // Create 16 independent pixel-aligned turret billboard meshes with true 3D depth sorting
@@ -124,7 +125,7 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
     const tierInfo=turretMeta.tiers[spec.tier];
     const uniforms={
       ...(night?.uniforms??{}),
-      ...(panel3D?world3d.light.uniforms:{}),
+      ...(panel3D?world3d.light.uniforms:{}),panelSun:{value:world3d?.sunDir},
       ...(panel3D?world3d.sight:heroWindow()),
       atlas:{value:textures[spec.tier]},
       index:{value:new T.Vector4(0,3,YAW_STEPS,TILT_DEGS.length)},
@@ -212,6 +213,7 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
         uniform bool uProtectHero;
         uniform sampler2D uHeroDepth;
         ${radianceGLSL}
+        ${panelLightGLSL}
         bool blocksHero3D(){
           if(!uProtectHero)return false;
           if(gl_FragCoord.z<uWindow.w&&clearDot())return true;
@@ -256,10 +258,7 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
           pixel.rgb=pixel.rgb*vec3(.58,.62,.86)+glow*pixel.rgb+flyLight(surface)*pixel.rgb*vec3(.30,.38,.10);
           #endif
           #ifdef WORLD3D
-          vec3 bounce=courtLight(vWorldPos,normalize(vPanelNorm+vec3(0.,.35,0.)));
-          float fire=fireLight(vWorldPos);
-          float skin=smoothstep(.12,.38,max(pixel.r,max(pixel.g,pixel.b)));
-          pixel.rgb=pixel.rgb*vec3(.93,.92,.96)+skin*(bounce*.44+fire*vec3(.40,.15,.04));
+          pixel.rgb=lightCel(pixel.rgb,coord,1.,false);
           #endif
           pixel.rgb+=glint;
           pixel.rgb=mix(pixel.rgb,vec3(1.,.83,.36),ember);
@@ -310,10 +309,9 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
       }
       uniforms.index.value.set(yawIdx,bestTilt,YAW_STEPS,TILT_DEGS.length);
       if(panel3D){
-        // Pure hardware 3D Z-buffer depth! Only the apex crown mounts (0, 14, 15) nudge slightly
-        // past the vertical body plane so their brown mount domes sit flush atop the carapace ridge.
-        const isCrown=(spec.i===0||spec.i===14||spec.i===15)&&state.allowCrownFront;
-        uniforms.crownForward.value=isCrown?(state.isRadial?0.18:0.78):0;
+        // Only the horizontal, headless spin needs the crown depth bias.
+        const isCrown=(spec.i===0||spec.i===14||spec.i===15)&&state.isRadial;
+        uniforms.crownForward.value=isCrown?.18:0;
         return;
       }
       // Classic 2D screen-space fallback (night meadow)
@@ -321,7 +319,7 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
       const clen=Math.hypot(cx,cz)||1;
       const dx=mesh.position.x-bossWorldPos.x,dz=mesh.position.z-bossWorldPos.z;
       const forward=(dx*cx+dz*cz)/clen;
-      const isCrown=(spec.i===0||spec.i===14||spec.i===15)&&state.allowCrownFront;
+      const isCrown=(spec.i===0||spec.i===14||spec.i===15)&&state.isRadial;
       const inFront=isCrown||forward>0.04;
       uniforms.bossFoot.value.set(bossWorldPos.x,0,bossWorldPos.z);
       uniforms.depthOffset.value=inFront?-0.00028:0.00038;
@@ -347,8 +345,10 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
     const {cover=0,steel=-1,fade=0,charge=0,rattle=0,player=null}=opts;
     const m=water.clock.move,ct=water.clock.time;
     const sc=water.scale*0.5; // 1.0 at full Gigantamax scale=2
-    const pt=poseTransform(poseName,time);
-    const baseYaw=target.yaw+pt.yawAdd;
+    const pt=poseTransform(poseName);
+    const {weight,dir,gdir}=opts;
+    // Use the same discrete turn, including entry and recovery, as the shell.
+    const baseYaw=target.yaw+((gdir??0)-(dir??0))*Math.PI/4;
     const sy=Math.sin(baseYaw),cy=Math.cos(baseYaw);
     const sp=Math.sin(pt.pitchX),cp=Math.cos(pt.pitchX);
     const bpos=target.position;
@@ -356,12 +356,14 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
 
     // Determine live tracking aim point (Pikachu or active weapon lock target!)
     const aimPoint=tmpC;
-    let mode='track'; // 'track' | 'salvo' | 'laser' | 'radial' | 'echo' | 'rally' | 'vertical' | 'droop'
+    let mode='rest'; // 'rest' | 'salvo' | 'laser' | 'radial' | 'echo' | 'rally' | 'vertical' | 'droop'
     let deployTarget=0;
     const block=m===arsenal.salvo&&water.fire?between(bpos,water.fire.target):null;
 
     if(poseName==='stun'||poseName==='fell'){
       mode='droop';
+    }else if(pt.layout==='stand'){
+      if(m?.id==='fault'||m?.id==='gauntlet')mode='vertical';
     }else if(m===arsenal.radial){
       mode='radial';
       deployTarget=smooth(ct,0.25,1.2)*(1-smooth(ct,m.stop+0.2,m.recover));
@@ -383,24 +385,16 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
     }else if(m?.id==='echo'||m?.id==='rally'){
       mode=m.id;
       deployTarget=smooth(ct,0,0.6)*(1-smooth(ct,m.recover-0.55,m.recover));
-      if(water.fire?.target)aimPoint.copy(water.fire.target);
-      else if(player)aimPoint.copy(player.position).setY(0.68+(player.height??0));
-      else aimPoint.set(bpos.x+sy*8,0.7,bpos.z+cy*8);
-    }else if(m?.id==='fault'||m?.id==='gauntlet'){
-      mode='vertical';
-      deployTarget=smooth(ct,0,0.7)*(1-smooth(ct,m.recover-0.6,m.recover));
-      if(player)aimPoint.copy(player.position).setY(0.7);
-      else aimPoint.set(bpos.x+sy*8,0.7,bpos.z+cy*8);
-    }else{
-      // Idle, walk, roar, stampede, boxing, iron: live autonomous Pikachu tracking!
-      mode='track';
-      if(player)aimPoint.copy(player.position).setY(0.72+(player.height??0));
-      else aimPoint.set(bpos.x+Math.sin(target.yaw)*8,0.72,bpos.z+Math.cos(target.yaw)*8);
+      aimPoint.copy(water.fort.target);
     }
 
     // Visual scale matching the 2D Gigantamax sprite artScale (slightly tighter when standing so sockets fuse cleanly)
     const baseArtScale=water.scale*gmaxArt.scaleFactor*(pt.layout==='stand'?1.05:1.16);
 
+    const view=opts.az??target.yaw-dir*Math.PI/4;
+    const vs=Math.sin(view),vc=Math.cos(view);
+    const pitch=panel3D?clamp(opts.elevation??0,-.3,Math.PI/3):0;
+    const cpView=Math.cos(pitch),spView=Math.sin(pitch);
     for(let i=0;i<turrets.length;i++){
       const tr=turrets[i],{spec,mesh,uniforms,port}=tr;
       const [ox,oy,oz]=pt.layout==='salvo'?spec.salvoOffset:pt.layout==='radial'?spec.radialOffset:spec.offset;
@@ -415,6 +409,25 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
       const wy=Math.max(0.45,ry*sc);
       const wz=bpos.z+(rz*cy-rx*sy)*sc;
       port.socket.set(wx,wy,wz);
+      if(weight){
+        const x=sy*rz+cy*rx;
+        const right=target.yaw-dir*Math.PI/4;
+        const k=MathUtils.smoothstep(wy/sc,.15,4.9)*sc;
+        const lateral=x*Math.cos(right)-(rz*cy-rx*sy)*Math.sin(right);
+        port.socket.x+=Math.cos(right)*weight.x*4.9*k;
+        port.socket.z-=Math.sin(right)*weight.x*4.9*k;
+        port.socket.y+=(weight.y*5.54-weight.z*clamp(lateral/2.85,-1,1)*4.60)*k;
+      }
+
+      // The painted body compensates for view pitch. Carry the sockets
+      // with its vertical axis while retaining depth for occlusion. On the
+      // flat shell, limit foreshortening so the near bores stay on its rim.
+      if(pitch){
+        const depth=(port.socket.x-bpos.x)*vs+(port.socket.z-bpos.z)*vc;
+        const flat=pt.layout==='radial';
+        const lift=port.socket.y+depth*spView*(flat?.72:.66);
+        port.socket.y=lift/cpView;
+      }
 
       // Compute boss-rotated rest direction for this turret
       let restWorld;
@@ -460,15 +473,15 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
           }
         }else{
           // Secondary turrets also converge loosely toward Pikachu during laser!
-          const toHero=goal.subVectors(aimPoint,port.socket).normalize();
+          const toHero=aimDir.subVectors(aimPoint,port.socket).normalize();
           goal.copy(restWorld).lerp(toHero,0.58).normalize();
           if(ct>=0&&ct<m.stop){heat=0.35*smooth(ct,0,m.release);hr=1.0;hg=0.25;hb=0.25;}
         }
       }else if(mode==='echo'){
-        const toHero=goal.subVectors(aimPoint,port.socket).normalize();
+        const toHero=aimDir.subVectors(aimPoint,port.socket).normalize();
         const grp=groupOf(i);
         const beat=m.beats[grp];
-        goal.copy(restWorld).lerp(toHero,0.88).normalize();
+        goal.copy(toHero);
         if(beat){
           const age=ct-(beat.at-3);
           if(age>0&&ct<beat.at+0.28){
@@ -479,8 +492,8 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
           if(shot&&ct>=shot.t&&ct<shot.t+0.22)recoilImpulse=0.45*(1-(ct-shot.t)/0.22);
         }
       }else if(mode==='rally'){
-        const toHero=goal.subVectors(aimPoint,port.socket).normalize();
-        goal.copy(restWorld).lerp(toHero,i===0?0.98:0.65).normalize();
+        const toHero=aimDir.subVectors(aimPoint,port.socket).normalize();
+        if(i===0)goal.copy(toHero);
         if(i===0){
           extGoal=deployTarget*1.15;
           heat=ct<m.recover-0.6?0.85:0;
@@ -495,36 +508,25 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
           goal.set(restWorld.x*0.35,0.92,restWorld.z*0.35).normalize();
           if(i===0&&ct<4.3){heat=clamp(ct/3.2);hr=1.0;hg=0.18;hb=0.28;}
         }else{
-          // gauntlet: track Pikachu slightly while charging purple carapace energy!
-          const toHero=goal.subVectors(aimPoint,port.socket).normalize();
-          goal.copy(restWorld).lerp(toHero,0.52).normalize();
           if(i<=7){
             heat=0.55*smooth(ct,0.5,2.4)*(1-smooth(ct,3.3,4.2));
             hr=0.76;hg=0.34;hb=1.0;
           }
         }
-      }else{
-        // Live autonomous Pikachu tracking during idle, walk, roar, stampede, boxing, iron!
-        // Each turret tracks Pikachu within its own mechanical swivel cone around restWorld.
-        goal.subVectors(aimPoint,port.socket);
-        if(goal.lengthSq()<1e-4)goal.copy(restWorld);
-        else goal.normalize();
-        const dot=clamp(restWorld.dot(goal),-1,1);
-        const ang=Math.acos(dot);
-        if(ang>spec.maxSwingRad){
-          const keep=spec.maxSwingRad/ang;
-          goal.copy(restWorld).lerp(goal,keep).normalize();
-        }
-        extGoal=0;
       }
-
-      // Smooth mechanical slew so every turret visibly pivots to chase Pikachu!
-      if(!tr.initialized){
+      // A change of sheet also changes the local mounting frame. Do not
+      // interpolate through the shell from its old side on the next draw.
+      const layoutChanged=tr.layout!==pt.layout;
+      tr.layout=pt.layout;
+      if(!tr.initialized||layoutChanged){
         tr.curDir.copy(goal);
         tr.curExt=extGoal;
         tr.initialized=true;
       }else{
-        const alpha=1-Math.exp(-dt*(mode==='radial'?26:spec.slewRate));
+        const locked=mode==='laser'&&!i&&ct>=m.release||
+          mode==='rally'&&!i&&ct>=m.beats[0].at-.85||
+          mode==='echo'&&water.fort.shots[groupOf(i)];
+        const alpha=locked?1:1-Math.exp(-dt*(mode==='radial'?26:spec.slewRate));
         tr.curDir.lerp(goal,alpha).normalize();
         tr.curExt=MathUtils.damp(tr.curExt,extGoal,8,dt);
       }
@@ -534,15 +536,15 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
       const shift=(spec.maxExtension*tr.curExt-0.28*tr.curRecoil)*sc;
       port.joint.copy(port.socket).addScaledVector(tr.curDir,shift);
       port.direction.copy(tr.curDir);
-      port.tip.copy(port.joint).addScaledVector(tr.curDir,spec.reach*sc);
+
 
       // Update mesh transform & shader uniforms
-      tr.allowCrownFront=poseName!=='stun'&&poseName!=='fell'&&pt.layout!=='salvo';
       tr.isRadial=pt.layout==='radial';
-      mesh.visible=true;
+      mesh.visible=port.visible=!opts.parked&&dorsalMount(pt.layout,gdir,ox);
       mesh.position.copy(port.joint);
       uniforms.screenSize.value.set(canvas.width,canvas.height);
       uniforms.artScale.value=i===0?baseArtScale*1.08:baseArtScale;
+      port.tip.copy(port.joint).addScaledVector(tr.curDir,spec.reach*uniforms.artScale.value);
       uniforms.charge.value=charge;
       uniforms.steel.value=steel;
       uniforms.fade.value=fade;
@@ -556,5 +558,57 @@ export function createGmaxTurrets(scene,canvas,night,load,heroRoot,world3d=null)
     return ports;
   }
 
-  return {update,hide,ports};
+  function fade(value){
+    for(const {uniforms:u} of turrets){
+      u.fade.value=value;
+      u.charge.value=u.heat.value=0;
+    }
+  }
+  const fitted=new Map();
+  let barrels;
+  function park(tile,d,close=false){
+    if(!barrels){
+      if(Object.values(textures).some(t=>!t.image?.width))return false;
+      barrels={};
+      for(const [name,t] of Object.entries(textures)){
+        const {cols,rows}=turretMeta.tiers[name];
+        barrels[name]=cut(t.image,[0,2,cols,rows]);
+      }
+    }
+    const g=tile.getContext('2d',{willReadFrequently:true});
+    const {width:w,height:h}=tile;
+    const data=g.getImageData(0,0,w,h).data;
+    const mount=crown(data,w,h,d);
+    if(!mount)return false;
+    fitBattery(g,barrels,mount,close);
+    return true;
+  }
+
+  // A single fitted cel shares the body transform, depth and shadow pass.
+  // Keep a bounded working set rather than a second full set of atlases.
+  function resting(sheet,index,pose,dir,move){
+    if(!parkedPose(pose,dir,move)||!sheet.image?.width)return;
+    const key=sheet.uuid+'/'+pose+'/'+dir;
+    let texture=fitted.get(key);
+    if(texture)fitted.delete(key);
+    else{
+      const tile=document.createElement('canvas');
+      const {w,h}=gmaxArt;
+      tile.width=w;tile.height=h;
+      tile.getContext('2d',{willReadFrequently:true})
+        .drawImage(sheet.image,index.x*w,index.y*h,w,h,0,0,w,h);
+      if(!park(tile,dir))return;
+      texture=new T.CanvasTexture(tile);
+      texture.flipY=texture.generateMipmaps=false;
+      texture.minFilter=texture.magFilter=T.NearestFilter;
+      if(fitted.size>=24){
+        const first=fitted.keys().next().value;
+        fitted.get(first).dispose();
+        fitted.delete(first);
+      }
+    }
+    fitted.set(key,texture);
+    return texture;
+  }
+  return {update,hide,ports,fade,park,resting};
 }

@@ -1,3 +1,5 @@
+import {plateMeter} from './link-fx.js';
+import {calling} from './beam-clash.js';
 import {rim,edge as glowLine} from './strike-fx.js';
 import {clamp,ramp,gold,water,earth,tau,groundArc} from './pixel-stage.js';
 import {breakOnWall,floorWash} from './water-motion.js';
@@ -56,6 +58,7 @@ export function drawSeals(stage,w,player){
   for(const site of field.seals){
     if(site.wall)rampart(stage,site.wall,field.time);
     else beacon(stage,site,field.time,near===site);
+    plateMeter(stage,w,site,near===site);
   }
 }
 
@@ -157,7 +160,7 @@ export function delugeEffects(stage,w,foot,dot,dir,pitch,player,{sockets,fist,ga
     }
   }
   if(age<0){
-    if(!f.covered)guide(stage,f,player);
+    if(!f.covered&&!calling(w))guide(stage,f,player);
     const u=t/f.impact,c=f.covered?safe:rune,target=stage.project(end);
     // The sightline stops at cover. There is deliberately no parry flash.
     if(mouth.depth>.45&&target.depth>.45){
@@ -169,11 +172,11 @@ export function delugeEffects(stage,w,foot,dot,dir,pitch,player,{sockets,fist,ga
       if(i>=10*(1-u))break;
       groundArc(stage,w.boss.position,2.6,c[4],2,i*tau/10,.27);
     }
-    for(let i=0;i<2;i++){
+    for(let i=0;!w.giant&&i<2;i++){
       const port=fist?stage.project(fist.ports[i]):ports[i];
       if(port.depth>.5)gather(stage.skin(port),port,port.scale*(.065+.11*u),t,false,i*2-1);
     }
-    const orb=stage.local(w.boss,0,src.y-.12,2.24);
+    const orb=fist?mouth:stage.local(w.boss,0,src.y-.12,w.giant?1.6:2.24);
     if(orb.depth>.5&&t>.95){
       const k=clamp((t-.95)/(f.impact-1.1));
       if(stage.sanctuary){

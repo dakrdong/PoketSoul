@@ -1,9 +1,11 @@
+import {gbIntro} from './gb-intro.js';
 import {Vector3,MathUtils} from 'three';
 
 // Two live views share the same actors, pose time, shadow and pixel grid.
-export function faceoff(camera,player,boss,calm,start,preroll){
+export function faceoff(camera,player,boss,calm,start,preroll,art){
   const layer=document.getElementById('faceoff'),gate=layer.querySelector('.gate');
   const button=gate.querySelector('button'),ink=layer.querySelector('.ink');
+  const retro=art?gbIntro(layer,button,art,calm):null;
   const box=layer.querySelector('.callout'),letters=box.querySelectorAll('g path');
   // Glyphs share a 160 by 38 logical screen with the stepped border.
   const times=[0,.072,.147,.30,.37,.44,.51];
@@ -15,6 +17,11 @@ export function faceoff(camera,player,boss,calm,start,preroll){
     }
   }
   function sizeCall(){
+    if(retro){
+      const dot=Math.min(innerWidth*.94/160,innerHeight*.26/38);
+      box.style.width=160*(dot>=1?Math.floor(dot):dot)+'px';
+      return;
+    }
     const vertical=1-MathUtils.smoothstep(innerWidth/innerHeight,.7,1.08);
     const width=Math.min(innerWidth*(.52+.42*vertical)/160,innerHeight*(.224+.012*vertical)/38);
     const dot=width<1?width:Math.min(6,Math.floor(width));
@@ -51,6 +58,7 @@ export function faceoff(camera,player,boss,calm,start,preroll){
     start();
     sizeCall();
     drawCall(0);
+    if(retro&&!calm)box.style.transform='translate(-50%,115%)';
     box.hidden=false;
     addEventListener('resize',sizeCall);
   }
@@ -58,6 +66,7 @@ export function faceoff(camera,player,boss,calm,start,preroll){
   return {
     get active(){return active;},
     skip(now){
+      if(retro&&ready())retro(now/1000,age);
       if(age>=0||!ready())return false;
       if(now-lastDraw<1000/30-.5)return true;
       lastDraw=now;
@@ -71,6 +80,21 @@ export function faceoff(camera,player,boss,calm,start,preroll){
     advance(dt){
       if(!active||age<0||document.hidden)return;
       age+=dt;
+      if(retro){
+        if(!calm)box.style.transform='translate(-50%,'+Math.round(115*(1-smooth(age,0,.16)))+'%)';
+        drawCall(age);
+        if(age<speech)return;
+        if(!calm&&age<speech+.24){
+          layer.style.opacity=1-smooth(age,speech,speech+.24);
+          return;
+        }
+        box.hidden=true;
+        removeEventListener('resize',sizeCall);
+        active=false;
+        layer.hidden=true;
+        document.body.classList.remove('faceoff');
+        return;
+      }
       if(!box.hidden){
         drawCall(age);
         if(age<speech)return;
@@ -91,7 +115,7 @@ export function faceoff(camera,player,boss,calm,start,preroll){
       }
     },
     frame(){
-      if(!active||mix>=1)return null;
+      if(retro||!active||mix>=1)return null;
       const a=camera.aspect;
       const vertical=1-smooth(a,.7,1.08);
       const rear=player.yaw-Math.PI+.44;
@@ -106,6 +130,7 @@ export function faceoff(camera,player,boss,calm,start,preroll){
     },
     ready(){
       if(!loaded||!layer.hidden||!active)return;
+      if(retro&&!retro(performance.now()/1000))return;
       layer.hidden=false;
       button.focus({preventScroll:true});
     }

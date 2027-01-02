@@ -941,11 +941,11 @@ ${kind==='blastoise'?`
     // Unified 3D resolution:
     // - 도트 ON: crisp HD-2D pixel grid across the ENTIRE 3D world (same grid as PixelFX)
     // - 도트 OFF: crisp native HD (up to 1080p)
-    const targetH=style.dots
-      ?dotHeight(style)
-      :Math.min(900,Math.max(480,canvasH));
     const aspect=canvasW/Math.max(1,canvasH);
-    const w=Math.max(160,Math.round(targetH*aspect));
+    const targetH=style.dots
+      ?dotHeight(style,aspect)
+      :Math.min(900,Math.max(480,canvasH));
+    const w=Math.max(1,Math.round(targetH*aspect));
     const h=Math.max(120,targetH);
     if(w!==rtW||h!==rtH){
       rtW=w;rtH=h;
@@ -954,6 +954,7 @@ ${kind==='blastoise'?`
       maskRT.setSize(w,h);
       pictureRT.setSize(w,h);
       otherRT?.setSize(w,h);
+      holdRT?.setSize(w,h);
       enlargeMat.uniforms.uGrid.value.set(w,h);
       detectMat.uniforms.uTexel.value.set(1/w,1/h);
       compMat.uniforms.uTexel.value.set(1/w,1/h);
@@ -969,12 +970,13 @@ ${kind==='blastoise'?`
 
   // The second picture exists only at the opening. Use one shared set of
   // G-buffers and the usual dot resolve, so the seam cannot blur the actors.
-  let otherRT=null,versus=null;
+  let otherRT=null,holdRT=null,versus=null;
   const enlargeQuad=enlargeScene.children[0];
   function render(camera,hasEffects=false,protect=false,split=null){
     if(!split){
       if(otherRT){
         otherRT.dispose();
+        holdRT?.dispose();holdRT=null;
         versus.dispose();
         otherRT=versus=null;
       }
@@ -986,16 +988,21 @@ ${kind==='blastoise'?`
     if(!otherRT){
       otherRT=new T.WebGLRenderTarget(rtW,rtH,{...linear,depthBuffer:false});
       versus=new T.ShaderMaterial({
-        uniforms:{...enlargeMat.uniforms,uRight:{value:otherRT.texture},uCut:{value:split.axis}},
+        uniforms:{...enlargeMat.uniforms,uRight:{value:otherRT.texture},uLeft:{value:pictureRT.texture},uPeel:{value:0},uCut:{value:split.axis}},
         depthTest:false,depthWrite:false,vertexShader:enlargeMat.vertexShader,
         fragmentShader:enlargeFragment.replace('void main(){',`
-          uniform sampler2D uRight;
+          uniform sampler2D uRight,uLeft;
+          uniform float uPeel;
           uniform vec3 uCut;
           void main(){`).replace('gl_FragColor=vec4(texture2D(uPicture,st).rgb,1.);',`
           vec2 uv=vUv-.5;
           float dist=dot(uv,uCut.xy)/length(uCut.xy/uScreen);
-          float d=abs(dist);
-          vec3 color=dist<0.?texture2D(uPicture,st).rgb:texture2D(uRight,st).rgb;
+          vec2 move=normalize(uCut.xy)*uPeel;
+          float gap=abs(dist)-dot(move,uCut.xy)/length(uCut.xy/uScreen);
+          float d=abs(gap);
+          vec2 tile=clamp(st-sign(dist)*move,0.,1.);
+          vec3 color=gap<0.?texture2D(uPicture,st).rgb:
+            (dist<0.?texture2D(uLeft,tile).rgb:texture2D(uRight,tile).rgb);
           float edge=clamp(.005*min(uScreen.x,uScreen.y),2.,5.);
           vec3 amber=mix(vec3(.87,.45,.17),vec3(1.,.91,.62),1.-smoothstep(.04,.62,length(uv)));
           float core=1.-smoothstep(.26*edge,.26*edge+1.,d);
@@ -1006,8 +1013,19 @@ ${kind==='blastoise'?`
       });
     }
     const separate=split.axis.z>.025;
-    drawView(split.right,hasEffects,false,otherRT,separate?'pikachu':null);
-    drawView(split.left,hasEffects,false,pictureRT,separate?'blastoise':null);
+    // Hold the last pair during the wipe. The third view is live, so no
+    // frame needs to render three scenes, or read pixels back from the GPU.
+    const peeling=split.peel>0;
+    if(split.peel===0&&!holdRT)holdRT=otherRT.clone();
+    versus.uniforms.uCut.value=split.axis;
+    versus.uniforms.uLeft.value=(holdRT??pictureRT).texture;
+    versus.uniforms.uPeel.value=peeling?(holdRT?.78*split.peel:1):0;
+    if(peeling){
+      drawView(camera,hasEffects,protect,pictureRT);
+    }else{
+      drawView(split.right,hasEffects,false,otherRT,separate?'pikachu':null);
+      drawView(split.left,hasEffects,false,holdRT??pictureRT,separate?'blastoise':null);
+    }
     renderer.setRenderTarget(null);
     enlargeQuad.material=versus;
     renderer.render(enlargeScene,quadCam);

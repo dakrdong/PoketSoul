@@ -92,7 +92,8 @@ export function fireEffects(scene,calm,protectHero){
   const hub=steel(new T.SphereGeometry(1,12,8),0x826e92);
   function mounts(ports){
     hub.count=sleeve.count=0;
-    for(const {socket,joint,r} of ports){
+    for(const {socket,joint,r,visible} of ports){
+      if(visible===false)continue;
       const length=d.subVectors(joint,socket).length();
       if(length<.01)continue;
       const radius=Math.min(r*10.9,length*2);
@@ -237,6 +238,7 @@ export function fireEffects(scene,calm,protectHero){
     for(const [i,{tip,direction}] of w.ports.entries()){
       const size=(i===0?.27:.13)*(radial&&sec>=0?.72:1);
       if(sec<0){
+        if(w.ports[i].visible===false)continue;
         const a=.48*smooth(t,0,.48)+.52*smooth(sec,-1,0);
         if(i<2)stage.emit(tip,radial?'giant':'fever',a*1.36,2.48);
         spark(core,tip,direction,size*a,size*a,hot);
@@ -268,6 +270,7 @@ export function fireEffects(scene,calm,protectHero){
           q.dir.normalize();
         }
       }
+      if(w.ports[i].visible===false)continue;
       const a=1-smooth(age%period,0,.075);
       p.copy(tip).addScaledVector(direction,.19*a);
       spark(core,p,direction,size*a,size*2.2*a,hot);
@@ -314,14 +317,15 @@ export function fireEffects(scene,calm,protectHero){
       heat.scale.set(beamRadius*2,span,1);
       heat.material.uniforms.amp.value=a>=0?.64:a>=-beatSeconds?1:.43+.24*u;
       heat.material.uniforms.time.value=calm?0:t;
-      const power=.18+.54*u*u;
+      const power=w.ports[0].visible===false?0:.18+.54*u*u;
       spark(core,tip,up,power,power,0xffefbb);
       spark(halo,tip,up,power*2,power*2,0xff152c);
-      stage.emit(tip,'wound',.94+2*u,5.6);
+      if(power)stage.emit(tip,'wound',.94+2*u,5.6);
     }
     if(a<0){
       const foot=stage.project(at,0),dot=stage.unit*6.32*w.scale/Math.max(2,foot.depth);
       guardBreak(stage,foot,dot,stage.project(tip),w,null);
+      if(w.ports[0].visible===false)return;
       for(let j=0;j<(calm?12:30);j++){
         const k=(j*.618+t*.97)%1,h=j*2.4+k*2,rad=(1-k)*2.14;
         d.set(Math.sin(h),Math.sin(j*8.7),Math.cos(h)).normalize();

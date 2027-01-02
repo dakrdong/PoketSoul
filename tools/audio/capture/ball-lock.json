@@ -1,0 +1,66 @@
+{
+  "kind": "sfx",
+  "seed": 72,
+  "events": [
+    {
+      "voice": "foley",
+      "clip": "mouse",
+      "at": 0,
+      "duration": 0.03,
+      "start": 0.001,
+      "rate": 0.9658741323841865,
+      "highpass": 1200,
+      "decay": 0.006
+    },
+    {
+      "voice": "foley",
+      "clip": "switch_on",
+      "at": 0.001,
+      "duration": 0.07,
+      "rate": 1.207342665480233,
+      "highpass": 300,
+      "decay": 0.014,
+      "gain": 0.7
+    },
+    {
+      "voice": "foley",
+      "clip": "wood_tap",
+      "at": 0.002,
+      "duration": 0.09,
+      "rate": 0.7726993059073493,
+      "lowpass": 900,
+      "decay": 0.022,
+      "gain": 0.4
+    },
+    {
+      "voice": "foley",
+      "clip": "pen",
+      "at": 0.045,
+      "duration": 0.07,
+      "start": 0.001,
+      "rate": 1.45,
+      "highpass": 500,
+      "decay": 0.016,
+      "gain": 0.76
+    },
+    {
+      "voice": "sine",
+      "at": 0.003,
+      "duration": 0.054,
+      "pitch": 1400,
+      "end_pitch": 970,
+      "gain": 0.115,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.057,
+      "duration": 0.13,
+      "pitch": 2500,
+      "end_pitch": 2440,
+      "gain": 0.081,
+      "attack": 0.002
+    }
+  ],
+  "length": 0.265
+}

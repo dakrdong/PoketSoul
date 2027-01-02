@@ -1,3 +1,4 @@
+import {width as innerWidth,height as innerHeight,handheld} from './game-view.js';
 import {cutSeconds,pushSeconds} from './beam-clash.js';
 
 const {cos,sin,PI,min,max,round}=Math;
@@ -39,7 +40,7 @@ function contest(g,c,w,h){
   box(g,px-8,cy-11,16,22,cream);box(g,px-6,cy-9,12,18,ink);
   box(g,px-8,cy-11,7,10,pulse>.25?cream:gold);
   box(g,px+1,cy-2,6,1,cream);
-  words(g,matchMedia('(pointer:coarse)').matches?'화면 연타':'왼쪽 버튼 연타',cx+12,cy,15,pulse>.1?gold:cream);
+  words(g,handheld?'화면 연타':'왼쪽 버튼 연타',cx+12,cy,15,pulse>.1?gold:cream);
 }
 
 

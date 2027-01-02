@@ -1,3 +1,4 @@
+import {width as innerWidth,height as innerHeight} from './game-view.js';
 import {makeButton} from './gb-intro.js';
 import {Vector3,MathUtils} from 'three';
 

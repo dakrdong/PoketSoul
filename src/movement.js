@@ -1,3 +1,4 @@
+import {axes,travelAngle} from './drive.js';
 import {baseRadius,arenaRadius,slide} from './giant-arena.js';
 import {sweepTime,sweepAngle,clawTime} from './contact.js';
 import {powers,quickDistance,quickHeight,landingAge,landingDuration} from './power.js';
@@ -20,7 +21,6 @@ export const sheetPace={walk:2.55,run:4.75};
 const retreat=u=>1-(1-u)**3*(1+3*u);
 const sprintCost=15,dodgeCost=20;
 const swingCost={atk1:8,atk2:8,atk3:10,atk4:10,atk5:14,atk_heavy:16,power1:14,power2:16,power3:18};
-const OCTANT=Math.PI/4;
 function airArc(progress,[start,end],height){
   if(progress<=start || progress>=end)return 0;
   return Math.sin(Math.PI*(progress-start)/(end-start))*height;
@@ -223,9 +223,8 @@ export class Player {
   }
   _snapInputDir(keys,azimuth){
     if(!keys) return;
-    const h=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-    const v=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
-    if(h||v) this.yaw=azimuth+Math.round(Math.atan2(h,v)/OCTANT)*OCTANT;
+    const {x:h,y:v}=axes(keys);
+    if(h||v) this.yaw=azimuth+travelAngle(keys,h,v);
   }
   _clearCombat(){
     this.parrying=this.backstep=false;
@@ -347,8 +346,7 @@ export class Player {
       this.height=0;
       this.rollStartSpeed=this.speed;
       if(this.strafe&&keys){
-        const h=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-        const v=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
+        const {x:h,y:v}=axes(keys);
         this.followCamera=true;
         const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
         if(this.strafing){
@@ -356,14 +354,14 @@ export class Player {
           this.backstep=!h&&(v>0||!!this.mortal&&!v);
           // Commit the dodge type on key-down. A later Shift release or
           // stamina cost must not turn a forward tumble into a side roll.
-          this.rollSide=sprint?0:h;
+          this.rollSide=sprint?0:Math.sign(h);
           this.rollYaw=azimuth+(h?Math.atan2(h,v):Math.PI);
           this.yaw=sprint&&h?this.rollYaw:azimuth+Math.PI;
         }else{
           // Unlocked free-roam: directional dodge rolls forward along travel; neutral hops back.
           this.backstep=!h&&!v&&!!this.mortal;
           this.rollSide=0;
-          const dirYaw=(h||v)?azimuth+Math.round(Math.atan2(h,v)/OCTANT)*OCTANT:this.yaw;
+          const dirYaw=(h||v)?azimuth+travelAngle(keys,h,v):this.yaw;
           this.rollYaw=dirYaw;
           if(!this.backstep)this.yaw=dirYaw;
         }
@@ -604,8 +602,7 @@ export class Player {
       this.comboWindow=Math.max(0,this.comboWindow-dt);
       if(this.comboWindow===0) this.comboStep=0;
     }
-    const horizontal=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-    const vertical=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
+    const {x:horizontal,y:vertical}=axes(keys);
     const input=!this.blockDelay&&!!(horizontal||vertical);
     if(this.landing){
       if(landingAge(this)>=landingDuration)this.landing=null;
@@ -616,7 +613,7 @@ export class Player {
       else this.afterFifth+=dt;
     }
     const canSteer=!this.landing?.pose&&!this.spark&&!this.dashFwd&&!this.dashSide&&!this.hit&&!this.knockdown&&!this.atk&&(!this.roll||(!this.strafing&&this.roll<=.001));
-    const travelYaw=azimuth+Math.round(Math.atan2(horizontal,vertical)/OCTANT)*OCTANT;
+    const travelYaw=azimuth+travelAngle(keys,horizontal,vertical);
     if(canSteer){
       // Keep the initial inspection angle until the first movement input.
       if(this.strafing&&!this.roll){

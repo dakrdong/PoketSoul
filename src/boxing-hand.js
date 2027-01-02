@@ -101,6 +101,7 @@ export function trackPunch(mesh,group,stage){
         sample(left,claw);
       }
     }
+    (giant??mesh).userData.lip?.(mouth);
     if(!event)return;
     tip.copy(event==='cross'||event==='slap'||event==='hammer'?palm:claw);
     while(trail.length&&(time-trail[0].time>.095||trail.length>=36))trail.shift();

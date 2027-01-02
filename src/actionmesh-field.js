@@ -12,6 +12,10 @@ import {diveHistory} from './tripo-motion.js';
 import {bytes} from './asset.js';
 import {snapCameraAngle} from './world3d.js';
 import {spriteLightGLSL} from './sprite-ink.js';
+import {strikeAt} from './pump-motion.js';
+import {fitMuzzle} from './jaw-rig.js';
+import {landHero,phrase} from './pose-weight.js';
+import {express} from './expression.js';
 import {createPosePlayer,groundGait} from './actionmesh-playback.js';
 import model from '../models/pikachu-actionmesh-game.glb';
 
@@ -195,6 +199,7 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
     if(tex){tex.generateMipmaps=false;tex.minFilter=T.LinearFilter;tex.needsUpdate=true;}
     worldMat=world3d.createCharacterMaterial('pikachu',tex);
     mesh.material=worldMat;
+    fitMuzzle(mesh);
     mesh.castShadow=true;
     mesh.receiveShadow=true;
     worldGroup=new T.Group();
@@ -267,9 +272,11 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
       return {clip:'down',u:clamp01(player.dead/.55),blend:.08};
     }
     if(player.knockdown>0){
-      // Collapse through 0..0.72 then rise cleanly
-      const u=player.knockdown<.72?player.knockdown/.72:(1-player.knockdown)/.28;
-      return {clip:'down',u:clamp01(u),blend:.07};
+      // First contact at .52 of the airborne clock, then settle before pushing up.
+      const k=player.knockdown;
+      const u=k<.52?.75*T.MathUtils.smoothstep(k,0,.52):
+        k<.72?.75+.25*T.MathUtils.smoothstep(k,.52,.72):1-T.MathUtils.smoothstep(k,.72,1);
+      return {clip:'down',u,fallTime:k,blend:.06};
     }
 
     // 3. Light hit / Heavy hit -> hit / hitHard
@@ -404,11 +411,24 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
   }
 
   function render(player,t,dir,pitch,compare,show,action,state,preview,continuing,_customPose,worldExtras){
-    const pose=selectPose(player,t,action,state,preview);
+    const clash=worldExtras?.contest;
+    let pose;
+    if(clash){
+      const launch=clash.release+.21;
+      const clip=launch<0?'chargeLoop':launch<.24?'guard':'guardLoop';
+      const u=clip==='guard'?launch/.24:wrap((launch<0?clash.age:launch-.24)/(clipMeta[clip]?.duration||.6));
+      pose={clip,u,blend:.07};
+      if(!clash.won&&clash.finish>=strikeAt){
+        const flinch=T.MathUtils.smoothstep(clash.finish,strikeAt,strikeAt+.22);
+        pose={clip:'hit',u:.26*flinch,blend:.065};
+      }
+    }else pose=selectPose(player,t,action,state,preview);
 
     // Direct 3D World Mode: pose SkinnedMesh directly in world space!
     if(worldGroup&&worldMat){
+      phrase(pose,clipMeta[pose.clip]);
       applyPose(pose,t,player.hitStop>0);
+      express(mesh,pose,t,null,Infinity,clash);
       worldGroup.visible=true;
       worldGroup.userData.activeVisible=true;
       worldGroup.position.set(
@@ -419,7 +439,9 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
         player.position.z+(action==='sidestep'?(state.motion.z||0):0)
       );
       const rawYaw=compare?Math.PI/2:player.yaw;
-      worldGroup.rotation.y=compare||player.atk?rawYaw:snapCameraAngle(rawYaw,worldExtras?.az,style.angleStep);
+      const turn=clash||compare||player.atk?rawYaw:snapCameraAngle(rawYaw,worldExtras?.az,style.angleStep);
+      worldGroup.rotation.set(0,turn,0,'YXZ');
+      if(pose.clip==='down'||pose.clip==='hitHard')landHero(worldGroup,mesh,turn,pose);
       const ex=worldMat.userData.extra;
       ex.uToon.value=style.toon;
       ex.uSpriteInk.value=style.dots&&style.spriteInk!==false;
@@ -482,6 +504,7 @@ export async function actionmeshField(renderer,caster,style,worldScene=null,worl
     const pos=mesh.geometry.attributes.position;
     let tip=0;
     for(let i=1;i<pos.count;i++)if(pos.getZ(i)<pos.getZ(tip))tip=i;
+    render.pulse=out=>worldGroup.localToWorld(out.set(0,.48,.36));
     render.tailTip=out=>{
       worldGroup.updateMatrixWorld(true);
       return mesh.getVertexPosition(tip,out).applyMatrix4(mesh.matrixWorld);

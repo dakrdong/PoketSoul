@@ -1,10 +1,11 @@
+import {calling,insideCircle,sealCost,liveSeal} from './beam-clash.js';
 import {parryRecovery} from './movement.js';
 import {maxHealth} from './vitals.js';
 import {chargeSeconds,wallSeconds} from './deluge.js';
 
 export function sealKey(stage){
   const badge=document.getElementById('sealKey'),key=badge.querySelector('kbd'),bar=badge.querySelector('span');
-  return (field,player)=>{
+  return (field,player,giant=false)=>{
     const s=field?.nearby(player.position)??field?.seals.find(s=>s.wall?.covered);
     if(!s||player.dead){badge.hidden=true;return;}
     const pos=stage.project(player.position,1.22);
@@ -13,6 +14,8 @@ export function sealKey(stage){
     const amount=s.wall?s.wall.left/wallSeconds:s.charge/chargeSeconds;
     const x=100*pos.x/stage.width;
     badge.hidden=false;
+    badge.style.setProperty('--gate',100*sealCost(giant)/chargeSeconds+'%');
+    badge.classList.toggle('linked',!s.wall&&liveSeal(s,giant));
     badge.style.left='clamp(58px, '+x+'%, 100% - 58px)';
     badge.style.top='clamp(42px, '+(100*pos.y/stage.height)+'% - 18px, 100% - 45px)';
     if(badge.dataset.mode!==mode){
@@ -52,12 +55,12 @@ export function battleHud(){
     surge.hidden=!drill&&(!f||f.time>=f.stop);
     if(!surge.hidden){
       const firing=f?.time>=f?.impact;
-      const mode=drill?'prep':w.outcome==='hit'?'hit':f.covered?'cover':
+      const mode=drill?'prep':calling(w)?(insideCircle(player)?'link':'center'):w.outcome==='hit'?'hit':f.covered?'cover':
         f.field.seals.some(s=>s.wall)?'hide':f.field.nearby(player.position)?'activate':'seek';
       const left=drill?-w.clock.time:(firing?f.stop:f.impact)-f.time;
       if(surge.dataset.mode!==mode)surge.dataset.mode=mode;
       text(surge.firstElementChild,drill?'사전 준비':firing?'분사 중':'하이드로펌프');
-      text(hint,({prep:'E 길게',cover:'엄폐',hide:'돌벽 뒤로',activate:'E 길게',seek:'충전한 문양으로',hit:'직격'})[mode]);
+      text(hint,({link:'E 충전',center:'중앙으로',prep:'E 길게',cover:'엄폐',hide:'돌벽 뒤로',activate:'E 길게',seek:'충전한 문양으로',hit:'직격'})[mode]);
       text(timer,(Math.ceil(left*10)/10).toFixed(1));
       progress.style.transform='scaleX('+left/(drill?8:firing?f.stop-f.impact:f.impact)+')';
     }

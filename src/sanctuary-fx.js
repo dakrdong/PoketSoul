@@ -115,7 +115,7 @@ const waterVertex=`
   varying vec2 st;varying vec3 wp,wn,local;
   uniform float time,span,radius;
   uniform vec3 origin,dest;
-  uniform float bend;
+  uniform float bend,nozzle;
   void main(){
     st=uv;local=position;
     vec3 axis=normalize(dest-origin);
@@ -132,6 +132,8 @@ const waterVertex=`
       a=turn+.17*sin(phase*.55)+(.15+.34*gust)*(uv.x-.5);
       r=radius*(.4+.6*fan)*(1.14+.24*gust+.27*pow(u,5.));
     #endif
+    // A pressurised jet fits between the lips before it blossoms.
+    r*=mix(nozzle,1.,smoothstep(.0,.72,u*span));
     wn=right*sin(a)+up*cos(a);
     // Narrow the foreground of a long jet without touching its hit lane.
     float foreground=1.-.54*bend*(1.-smoothstep(2.,6.,length(cameraPosition-mix(origin,dest,u))));
@@ -208,7 +210,7 @@ export function sanctuaryFX(scene,calm){
   const spray=mergeGeometries(sheets);
   for(const g of sheets)g.dispose();
   const streams=Array.from({length:2},()=>{
-    const u={...variables(),origin:uniform(new T.Vector3()),dest:uniform(new T.Vector3()),span:uniform(1),radius:uniform(.6),bend:uniform(0)};
+    const u={...variables(),origin:uniform(new T.Vector3()),dest:uniform(new T.Vector3()),span:uniform(1),radius:uniform(.6),bend:uniform(0),nozzle:uniform(1)};
     const mesh=part(root,tube,waterInk,u,waterVertex);
     part(mesh,spray,spindrift,u,'#define SPINDRIFT\n'+waterVertex);
     return {u,mesh};
@@ -238,13 +240,14 @@ export function sanctuaryFX(scene,calm){
       orb.visible=true;orb.position.copy(point);orb.scale.setScalar(size);
       globe.time.value=t;globe.heat.value=power;
     },
-    jet(origin,dest,radius,t,i=0,bend=0){
+    jet(origin,dest,radius,t,i=0,bend=0,nozzle=1){
       const {mesh,u}=streams[i];
       u.origin.value.copy(origin);u.dest.value.copy(dest);
       u.span.value=u.origin.value.distanceTo(u.dest.value);
       if(u.span.value<.1)return;
       mesh.visible=true;
       u.bend.value=bend;
+      u.nozzle.value=nozzle;
       u.time.value=t*(calm?.65:1);
       u.radius.value=radius;
     }

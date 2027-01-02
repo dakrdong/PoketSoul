@@ -180,8 +180,9 @@ export function worldPixelStage(scene,canvas,camera,style){
     skin(point){return this.over(point.depth);},
     begin(hero,boss){
       used=mesh.visible=false;
-      h=style.dots?dotHeight(style):Math.min(360,canvas.height);
-      w=Math.max(160,Math.round(canvas.width*h/canvas.height));
+      const aspect=canvas.width/Math.max(1,canvas.height);
+      h=style.dots?dotHeight(style,aspect):Math.min(360,canvas.height);
+      w=Math.max(1,Math.round(aspect*h));
       this.height=h;this.width=w;this.unit=h/180;
       if(!fx||fx.frame.w!==w||fx.frame.h!==h){
         fx?.map.dispose();map?.dispose();

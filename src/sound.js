@@ -20,6 +20,10 @@ import battle from '../sounds/temple/ashen-court-edit.mp3';
 import embers from '../sounds/temple/courtyard-embers.mp3';
 import fury from '../sounds/temple/gale.mp3';
 import field from '../sounds/temple/vigil.mp3';
+import ballLock from '../sounds/temple/ball-lock.mp3';
+import ballDrop from '../sounds/temple/ball-drop.mp3';
+import ballShake from '../sounds/temple/ball-shake.mp3';
+import ballIn from '../sounds/temple/ball-in.mp3';
 import victory from '../sounds/temple/last-tide.mp3';
 import defeat from '../sounds/temple/dusk.mp3';
 import barrier from '../sounds/barrier.mp3';
@@ -31,6 +35,7 @@ import cannon from '../sounds/cannon.mp3';
 import charge from '../sounds/charge.mp3';
 import clang from '../sounds/clang.mp3';
 import claw from '../sounds/claw.mp3';
+import {strikeAt,dropAt,skipAt} from './pump-motion.js';
 import crush from '../sounds/crush.mp3';
 import dash from '../sounds/dash.mp3';
 import drink from '../sounds/drink.mp3';
@@ -91,7 +96,7 @@ import fallingSpray from '../sounds/temple/falling-spray.mp3';
 import turretSeat from '../sounds/temple/turret-seat.mp3';
 import pressureVent from '../sounds/temple/pressure-vent.mp3';
 import tailCoil from '../sounds/temple/tail-coil.mp3';
-const effects={shoulderSet,fallingSpray,turretSeat,pressureVent,tailCoil,boreBreath,ramJet,slateStomp,stoneShear,orbWake,orbReturn,citadelBreak,salvoA,salvoB,focus,beam,jet,roar,undertow,rampart,torrent,shelter,barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
+const effects={ballLock,ballDrop,ballShake,ballIn,shoulderSet,fallingSpray,turretSeat,pressureVent,tailCoil,boreBreath,ramJet,slateStomp,stoneShear,orbWake,orbReturn,citadelBreak,salvoA,salvoB,focus,beam,jet,roar,undertow,rampart,torrent,shelter,barrier,block,brace,bstep,burst,cannon,charge,clang,claw,crush,dash,drink,enrage,fall,growl,guard,heal,hit1,hit2,hop,hurt,
   jab,lob,lock,parry,tailStatic,jetTurn,shellSurge,pawSnap,rimCut,plateBreak,roundSkip,beamSplit,shellRap,shellBoom,
   roll,shatter,slam,spin,splash,stagger,step1,step2,step3,surge,swing1,swing2,swipe,tail,thud,thunder,tired,topple,warn,wave,zap1,zap2};
 // Loops carry this much periodic padding at both ends. Any point inside it
@@ -257,7 +262,7 @@ export function battleSound(settings){
     }
     side.pan.value=Math.max(-.8,Math.min(.8,pan));
     source.connect(g).connect(side).connect(fx);
-    if(!['step1','step2','step3','lock','shelter','rampart','salvoA','salvoB'].includes(name))side.connect(room);
+    if(!['ballLock','ballShake','ballDrop','step1','step2','step3','lock','shelter','rampart','salvoA','salvoB'].includes(name))side.connect(room);
     source.start();
     if(tail)source.stop(now+tail);
   }
@@ -315,6 +320,26 @@ export function battleSound(settings){
   }
   return {
     open,mix,play,
+    capture:(name,gain,rate)=>hit(name,gain,rate),
+    clash(phase,previous,won,from,to,giant){
+      if(won&&to>=strikeAt){
+        const crossed=t=>from<t&&to>=t;
+        if(crossed(strikeAt)){
+          hit('zap2',.76,1.07,.24);
+          hit('stagger',.71,giant?.84:1,.23);
+          dip(.27,.32);
+        }
+        if(crossed(dropAt))hit('crush',.92,giant?.77:.94,.05);
+        if(crossed(skipAt))hit('thud',.48,giant?.86:1.09,.12);
+      }
+      if(phase!==previous){
+        if(phase==='cut'){hit('roar',.91,.93,.42);hit('zap1',.43,.91,-.55);}
+        if(phase==='push'){hit('thunder',.64,1.14,-.45);hit('cannon',.64,.93,.45);}
+        if(phase==='burst')hit(won?'thunder':'splash',.9,.78,won?.55:-.55);
+      }
+      loop('jet',phase==='push',.39,.35);
+      loop('charge',phase==='cut'||phase==='push',phase==='cut'?.27:.39,-.38);
+    },
     // Predecode without ever routing the score to the output before input.
     prepare(){
       wanted=null;

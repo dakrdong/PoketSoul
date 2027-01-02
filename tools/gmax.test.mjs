@@ -25,7 +25,7 @@ function encounter(){
   b.hp=.2*b.maxHp;
   return {p,b,w,step:()=>p.advance(dt,keys,0)};
 }
-test('20% 진입은 한 번만, 진행 중인 포탄과 문장을 거두고 무피해로 밀어낸다',()=>{
+test('20% 진입은 한 번만, 진행 중인 포탄을 거두되 문장 충전을 보존하고 무피해로 밀어낸다',()=>{
   const {p,b,w,step}=encounter();
   b.hp++;
   step();
@@ -34,7 +34,9 @@ test('20% 진입은 한 번만, 진행 중인 포탄과 문장을 거두고 무�
   b.hp--;
   step();
   assert.equal(w.clock.move,growth);
-  assert.equal(w.field.seals.length+w.shells.length,0);
+  assert.equal(w.shells.length,0);
+  assert.equal(w.field.seals.length,3);
+  assert.equal(w.field.seals[0].charge,9);
   for(let i=0;i<60;i++)step();
   assert.equal(p.hp,100);
   assert.ok(p.position.z>7);

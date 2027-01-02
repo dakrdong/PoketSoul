@@ -158,6 +158,14 @@ export function poseGiant(mesh,w,pose,time){
     knee=tired?window(m.kneel,m.kneel+.32,m.recover-.42,m.recover):
       smooth(pose.u,0,.30)*(1-smooth(pose.u,.74,1));
     track=0;
+  }else if(pose.clip==='hydro_pump'){
+    const inhale=smooth(pose.u,.21,.43),push=smooth(pose.u,.46,.56);
+    roar=inhale*(1-.56*push);
+    lean=-.16*inhale+.46*push;
+    nod=-.27*inhale+.41*push;
+    lower=.055*push;
+    guard=.38*push;
+    track=.42;
   }else if(w.growing){
     settle=ease(2.63,2.91);
     coil=window(2.63,2.92,3,3.34);
@@ -317,6 +325,23 @@ export function poseGiant(mesh,w,pose,time){
   lean+=.26*brace+.17*guard+.21*reach+(.235+.025*breath)*knee;
   if(m.id!=='gauntlet')twist+=.44*brace-.39*left+.42*right-.46*hook+.45*slap-.26*wind;
   nod+=-.78*lean+.33*knee+.05*guard;
+  // The fortress moves already solve the arm and barrel contacts. Let the
+  // head trail the chassis; keep the marked plant and firing axis intact.
+  if(pose.accent){
+    const fall=pose.fall??0;
+    nod+=.071*pose.load-.055*pose.beat-.16*fall;
+    tilt+=.12*fall-.065*knee;
+    if(pose.clip==='hydro_pump'){
+      lean+=.11*smooth(pose.u,.45,.59)*(1-smooth(pose.u,.68,.92));
+      nod-=.06*reach;
+      roar+=.52*guard;
+    }else if(walk){
+      twist+=.047*swing;nod+=.029*Math.cos(step*2-.43);
+    }else if(!m.fortress&&!m.artillery&&!roll&&!w.growing){
+      lower+=.017*pose.load;
+      lean+=.046*pose.beat-.061*pose.load;
+    }
+  }
   const tuck=m.artillery||m.fortress?0:Math.sin(roll*.5)**2;
   mesh.morphTargetInfluences[0]=fold;
   root.position.copy(root.userData.rest);
@@ -342,6 +367,10 @@ export function poseGiant(mesh,w,pose,time){
   tail.position.x-=.082*twist;
   tail.position.z+=.026*reach;
   tail.rotation.x+=.29*seat;
+  if(pose.fall){
+    tail.rotation.y-=1.12*pose.fall;
+    tail.rotation.x+=.83*pose.fall;
+  }
   for(let i=0;i<2;i++){
     const s=i?1:-1,a=arms[i],leg=legs[i],strike=i?left+hook:right+slap;
     const ready=guard*(1-strike);
@@ -355,6 +384,10 @@ export function poseGiant(mesh,w,pose,time){
       point.set(.159*s,-.156,.187).normalize();
       axis.set(.099*s,-.252,-.105).normalize();
       a.quaternion.slerp(q.setFromUnitVectors(point,axis),knee);
+    }
+    if(pose.fall){
+      a.rotation.x-=(i?.63:.27)*pose.fall;
+      a.rotation.z+=s*(i?.75:.13)*pose.fall;
     }
     leg.position.copy(leg.userData.rest);
     a.rotation.z+=s*(-.48*seat-.37*crouch);

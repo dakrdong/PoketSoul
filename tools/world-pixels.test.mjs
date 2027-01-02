@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PerspectiveCamera,Scene,Vector3} from 'three';
+import {dotHeight} from '../src/handheld.js';
 import {worldPixelStage,span,facet,floorRay} from '../src/world-pixels.js';
 import {gold,water} from '../src/pixel-stage.js';
 import {worldAura} from '../src/world-aura.js';
@@ -133,4 +134,20 @@ test('포구에서 물줄기로 그리기 도구를 바꿔도 광원 위치가 �
   const at=stage.project(new Vector3(1,1,1));
   stage.skin(at).tube().emit(at.world);
   assert.deepEqual(seen,[{x:1,y:1,z:1}]);
+});
+
+test('가로와 세로에서 필드와 이펙트의 한 도트는 화면상 정사각형이다',()=>{
+  for(const [w,h] of [[1280,720],[390,844],[768,1024],[360,800],[240,960]]){
+    for(const density of [0,1,2]){
+      const camera=new PerspectiveCamera(35,w/h,.08,155);
+      camera.position.z=8;
+      camera.updateMatrixWorld();
+      const style={dots:true,density};
+      const stage=worldPixelStage(new Scene(),{width:w,height:h},camera,style);
+      stage.begin(new Vector3());
+      assert.equal(stage.height,dotHeight(style,w/h));
+      assert.ok(Math.abs((w/stage.width)/(h/stage.height)-1)<.005);
+      if(w>=h)assert.equal(stage.height,[192,240,320][density]);
+    }
+  }
 });

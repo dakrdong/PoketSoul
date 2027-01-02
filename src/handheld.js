@@ -1,5 +1,10 @@
 // Whole scene, ink and emission share the same nearest-neighbour grid.
-export const dotHeight=style=>[192,240,320][style.density];
+// A width-only minimum squeezes circular FX in portrait. Increase the
+// shared grid height instead, bounded for very narrow split-screen views.
+export function dotHeight(style,aspect=1){
+  const base=[192,240,320][style.density];
+  return Math.max(base,Math.min(480,Math.ceil(160/aspect)));
+}
 
 export const handheldGLSL=`
   uniform bool uHandheld;

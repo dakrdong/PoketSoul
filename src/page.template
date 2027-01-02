@@ -158,6 +158,13 @@ p{position:fixed;inset:35% 10%;text-align:center;color:#18382f}
 }
 @media(max-height:510px){:root{--edge:10px;--vitals:min(46vw,63vh);--gear:28vh;--coin:28vh}}
 #ruler{position:fixed;pointer-events:none;border-right:3px solid #163a34;box-shadow:2px 0 #fffa;display:flex;flex-direction:column;justify-content:space-between;width:min(19vw,23vh);font:700 14px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+body.capturing > :not(canvas,#again,#error,script){visibility:hidden!important}
+#capture{position:fixed;inset:0;z-index:55;cursor:default}
+#again.caught{z-index:56;left:var(--edge-x);top:var(--line);bottom:auto;transform:none;border:0;
+  width:calc(var(--unit)*42);height:calc(var(--unit)*18);padding:0;justify-content:center;
+  border-radius:0;box-shadow:none}
+#again.caught canvas{width:100%;height:100%;cursor:pointer}
+#again.caught:hover,#again.caught:focus-visible{filter:brightness(1.12);outline:var(--unit) solid #202338}
 #ruler[hidden]{display:none}
 #ruler div{position:relative;height:0;border-top:2px dashed #163a3499;box-shadow:0 1px #fffa}
 #ruler span{position:absolute;left:100%;transform:translateY(-50%);padding:4px 9px;background:#18382ff2;color:#fffce3;white-space:nowrap}
@@ -250,6 +257,14 @@ body.faceoff canvas{pointer-events:none}
 #faceoff .callout{position:absolute;pointer-events:none;filter:drop-shadow(0 3px 0 #07060a80)}
 #faceoff .callout svg{height:auto}
 #faceoff .callout g path{visibility:hidden}
+#sealKey span{position:relative}
+#sealKey:not([data-mode=wall]) span::after{content:"";position:absolute;left:var(--gate,50%);top:-3px;bottom:-3px;width:2px;background:#fff6cf;box-shadow:0 0 0 1px #281b21}
+#sealKey.linked i{background:repeating-linear-gradient(115deg,#ffbc25 0 9px,#ffffc0 10px 13px,#ffbe23 14px 19px);animation:voltage .48s steps(9) infinite;box-shadow:0 0 9px #ffdb46}
+@keyframes voltage{to{background-position:21px 0}}
+#linkKey{position:fixed;left:50%;bottom:23%;transform:translateX(-50%);z-index:5;padding:7px 15px;display:flex;align-items:center;gap:9px;color:#ffe895;font:bold clamp(14px,2.4vh,22px) system-ui;background:#170e24ed;border:2px solid #ffd969;box-shadow:0 3px #593923,0 0 22px #ffbd3e99;touch-action:none}
+#linkKey kbd{font:bold 1em monospace;background:#ffe895;color:#241424;padding:2px 6px}
+#beamStage{position:fixed;inset:0;z-index:30;cursor:pointer;touch-action:none}
+body.clashing > :not(canvas,#error,script){visibility:hidden!important}
 </style>
 </head>
 <body>
@@ -470,6 +485,8 @@ body.faceoff canvas{pointer-events:none}
 </div>
 <output id="status" hidden></output>
 <p id="error" hidden>WebGL 2를 사용할 수 없습니다. 브라우저의 하드웨어 가속 설정을 확인해 주세요.</p>
+<button id="linkKey" hidden><kbd>E</kbd>기 모으기</button>
+<canvas id="beamStage" aria-label="100만볼트와 하이드로펌프" hidden></canvas>
 <script>/* APP */</script>
 </body>
 </html>

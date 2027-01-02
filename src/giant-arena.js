@@ -1,6 +1,7 @@
 // Shared by the raised floor, movement, boss lanes and both kinds of rounds.
 // A band is playable only once its last slab has reached the level of the court.
 export const baseRadius=9.5,outerRadius=2*baseRadius,bossLimit=outerRadius-1.95;
+export const normalBossLimit=8.4;
 export const course=[10,12.45,14.9,17.25,19.95];
 export const riseDelay=.18,rowDelay=.57,stagger=.29,liftTime=.82;
 export const landed=riseDelay+stagger+liftTime;

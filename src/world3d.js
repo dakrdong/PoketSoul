@@ -1,3 +1,4 @@
+import {bossFaceGLSL} from './expression.js';
 // Unified 3D World Lighting, Real ShadowMap, 2D-Authentic Character Shaders,
 // G-buffer edges, handheld palette and depth-tested PixelFX.
 import {battleLight,radianceGLSL} from './battle-light.js';
@@ -513,26 +514,28 @@ const pikachuPaletteGLSL=`
     hit=false;
     cleanYellow=false;
     if(bp.z<.045||bp.y<.505||bp.y>.662||abs(bp.x)>.150)return vec3(0.);
-    if(c.r>c.g*1.65&&c.g<.48)return vec3(0.);
+    if(c.r>.70&&c.r>c.g*1.75&&c.g<.48)return vec3(0.);
     float lum=dot(c,vec3(.299,.587,.114));
     float ax=abs(bp.x);
 
-    // 1. Crisp symmetrical glossy eyes & upper-inner white glints
-    if(ax>.060&&ax<.148&&bp.y>.564&&bp.y<.652&&bp.z>.050){
-      float eD=length(vec2(ax-.104,bp.y-.606));
-      float gD=length(vec2(ax-.092,bp.y-.622));
-      if(gD<max(.0125,pxW*.54)||(eD<.036&&c.b>.44&&c.g>.46&&c.r>.48)){
+    // The stretched painted pupils are replaced in bind space in all three modes.
+    vec2 e=vec2(ax-.104,bp.y-.606);
+    if(length(e)<.052&&bp.z>.05){
+      cleanYellow=true;
+      float h=uFace.y,bank=uFace.z;
+      float lid=.035*h+bank*(.5*e.x-.012)+.006*(1.-h);
+      float line=.006*(1.-h)+.52*bank*e.x-.006*pow(abs(e.x)/.034,2.);
+      if(h<.28){
+        hit=abs(e.x)<.035&&abs(e.y-line)<max(.005,pxW*.48);
+        return vec3(.13,.058,.04);
+      }
+      if(length(e)<.035&&e.y<lid&&e.y>-.036*h){
         hit=true;
-        return vec3(.99,.985,.96);
+        vec2 shine=e-vec2(-.010,min(.014,lid-.010));
+        if(length(shine)<max(.010,pxW*.48))return vec3(1.,.985,.96);
+        return mix(vec3(.068,.04,.043),vec3(.32,.135,.045),smoothstep(.011,.037,-e.y));
       }
-      if(eD<.0345||(eD<.0385&&lum<.42)){
-        hit=true;
-        return vec3(.085,.052,.048);
-      }
-      if(eD<.047&&lum<.74){
-        cleanYellow=true;
-        return vec3(0.);
-      }
+      return vec3(0.);
     }
 
     // 2. Crisp little inverted-triangle nose (centered at x=0, y=0.573)
@@ -548,9 +551,14 @@ const pikachuPaletteGLSL=`
     }
 
     // 3. Crisp cute 'w' smile mouth (anchored to the muzzle)
-    if(ax<.068&&bp.y>.510&&bp.y<.548&&bp.z>.105){
+    if(ax<.068&&bp.y>.505&&bp.y<.551&&bp.z>.105){
       float ang=min(ax,.058)/.058*4.55;
-      float yM=.531+.007*cos(ang);
+      float yM=.531+.007*cos(ang)-.004*uFace.z;
+      float width=.037*uFace.x;
+      if(ax<width&&length(vec2(ax,(bp.y-.529)*1.95))<width){
+        hit=true;
+        return bp.y<.522?vec3(.82,.26,.25):vec3(.28,.067,.063);
+      }
       float slope=-.549*sin(ang);
       float dCurve=abs(bp.y-yM)/sqrt(1.+slope*slope);
       float dEnd=max(0.,ax-.058);
@@ -575,11 +583,9 @@ const pikachuPaletteGLSL=`
       bool cheek=c.r>.70 && c.g<.48 && c.r>1.75*c.g;
       if(bp.z>.018 && length(eye)<.070 && !cheek){
         cleanYellow=true;
-        faceHit=length(eye)<.036;
-        faceCol=length(eye-vec2(-.011,.014))<max(.0125,pxW*.54)?ink_white:ink_ink;
       }
       result=spriteFill(c,key,cleanYellow);
-      if(faceHit)result=faceCol.r>.9?ink_white:ink_ink;
+      if(faceHit)result=faceCol.r>.9?ink_white:faceCol.r>.65?ink_blush:ink_ink;
       // Small painted accents follow the skin. Do not put a round, moving
       // highlight on every limb, the back and the muzzle.
       else if(all(equal(result,ink_yellow))){
@@ -592,8 +598,8 @@ const pikachuPaletteGLSL=`
         }
       }else if(cheek && bp.y>.55 && key>.34)result=ink_blush;
     }else if(faceHit)result=faceCol;
-    else if(c.b>.72&&c.g>.72&&c.r>.72)result=vec3(.955,.945,.900);
-    else if(c.r<.28&&c.g<.24&&c.b<.24)result=vec3(.110,.075,.067);
+    else if(!cleanYellow&&c.b>.72&&c.g>.72&&c.r>.72)result=vec3(.955,.945,.900);
+    else if(!cleanYellow&&c.r<.28&&c.g<.24&&c.b<.24)result=vec3(.110,.075,.067);
     else if(!cleanYellow&&c.g<.52&&c.r<.72)result=key<.06?vec3(.325,.148,.062):vec3(.445,.210,.078);
     else if(c.r>c.g*1.75&&c.g<.48)result=key<.04?vec3(.650,.105,.082):vec3(.825,.185,.118);
     else if(key<-.42)result=vec3(.715,.368,.075);
@@ -683,6 +689,7 @@ export function createWorld3D(scene,renderer,style,calm=false){
       ...sight,
       uSunDir:{value:WORLD_SUN_DIR.clone()},
       uGiant:{value:false},
+      uFace:{value:new T.Vector4(0,1,0,0)},uStream:{value:0},
       uToon:{value:true},
       uSpriteInk:{value:false},
       uCel:cel,
@@ -702,14 +709,14 @@ export function createWorld3D(scene,renderer,style,calm=false){
           varying vec3 vViewNormal3D;
           varying vec3 vLocalPos3D;
           varying vec3 vBindPos3D;
-          ${kind==='blastoise'?'attribute vec3 shellDirection; varying vec3 vShellDirection;':''}`)
+          ${kind==='blastoise'?'attribute float throat; varying float vThroat; attribute vec3 shellDirection; varying vec3 vShellDirection;':''}`)
         .replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
           vLitPoint=(modelMatrix*vec4(transformed,1.)).xyz;
           vWorldNormal3D=normalize(mat3(modelMatrix)*objectNormal);
           vViewNormal3D=normalize(transformedNormal);
           vLocalPos3D=transformed;
           vBindPos3D=position;
-          ${kind==='blastoise'?'vShellDirection=shellDirection;':''}`);
+          ${kind==='blastoise'?'vThroat=throat; vShellDirection=shellDirection;':''}`);
       shader.fragmentShader=shader.fragmentShader
         // The sheet baker samples the unfiltered paint at 3x. A finer mip
         // retains the one-dot pupils, wrist lines and plastron grooves.
@@ -729,8 +736,10 @@ export function createWorld3D(scene,renderer,style,calm=false){
           uniform bool uCel;
           uniform float uCharge,uBoost,uSteel,uFade;
           uniform bool uGiant;
+          uniform vec4 uFace;
+          uniform float uStream;
           ${heroSight}
-          ${kind==='blastoise'?blastoisePaletteGLSL+shellShader:pikachuPaletteGLSL}`)
+          ${kind==='blastoise'?blastoisePaletteGLSL+shellShader+bossFaceGLSL:pikachuPaletteGLSL}`)
         .replace('#include <opaque_fragment>',`
           ${kind==='blastoise'?'if(blocksHero())discard;':''}
           // Defeat burning-ember dissolution from top down
@@ -793,10 +802,11 @@ export function createWorld3D(scene,renderer,style,calm=false){
             col=clamp(rawAlbedo*(.64+.32*key)*sh+vec3(.92,.95,.98)*(rimL+spec),0.,1.);
             bool fHit=false,fClean=false;
             vec3 fCol=pikachuFaceDetail(rawAlbedo,vBindPos3D,pxW,fHit,fClean);
-            if(fHit)col=mix(col,fCol,.88);
+            if(fClean)col=vec3(.99,.79,.16)*(.75+.23*key);
+            if(fHit)col=fCol;
           }
 
-          ${kind==='blastoise'?'col=shadeSockets(col,uCel||(uToon&&uSpriteInk));':''}
+          ${kind==='blastoise'?'col=expressiveFace(col,vBindPos3D,pxW,key); col=shadeSockets(col,uCel||(uToon&&uSpriteInk));':''}
 
           // Preserve the painted material steps, then shade on deformed
           // world normals. Tiny dark facial features never pick up the rim.
@@ -932,11 +942,11 @@ ${kind==='blastoise'?`
     // Unified 3D resolution:
     // - 도트 ON: crisp HD-2D pixel grid across the ENTIRE 3D world (same grid as PixelFX)
     // - 도트 OFF: crisp native HD (up to 1080p)
-    const targetH=style.dots
-      ?dotHeight(style)
-      :Math.min(900,Math.max(480,canvasH));
     const aspect=canvasW/Math.max(1,canvasH);
-    const w=Math.max(160,Math.round(targetH*aspect));
+    const targetH=style.dots
+      ?dotHeight(style,aspect)
+      :Math.min(900,Math.max(480,canvasH));
+    const w=Math.max(1,Math.round(targetH*aspect));
     const h=Math.max(120,targetH);
     if(w!==rtW||h!==rtH){
       rtW=w;rtH=h;
@@ -945,6 +955,7 @@ ${kind==='blastoise'?`
       maskRT.setSize(w,h);
       pictureRT.setSize(w,h);
       otherRT?.setSize(w,h);
+      holdRT?.setSize(w,h);
       enlargeMat.uniforms.uGrid.value.set(w,h);
       detectMat.uniforms.uTexel.value.set(1/w,1/h);
       compMat.uniforms.uTexel.value.set(1/w,1/h);
@@ -960,12 +971,13 @@ ${kind==='blastoise'?`
 
   // The second picture exists only at the opening. Use one shared set of
   // G-buffers and the usual dot resolve, so the seam cannot blur the actors.
-  let otherRT=null,versus=null;
+  let otherRT=null,holdRT=null,versus=null;
   const enlargeQuad=enlargeScene.children[0];
   function render(camera,hasEffects=false,protect=false,split=null){
     if(!split){
       if(otherRT){
         otherRT.dispose();
+        holdRT?.dispose();holdRT=null;
         versus.dispose();
         otherRT=versus=null;
       }
@@ -977,16 +989,21 @@ ${kind==='blastoise'?`
     if(!otherRT){
       otherRT=new T.WebGLRenderTarget(rtW,rtH,{...linear,depthBuffer:false});
       versus=new T.ShaderMaterial({
-        uniforms:{...enlargeMat.uniforms,uRight:{value:otherRT.texture},uCut:{value:split.axis}},
+        uniforms:{...enlargeMat.uniforms,uRight:{value:otherRT.texture},uLeft:{value:pictureRT.texture},uPeel:{value:0},uCut:{value:split.axis}},
         depthTest:false,depthWrite:false,vertexShader:enlargeMat.vertexShader,
         fragmentShader:enlargeFragment.replace('void main(){',`
-          uniform sampler2D uRight;
+          uniform sampler2D uRight,uLeft;
+          uniform float uPeel;
           uniform vec3 uCut;
           void main(){`).replace('gl_FragColor=vec4(texture2D(uPicture,st).rgb,1.);',`
           vec2 uv=vUv-.5;
           float dist=dot(uv,uCut.xy)/length(uCut.xy/uScreen);
-          float d=abs(dist);
-          vec3 color=dist<0.?texture2D(uPicture,st).rgb:texture2D(uRight,st).rgb;
+          vec2 move=normalize(uCut.xy)*uPeel;
+          float gap=abs(dist)-dot(move,uCut.xy)/length(uCut.xy/uScreen);
+          float d=abs(gap);
+          vec2 tile=clamp(st-sign(dist)*move,0.,1.);
+          vec3 color=gap<0.?texture2D(uPicture,st).rgb:
+            (dist<0.?texture2D(uLeft,tile).rgb:texture2D(uRight,tile).rgb);
           float edge=clamp(.005*min(uScreen.x,uScreen.y),2.,5.);
           vec3 amber=mix(vec3(.87,.45,.17),vec3(1.,.91,.62),1.-smoothstep(.04,.62,length(uv)));
           float core=1.-smoothstep(.26*edge,.26*edge+1.,d);
@@ -997,8 +1014,19 @@ ${kind==='blastoise'?`
       });
     }
     const separate=split.axis.z>.025;
-    drawView(split.right,hasEffects,false,otherRT,separate?'pikachu':null);
-    drawView(split.left,hasEffects,false,pictureRT,separate?'blastoise':null);
+    // Hold the last pair during the wipe. The third view is live, so no
+    // frame needs to render three scenes, or read pixels back from the GPU.
+    const peeling=split.peel>0;
+    if(split.peel===0&&!holdRT)holdRT=otherRT.clone();
+    versus.uniforms.uCut.value=split.axis;
+    versus.uniforms.uLeft.value=(holdRT??pictureRT).texture;
+    versus.uniforms.uPeel.value=peeling?(holdRT?.78*split.peel:1):0;
+    if(peeling){
+      drawView(camera,hasEffects,protect,pictureRT);
+    }else{
+      drawView(split.right,hasEffects,false,otherRT,separate?'pikachu':null);
+      drawView(split.left,hasEffects,false,holdRT??pictureRT,separate?'blastoise':null);
+    }
     renderer.setRenderTarget(null);
     enlargeQuad.material=versus;
     renderer.render(enlargeScene,quadCam);

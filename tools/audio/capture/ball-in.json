@@ -1,0 +1,230 @@
+{
+  "kind": "sfx",
+  "seed": 72,
+  "events": [
+    {
+      "voice": "foley",
+      "clip": "pink_noise",
+      "at": 0,
+      "duration": 1.16,
+      "start": 1.783085787408713,
+      "lowpass": 960,
+      "highpass": 110,
+      "resonance": 0.55,
+      "swell_cutoff": 2.2,
+      "swell": 0.2607860157437304,
+      "swell_depth": 0.9,
+      "attack": 0.23,
+      "release": 0.14,
+      "gain": 0.45
+    },
+    {
+      "voice": "sine",
+      "at": 0.09,
+      "duration": 0.974,
+      "pitch": 206,
+      "end_pitch": 2005,
+      "gain": 0.042,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.0,
+      "duration": 0.089,
+      "pitch": 660,
+      "end_pitch": 1185,
+      "gain": 0.032,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.0849,
+      "duration": 0.089,
+      "pitch": 746,
+      "end_pitch": 1282,
+      "gain": 0.036000000000000004,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.1489,
+      "duration": 0.089,
+      "pitch": 832,
+      "end_pitch": 1379,
+      "gain": 0.04,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.2068,
+      "duration": 0.089,
+      "pitch": 918,
+      "end_pitch": 1476,
+      "gain": 0.044,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.261,
+      "duration": 0.089,
+      "pitch": 1004,
+      "end_pitch": 1573,
+      "gain": 0.048,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.3127,
+      "duration": 0.089,
+      "pitch": 1090,
+      "end_pitch": 1670,
+      "gain": 0.052000000000000005,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.3625,
+      "duration": 0.089,
+      "pitch": 1176,
+      "end_pitch": 1767,
+      "gain": 0.056,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.4107,
+      "duration": 0.089,
+      "pitch": 1262,
+      "end_pitch": 1864,
+      "gain": 0.06,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.4576,
+      "duration": 0.089,
+      "pitch": 1348,
+      "end_pitch": 1961,
+      "gain": 0.064,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.5034,
+      "duration": 0.089,
+      "pitch": 1434,
+      "end_pitch": 2058,
+      "gain": 0.068,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.5483,
+      "duration": 0.089,
+      "pitch": 1520,
+      "end_pitch": 2155,
+      "gain": 0.07200000000000001,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.5923,
+      "duration": 0.089,
+      "pitch": 1606,
+      "end_pitch": 2252,
+      "gain": 0.076,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.6355,
+      "duration": 0.089,
+      "pitch": 1692,
+      "end_pitch": 2349,
+      "gain": 0.08,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.6781,
+      "duration": 0.089,
+      "pitch": 1778,
+      "end_pitch": 2446,
+      "gain": 0.084,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.7201,
+      "duration": 0.089,
+      "pitch": 1864,
+      "end_pitch": 2543,
+      "gain": 0.088,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.7614,
+      "duration": 0.089,
+      "pitch": 1950,
+      "end_pitch": 2640,
+      "gain": 0.092,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.8023,
+      "duration": 0.089,
+      "pitch": 2036,
+      "end_pitch": 2737,
+      "gain": 0.096,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.8427,
+      "duration": 0.089,
+      "pitch": 2122,
+      "end_pitch": 2834,
+      "gain": 0.1,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.8826,
+      "duration": 0.089,
+      "pitch": 2208,
+      "end_pitch": 2931,
+      "gain": 0.10400000000000001,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.9221,
+      "duration": 0.089,
+      "pitch": 2294,
+      "end_pitch": 3028,
+      "gain": 0.108,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 0.9613,
+      "duration": 0.089,
+      "pitch": 2380,
+      "end_pitch": 3125,
+      "gain": 0.112,
+      "attack": 0.002
+    },
+    {
+      "voice": "sine",
+      "at": 1.0,
+      "duration": 0.089,
+      "pitch": 2466,
+      "end_pitch": 3222,
+      "gain": 0.116,
+      "attack": 0.002
+    }
+  ],
+  "length": 1.27
+}

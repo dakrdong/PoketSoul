@@ -16,6 +16,11 @@ import {
 import {worldAura} from './world-aura.js';
 import {barrierEffect} from './guard.js';
 import {worldPixelStage} from './world-pixels.js';
+import {BeamClash,calling,sealCost} from './beam-clash.js';
+import {guideLink} from './link-fx.js';
+import {clashCamera} from './clash-camera.js';
+import {clashField} from './clash-field.js';
+import {beamScene} from './beam-scene.js';
 import {sealPosition} from './deluge.js';
 import {drawSeals} from './deluge-fx.js';
 import {createGiantFX} from './gmax-fx.js';
@@ -33,6 +38,9 @@ import {battleEvents} from './battle-events.js';
 import {timeHold} from './time-hold.js';
 import {impactEffects} from './impact-fx.js';
 import {battleSound} from './sound.js';
+import {gbCapture} from './gb-capture.js';
+import {success,rematch} from './capture-time.js';
+import {dissolve} from './capture-trajectory.js';
 import {Duel} from './duel.js';
 import {motionClock,turtle,actionmesh,bossActionmesh,heroName,query,contactInset} from './auto-motion.js';
 import {ACTIONMESH_MOTIONS} from './actionmesh-field.js';
@@ -177,6 +185,8 @@ const night=isNight?nightMeadow(scene):null;
 // The lamp owns the centre. Leave both its base and the character visible.
 const drill=useWorld3D&&['salvo','radial','laser','arsenal',...Object.keys(fortressMoves)].includes(query.get('pattern'))?query.get('pattern'):null;
 const giantPreview=useWorld3D&&(query.get('pattern')==='gmax'||!!drill);
+const clashPractice=useWorld3D&&!turtle&&query.get('pattern')==='clash';
+const clashGiant=clashPractice&&query.get('giant')==='1';
 const shellPreview=query.get('pattern')==='shell';
 const hydroPreview=query.get('pattern')==='hydro';
 const barragePreview=query.get('pattern')==='barrage';
@@ -188,7 +198,7 @@ const patternPreview=shellPreview||hydroPreview||delugePreview||barragePreview||
 // The real fight. Drills, model studies and ?mind=0 keep the written order.
 const dueling=!turtle&&!query.has('demo')&&!patternPreview&&query.get('mind')!=='0';
 const shelterDrill=drill&&query.get('cover')==='1';
-const startPosition=shelterDrill?new T.Vector3(0,0,13.45):delugePreview?sealPosition(0):night?new T.Vector3(patternPreview?-4.5:-1.36,0,1.32):new T.Vector3();
+const startPosition=clashPractice&&query.has('approach')?new T.Vector3(0,0,3.4):shelterDrill?new T.Vector3(0,0,13.45):delugePreview?sealPosition(0):night?new T.Vector3(patternPreview?-4.5:-1.36,0,1.32):new T.Vector3();
 player.position.copy(startPosition);
 const encounter=!turtle&&!query.has('demo');
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -234,11 +244,22 @@ function placeBoss(){
     m.phase=2;
     boss.hp=boss.maxHp=phaseHealth;
     if(drill==='echo'&&query.has('rhythm'))m.echoVariant=Math.max(0,['A','B','C'].indexOf(query.get('rhythm')));
-    boss.water.field.seals.length=0;
     m.practice=drill==='arsenal'?['salvo','radial','laser']:[drill];
     if(shelterDrill)boss.position.set(0,0,0);
     else boss.position.copy(startPosition).z-=query.has('close')?2.5:drill==='gauntlet'?3.2:drill==='march'?4.25:drill==='rally'?9:7;
     boss.yaw=0;
+  }
+  if(clashPractice){
+    const w=boss.water;
+    w.mind.awake=true;
+    if(clashGiant){
+      w.mind.giant=w.mind.enraged=true;w.mind.phase=2;
+      boss.hp=boss.maxHp=phaseHealth;
+    }
+    for(const s of w.field.seals)s.charge=sealCost(w.giant);
+    boss.position.set(0,0,clashGiant?-8:-6);
+    boss.yaw=0;
+    w.mind.take('deluge');w.clock.time=-1.3;
   }
   player.mortal=true;
   // Keep the starting reserve for the first exchange.
@@ -250,10 +271,52 @@ placeBoss();
 const {root,dummy,display,displayModel,displayBossModel,setWorld3D,silhouette,displayTarget,caster}=sprites(scene,canvas,night,spriteField||wantsModel,useWorld3D);
 const updateHud=battleHud();
 const updateSeal=sealKey(stage);
-const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impactEffects(stage),duel=new Duel();
+const linkKey=document.getElementById('linkKey');
+const clash=new BeamClash();
+const cinematic=useWorld3D&&encounter?beamScene(document.getElementById('beamStage'),calm):null;
+const lens=clashCamera(camera,calm);
+const beamField=cinematic?clashField(scene,calm):null;
+let clashStamp=null,clashDrag=null,lastClashPhase='idle';
+function invokeClash(){
+  if(!cinematic||!boss||opening?.active||frozen||sheet||!help.hidden||!ruler.hidden||
+      !clash.begin(boss.water,player))return false;
+  lens.reset();clashStamp=null;clashDrag=null;
+  keys.clear();drag=null;player.endGuard();
+  linkKey.hidden=true;
+  sound.open();sound.clear();impacts.clear();
+  return true;
+}
+// Pointer lock already forwards relative movement to turnView. During the
+// overlay an unlocked cursor and touch drags are delivered to the HUD.
+addEventListener('pointermove',e=>{
+  if(!clash.active||document.pointerLockElement===canvas)return;
+  if(e.pointerType==='mouse'&&e.target===canvas&&mouseLook.active)return;
+  if(e.pointerType==='mouse')lens.turn(e.movementX,e.movementY);
+  else if(clashDrag?.id===e.pointerId){
+    lens.turn((e.clientX-clashDrag.x)*2,(e.clientY-clashDrag.y)*2);
+    clashDrag.x=e.clientX;clashDrag.y=e.clientY;
+  }
+},true);
+for(const event of ['pointerup','pointercancel'])addEventListener(event,e=>{
+  if(clashDrag?.id===e.pointerId)clashDrag=null;
+},true);
+linkKey.onpointerdown=e=>{if(e.button===0){e.preventDefault();invokeClash();}};
+addEventListener('pointerdown',e=>{
+  if(!clash.active)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(e.pointerType!=='mouse'&&!clashDrag)clashDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  if(e.button===0&&e.isPrimary&&!document.hidden&&clashStamp!==null)
+    clash.tap(Math.max(0,e.timeStamp-clashStamp)/1000);
+},true);
+addEventListener('mousedown',e=>{
+  if(clash.active){e.preventDefault();e.stopImmediatePropagation();}
+},true);
+const observe=battleEvents(),pace=timeHold({calm,steady:!dueling}),impacts=impactEffects(stage);
 const markLock=lockMark(stage,calm);
 const veil=document.querySelector('#veil'),pain=document.querySelector('#pain'),flash=document.querySelector('#flash');
 const banner=document.querySelector('#banner'),again=document.querySelector('#again');
+const capture=dueling&&cinematic?gbCapture(again,sound,calm):null;
+const duel=new Duel(capture?rematch:undefined);
 let curtain=0,ache=0,spark=0,dash=0,finale=false;
 const plants=[];
 let output;
@@ -450,6 +513,8 @@ function reset(){
   placeBoss();
   player.position.copy(startPosition);
   focus.copy(player.position);
+  capture?.reset();
+  clash.reset();clashStamp=null;lastClashPhase='idle';linkKey.hidden=true;
   duel.reset();pace.reset();impacts.clear();sound.clear();
   ache=spark=dash=0;finale=false;player.fade=0;
   az=homeAz;viewDir=undefined;selectHeight(initialDegrees,false);
@@ -488,7 +553,7 @@ function playCombo(count=3,strong=false){
 const practiceButton=document.querySelector('#practice');
 practiceButton.onclick=()=>{practice();practiceButton.blur();};
 const hold=document.querySelector('#hold');
-hold.onpointerdown=e=>{hold.setPointerCapture(e.pointerId);keys.add('KeyY');};
+hold.onpointerdown=e=>{if(invokeClash())return;hold.setPointerCapture(e.pointerId);keys.add('KeyY');};
 hold.onlostpointercapture=()=>keys.delete('KeyY');
 const finishButton=document.querySelector('#finish');
 finishButton.onclick=()=>{playCombo(5);toggle(false);finishButton.blur();};
@@ -587,7 +652,7 @@ const opening=dueling&&useWorld3D&&!giantPreview&&!bossDemo&&!query.has('pattern
 // A direct practice link can start in phase two. Only a live transformation
 // in the actual fight should switch the score to the phase-two theme.
 const rehearsal=useWorld3D&&!turtle&&!opening;
-if(rehearsal)sound.play(drill?'giant':'battle');
+if(rehearsal)sound.play(drill||clashGiant?'giant':'battle');
 if(opening){
   // Browsers can defer ambience until the first accepted user gesture.
   const unlock=()=>{if(opening.active)sound.open();};
@@ -595,10 +660,11 @@ if(opening){
   addEventListener('keydown',unlock,{once:true,capture:true});
 }
 function canLook(){
-  if(opening?.active)return false;
+  if(opening?.active||clash.active)return false;
   return mousePlay&&help.hidden&&ruler.hidden&&!sheet&&!frozen&&duel.state==='fight';
 }
 function turnView(dx,dy){
+  if(clash.active){lens.turn(dx,dy);return;}
   if(!canLook()||player.lockTarget||(!dx&&!dy))return;
   orbit=false;
   az-=dx*.0030;
@@ -616,11 +682,12 @@ mouseLook=createMouseLook(canvas,{
   turn:turnView,
   onUnlock(){
     // The browser normally consumes Escape instead of sending a keydown.
-    if(!opening?.active&&!document.hidden&&help.hidden&&duel.state==='fight')toggle(true);
+    if(!opening?.active&&!clash.active&&!document.hidden&&help.hidden&&duel.state==='fight')toggle(true);
   },
   onFallback(){tell('마우스 고정 제한 · 화면 안에서 마우스로 시점 이동');}
 });
 document.addEventListener('visibilitychange',()=>{
+  clashStamp=null;
   if(document.hidden)leavePlay();
   hushSound();
 });
@@ -629,6 +696,15 @@ addEventListener('keydown',e=>{
   if(opening?.active){opening.key(e);return;}
   sound.open();
   if(e.ctrlKey||e.metaKey||e.altKey) return;
+  if(clash.active){e.preventDefault();return;}
+  if(!e.repeat&&(e.code==='KeyE'||e.code==='KeyY')&&invokeClash()){e.preventDefault();return;}
+  if(capture&&duel.state==='won'){
+    if(duel.encore&&!e.repeat&&['Enter','NumpadEnter','Space','Backspace','Digit1'].includes(e.code)){
+      e.preventDefault();
+      again.click();
+    }
+    return;
+  }
   if(useWorld3D&&e.code==='F2'){
     e.preventDefault();
     if(!e.repeat)switchRender();
@@ -830,7 +906,7 @@ function overlays(dt){
   pain.style.opacity=Math.max(ache*.72,faint);
   spark=Math.max(0,spark-dt*1.9);
   flash.style.opacity=calm?0:spark;
-  const words=duel.words;
+  const words=capture&&duel.state==='won'?'':duel.words;
   if(words)banner.textContent=words;
   banner.dataset.show=String(!!words);
   banner.dataset.end=duel.state;
@@ -839,7 +915,7 @@ function overlays(dt){
   const mind=boss.water.mind;
   let track=opening||rehearsal?'battle':'field';
   if(duel.state==='lost')track='defeat';
-  else if(duel.state==='won')track=duel.encore?'field':duel.age>1?'victory':null;
+  else if(duel.state==='won')track=capture?(duel.age>=success?'victory':null):duel.encore?'field':duel.age>1?'victory':null;
   else if(player.combat.targets[0]===boss&&mind.awake){
     if(boss.water.growing&&boss.water.clock.time<3.42){
       sound.prepareGiant();
@@ -857,7 +933,18 @@ function tick(now){
   const rawDt=Math.min(.05,(now-previous)/1000);
   previous=now;
   opening?.advance(rawDt);
-  const entering=opening?.active,paused=frozen||entering;
+  // Clash time is real foreground time. Never stretch the five seconds
+  // with the simulation dt cap, a hit hold, or an animation rate setting.
+  const wasClashing=clash.active,previousFinish=clash.finish;
+  if(wasClashing&&!document.hidden){
+    clash.advance(clashStamp===null?0:Math.max(0,now-clashStamp)/1000,boss.water,player);
+    clashStamp=now;
+  }
+  if(wasClashing){
+    sound.clash(clash.phase,lastClashPhase,clash.won,previousFinish,clash.finish,clash.giant);
+    lastClashPhase=clash.phase;
+  }
+  const entering=opening?.active,paused=frozen||entering||wasClashing;
   if(previewCombo&&!paused){
     if(previewStrong && player.comboStep===previewCombo)player.heavyAttack(keys,az);
     if(!player.atk||!player.comboStep||player.comboStep>=previewCombo)previewCombo=0;
@@ -874,12 +961,22 @@ function tick(now){
     const t0=player.combat.targets[0];
     if(t0&&t0.hp<=0&&t0.hitAge>1.8){t0.hp=t0.maxHp;t0.shock=t0.stun=0;}
   }
-  const events=observe(player,boss,paused?0:rawDt*timeScale);
+  const observed=observe(player,boss,paused?0:rawDt*timeScale);
+  // Settlement still awards damage and stun. Their presentation has
+  // already played at contact and the bounce, inside the cinematic.
+  const events=wasClashing&&!clash.active&&clash.won
+    ?observed.filter(e=>e.type!=='strike'&&e.type!=='stagger'):observed;
   const gapToBoss=boss?boss.position.distanceTo(player.position):Infinity;
   pace.react(events,1-T.MathUtils.smoothstep(gapToBoss,3,12));
   impacts.react(events,player,boss,boxingHand);
-  duel.react(events);
-  sound.react(events,player,boss,az+shotOffset,heroTurtle,rawDt>0?dt/rawDt:timeScale);
+  duel.react(observed);
+  const catching=capture&&duel.state==='won';
+  if(catching&&!capture.view){
+    capture.begin(camera,player,boss,drawBoss?.samples?.());
+    leavePlay();
+    sound.clear();
+  }
+  if(!clash.active)sound.react(events,player,boss,az+shotOffset,heroTurtle,rawDt>0?dt/rawDt:timeScale);
   sound.advance(dt,player);
   for(const e of events){
     if(e.type==='hurt')ache=Math.max(ache,e.heavy?1:.62);
@@ -905,7 +1002,7 @@ function tick(now){
   const combat=player.combat,current=combat.targets[0];
   const target=sheet||(current?.isBoss&&(!current.hp||!ruler.hidden))?null:current;
   // The beaten boss stays in the picture until the last dot has gone.
-  const body=duel.state==='won'&&current===boss&&!boss.hp&&duel.remains>0&&!sheet?boss:null;
+  const body=duel.state==='won'&&current===boss&&!boss.hp&&(catching?dissolve(duel.age)<1:duel.remains>0)&&!sheet?boss:null;
   if(player.lockTarget&&player.lockTarget!==target){
     if(body){lockOn.clear();player.lockTarget=null;finale=true;}
     else clearLock();
@@ -913,14 +1010,14 @@ function tick(now){
   const locked=!!player.lockTarget;
   const frame=framing.sample(az,player,target?.isBoss?target:body,locked||finale&&duel.age<2.7,paused?0:rawDt,camera.aspect);
   if(boss){
-    boss.fade=1-duel.remains;
+    boss.fade=catching?dissolve(duel.age):1-duel.remains;
     boss.down=duel.state==='won'?duel.age:0;
     boss.rattle=pace.holding&&combat.strike?.hits.includes(boss)&&combat.time-combat.strike.time<.2?pace.rattle:0;
   }
   player.fade=duel.state==='lost'?T.MathUtils.smoothstep(duel.age,1.3,2.9)*.98:0;
   if(frame){
     az=frame.az;
-    if(locked&&!player.busy()&&!player.runningForward&&!player.landing?.pose)player.yaw=az+Math.PI;
+    if(!wasClashing&&locked&&!player.busy()&&!player.runningForward&&!player.landing?.pose)player.yaw=az+Math.PI;
   }
   let subject=target??body;
   if(tracking&&!sheet&&!target){
@@ -934,7 +1031,7 @@ function tick(now){
   const voltage=combat.powered?.84+.14*Math.sin(t*23):combat.charging?.2+combat.energy*.006:0;
   const glow=Math.max(Math.sin(Math.PI*player.spark),dashGlow,atkGlow,showTrails?voltage:0);
   updateHud(combat,target??(body&&duel.age<1.6?body:null),player);
-  overlays(paused?0:rawDt);
+  overlays(paused||document.hidden?0:rawDt);
   if(player.speed>.12||player.busy()||player.jump) targetCheer=0;
   cheer=T.MathUtils.damp(cheer,targetCheer,10,dt);
   focus.lerp(player.position,1-Math.exp(-dt*(player.backstep?48:17)));
@@ -994,7 +1091,7 @@ function tick(now){
   const wide=flood?T.MathUtils.smoothstep(flood.time,0,.75)*(1-T.MathUtils.smoothstep(flood.time,flood.stop,flood.stop+1.35)):0;
   // Move the lens off the boss–wall axis without rotating lock-on movement.
   // Start the arc only after the player has had time to find their seal.
-  const side=locked&&useWorld3D&&wide?wide*T.MathUtils.smoothstep(flood.time,2,4.85):0;
+  const side=locked&&useWorld3D&&wide&&!calling(target?.water)?wide*T.MathUtils.smoothstep(flood.time,2,4.85):0;
   const jet=target?.water?.hydro,clock=target?.water?.clock;
   const cross=locked&&useWorld3D&&jet&&!calm?T.MathUtils.smoothstep(clock.time,jet.close,clock.move.impact-.35)*
     (1-T.MathUtils.smoothstep(clock.time,jet.stop,jet.stop+.82)):0;
@@ -1010,9 +1107,12 @@ function tick(now){
     eye.z=T.MathUtils.lerp(eye.z,target.position.z,.36*cross);
     cameraPitch+=.11*cross;
   }
-  const shotAz=az+shotOffset;
+  const shot=clash.active?lens.sample(clash,player,boss,rawDt,!!world3d):null;
+  const shotAz=shot?.az??(catching?capture.view.yaw:az+shotOffset);
   if(wide){
-    const room=(14.2-2.4*side+Math.max(0,gapToBoss-6)*1.36)/Math.min(1,camera.aspect);
+    // Leave room for the extended crown above the 2D giant's roar.
+    const crownRoom=!wantsModel&&target.water.giant?25:0;
+    const room=Math.max(crownRoom,(14.2-2.4*side+Math.max(0,gapToBoss-6)*1.36)/Math.min(1,camera.aspect));
     distance+=Math.max(0,room-distance)*wide;
     cameraPitch+=Math.max(0,.46-.14*side-cameraPitch)*wide;
     eye.x=T.MathUtils.lerp(eye.x,(player.position.x+target.position.x)/2,side);
@@ -1026,17 +1126,24 @@ function tick(now){
     distance=foreground.distance;
     cameraPitch=foreground.pitch;
   }
+  if(shot)cameraPitch=shot.close?.07:shot.pitch;
   // A grounded character cannot show its underside.
-  const actorPitch=wantsModel?Math.max(0,cameraPitch):cameraPitch;
+  const actorPitch=catching?capture.view.pitch:wantsModel?Math.max(0,cameraPitch):cameraPitch;
   // Snap only the actor. Camera orbit, steering and combat still use the continuous angles.
-  const state=animation(player,t,shotAz,cheer>.5,actorPitch,pitch,viewDir);
+  const viewAz=entering?opening.view(shotAz):shotAz;
+  const state=animation(player,t,viewAz,cheer>.5,actorPitch,pitch,viewDir);
   viewDir=state.dir;
-  if(spriteField)state.look=lockOn.sample(player,target,az,viewDir);
+  if(spriteField&&!shot)state.look=lockOn.sample(player,target,az,viewDir);
   canvas.dataset.locked=String(locked||!!state.look);
   state.motion=motion(player,t,state);
   if(spriteField){
+    if(shot){
+      state.dir=viewDir=shot.heroDir;
+      const t=clash.age;
+      state.motion={clip:'power3',index:t<.13?0:t<.23?1:t<.41?2:t<.64?3:4};
+    }
     const facingDir=state.look&&!player.runningForward?state.look.head:state.dir;
-    state.motion=sideHop(player,classicMotion(player,state.motion,state.pitch,facingDir),dt);
+    if(!shot)state.motion=sideHop(player,classicMotion(player,state.motion,state.pitch,facingDir),dt);
     canvas.dataset.pose=state.motion.clip;
     if(state.look&&!player.runningForward&&['idle','run'].includes(state.motion.clip))state.dir=state.look.head;
     canvas.dataset.idle='classic';
@@ -1050,7 +1157,7 @@ function tick(now){
   const snapped=drawModel?modelPitchDegrees(actorPitch,viewPitch):elevations[state.pitch];
   const nextPitch=wantsModel&&!frame&&elevation<=T.MathUtils.degToRad(groundView)?groundView:snapped;
   if(state.pitch!==pitch||nextPitch!==viewPitch){
-    if(nextPitch!==viewPitch&&!frame)tell(heightLabel(nextPitch));
+    if(!shot&&nextPitch!==viewPitch&&!frame)tell(heightLabel(nextPitch));
     pitch=state.pitch;
     viewPitch=nextPitch;
     showHeight();
@@ -1075,12 +1182,14 @@ function tick(now){
   if(canvas.dataset.dir!==String(shownDir))canvas.dataset.dir=shownDir;
   const source=wantsModel?'actionmesh':'sprite';
   if(canvas.dataset.source!==source)canvas.dataset.source=source;
-  const dir=subject?facing(subject.yaw,shotAz,subject.isBoss?bossDir:undefined):0;
-  const gaze=subject?.isBoss?subject.gaze(subject,player,dt,shotAz,dir):null;
+  const enemyAz=entering?opening.bearing(shotAz):viewAz;
+  const dir=shot?shot.bossDir:subject?facing(subject.yaw,enemyAz,subject.isBoss?bossDir:undefined):0;
+  const gaze=subject?.isBoss?subject.gaze(subject,player,dt,enemyAz,dir):null;
   if(subject?.isBoss)bossDir=dir;
   const overlap=subject?.isBoss?bossCover(player.position,subject.position,shotAz,cameraPitch,distance):0;
   const cover=useWorld3D?0:overlap;
-  displayTarget(subject,dir,pitch,locked||!!state.look,gaze?.step,cover);
+  if(clash.downed&&!clash.downed.stun)clash.downed=null;
+  displayTarget(subject,dir,pitch,!shot&&(locked||!!state.look),gaze?.step,cover);
   canvas.dataset.boss=String(!!subject?.isBoss);
   canvas.dataset.gaze=String(Math.round(gaze?.degrees??0));
   canvas.dataset.turning=String(!!(boss?.water.roaming&&boss.water.mind.pivoting));
@@ -1107,7 +1216,7 @@ function tick(now){
     const inset=contactInset[pitch]*6.32/(180*(distance+(eye.y-.97)*Math.sin(cameraPitch)));
     const shift=projected-feet+inset-flight*.145-giantZoom*.146;
     const base=frame?T.MathUtils.lerp(shift,lockOffset(frame,tanHalfFov),frame.weight):shift;
-    let offset=T.MathUtils.lerp(base,projected-.68,wide);
+    let offset=T.MathUtils.lerp(base,projected-.68-giantZoom*.118,wide);
     if(foreground){
       const feetY=.5+foreground.footSlope/(2*tanHalfFov);
       offset+=foreground.weight*Math.max(0,Math.min(projected-.33,feetY-.80)-offset);
@@ -1167,7 +1276,10 @@ function tick(now){
     look.add(push);
   }
   camera.lookAt(look);
-  const split=entering?opening.frame():null;
+  if(catching)capture.hold(camera);
+  if(shot)lens.place(camera);
+  if(entering)opening.frame();
+  const split=shot?.split??null;
   camera.updateMatrixWorld();
   if(!ruler.hidden){
     camera.clearViewOffset();
@@ -1187,7 +1299,7 @@ function tick(now){
   if(!sheet)rimWarning(stage,player,t,calm);
   const tip=slash(state,player,showTrails&&!sheet&&!turtle);
   if(world3d){
-    field(t,camera,player.wallContact,player.water);
+    field(t,camera,player.wallContact,player.water,dummy);
     if(!sheet&&showTrails){
       const hue=combat.powered?'fever':'lightning';
       if(glow>0)stage.emit(stage.local(player,0,player.height+.58,.42).world,
@@ -1200,8 +1312,8 @@ function tick(now){
     ?3.5*Math.max(0,1-player.hit/.35):0;
   let heroPose;
   if(useModel){
-    const wHero={y:root.position.y,charge:glow+heroHitGlow,boost:combat.powered,steel:heroTurtle?heroTurtle.steel:-1,az:shotAz};
-    heroPose=drawModel(player,t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing,turtlePose,wHero);
+    const wHero={contest:shot?clash:null,y:root.position.y,charge:glow+heroHitGlow,boost:combat.powered,steel:heroTurtle?heroTurtle.steel:-1,az:viewAz};
+    heroPose=drawModel(player,shot?clash.age:t,viewDir,snapped,sheet,displayModel,action,state,preview,continuing,turtlePose,wHero);
   }
   drawBarrier?.(player,t,heroPose,sheet,stage);
   if(heroTurtle&&!sheet)heroTurtle.drawFX(stage,boxingHand);
@@ -1209,10 +1321,8 @@ function tick(now){
   if(drawBoss&&subject?.isBoss){
     const bossPitchDeg=T.MathUtils.clamp(T.MathUtils.radToDeg(cameraPitch),-25,60);
     const du=dummy.material.uniforms;
-    // Gaze follows the portrait lens while waiting. Return it to the player during the cut.
-    const follow=split?.follow??1;
-    const bossClip=drawBoss(subject,t,dir,bossPitchDeg,displayBossModel,previewBossClip,(gaze?.degrees??0)*follow,{
-      steel:du.steel.value,charge:du.charge.value,az:shotAz,opponent:player,level:gaze?.level
+    const bossClip=drawBoss(subject,shot?clash.age:t,dir,bossPitchDeg,displayBossModel,previewBossClip,gaze?.degrees??0,{
+      contest:shot?clash:null,downed:clash.downed===subject&&subject.stun,steel:du.steel.value,charge:du.charge.value,az:viewAz,opponent:player,level:gaze?.level
     });
     canvas.dataset.bossSource='actionmesh';
     if(canvas.dataset.bossMotion!==bossClip)canvas.dataset.bossMotion=bossClip;
@@ -1234,14 +1344,19 @@ function tick(now){
   drawOrbs?.(player.orbs,player,t);
   if(!sheet)impacts.draw(paused?0:rawDt*timeScale,boss,cameraPitch,drawModel?.tailTip,boxingHand);
   if(drawWater){
-    const water=target?.water?.active?target.water:null;
-    const fieldWater=target?.water&&!target.water.disabled&&target.hp>0?target.water:null;
-    stage.sanctuary?.begin(fieldWater?.giant?null:fieldWater,player);
-    updateSeal(fieldWater?.field,player);
+    const water=!clash.active&&target?.water?.active?target.water:null;
+    const fieldWater=!shot?.close&&target?.water&&!target.water.disabled&&target.hp>0?target.water:null;
+    stage.sanctuary?.begin(fieldWater,player);
+    updateSeal(fieldWater?.field,player,fieldWater?.giant);
     giantFx?.(fieldWater,t,stage);
-    if(fieldWater&&!fieldWater.giant)drawSeals(stage,fieldWater,player);
+    if(fieldWater)drawSeals(stage,fieldWater,player);
     const lead=water?.parryLead(player)??null;
     drawWater(water,shotAz,dir,pitch,player,cover,boxingHand,lead);
+    if(cinematic){
+      guideLink(stage,water,player,linkKey);
+      canvas.dataset.clash=clash.active?clash.phase:calling(water)?'ready':'';
+      canvas.dataset.share=clash.active?clash.share.toFixed(4):'';
+    }
     canvas.dataset.radius=arenaRadius(player.water).toFixed(2);
     canvas.dataset.shelter=(water?.artillery||water?.clock.move.id==='echo')&&!water.clock.move.breaker&&between(water.boss.position,player.position)?'1':'0';
     canvas.dataset.pattern=water?.clock.move.id??'';
@@ -1270,13 +1385,17 @@ function tick(now){
     canvas.dataset.parryMs=lead===null?'':String(Math.ceil(lead*1000-1e-6));
   }
   // Last, so that no effect on the body covers it.
-  markLock(paused?0:rawDt,!sheet&&!player.dead&&wide<.6&&(locked||state.look)?target:null,dir,pitch);
+  markLock(paused?0:rawDt,!clash.active&&!sheet&&!player.dead&&wide<.6&&(locked||state.look)?target:null,dir,pitch);
   if(canvas.dataset.bgm!==sound.track)canvas.dataset.bgm=sound.track;
+  if(catching)capture.draw(duel.age,boss.water.giant,duel.encore,stage);
+  if(shot)lens.attach(shot,clash,drawModel?.pulse,boxingHand?.mouth);
+  beamField?.update(clash,shot,stage);
   stage.end();
   probe?.split(3);
-  if(world3d)world3d.render(camera,stage.active,!!(useModel&&(subject?.water?.giant||overlap)),split);
+  if(world3d)world3d.render(camera,stage.active,!shot&&!!(useModel&&(subject?.water?.giant||overlap)),split);
   else output.render(scene,camera);
   if(entering)opening.ready();
+  cinematic?.draw(clash,shot);
   probe?.end();
   requestAnimationFrame(tick);
 }

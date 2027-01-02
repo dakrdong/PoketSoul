@@ -1,4 +1,5 @@
 import {MathUtils,Quaternion,Vector3} from 'three';
+import {weightLayer} from './pose-weight.js';
 import {recoilPatches} from './hit-recoil.js';
 import {createPoseTicker} from './world3d.js';
 import {bossScale,cannonRig,windHammer} from './turtle-aim.js';
@@ -20,6 +21,7 @@ export function createPosePlayer(scene,mesh,animations,style){
   // bind-space position, rotating the trunk as one piece while feet stay put.
   const bind=clips.has('iron_bash_slap')?mesh.skeleton.boneInverses.map(m=>
     new Vector3().setFromMatrixPosition(m.clone().invert())):null;
+  const act=weightLayer(mesh,!!bind);
   const aimCannons=bind&&cannonRig(mesh,bind);
   const bend=new Quaternion(),axisX=new Vector3(1,0,0),pivot=new Vector3(0,.32,0);
   function aimContact({clip,u,nearTarget}){
@@ -195,6 +197,7 @@ export function createPosePlayer(scene,mesh,animations,style){
         bones[i].quaternion.slerp(q.identity(),pose.rest);
       }
     }
+    if(pose.accent)act(pose,t);
     faceTarget(pose);
     aimCannons?.(pose.cannons);
     if(duration>0 && t-start<duration){

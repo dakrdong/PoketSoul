@@ -52,7 +52,7 @@ function stream(stage,axis,w,port,side){
   const sculpted=stage.sanctuary&&port.world;
   if(sculpted){
     const end=stage.local(axis,side?side*curtainX(w,jetEnd):0,.54,jetEnd);
-    stage.sanctuary.jet(port.world,end.world,r*.84,t,side>0?1:0,1);
+    stage.sanctuary.jet(port.world,end.world,r*.84,t,side>0?1:0,1,power?.49:1);
   }
   const painter=stage.world?stage.stream.tube():forward?stage.stream:floor;
   for(let j=0;j<=32;j++){

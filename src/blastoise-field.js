@@ -1,3 +1,6 @@
+import {groundImpact,phrase} from './pose-weight.js';
+import {burstSeconds} from './beam-clash.js';
+import {strikeAt,dropAt,skipAt} from './pump-motion.js';
 import {cycloneYaw} from './iron.js';
 // Live 3D ActionMeshV2 Blastoise renderer for PoketSoul (21 refined motions).
 // Renders the 22K-tri, 192-bone Blastoise GLB with smooth crossfades, exact
@@ -18,6 +21,8 @@ import {createPosePlayer} from './actionmesh-playback.js';
 import {bossScale,cannonAim,hammerPhase,heroCannons} from './turtle-aim.js';
 import {localOffset} from './contact.js';
 import {lowPhase} from './turtle-contact.js';
+import {express} from './expression.js';
+import {fitJaw} from './jaw-rig.js';
 import {trackPunch} from './boxing-hand.js';
 import {bindGiant,poseGiant,swapTime} from './gmax-rig.js';
 import {alignPorts} from './gmax-ports.js';
@@ -259,6 +264,10 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
     giant.material.userData.extra.uGiant.value=true;
   }
   const fist=worldGroup?trackPunch(mesh,worldGroup,stage):null;
+  if(worldGroup){
+    mesh.userData.lip=fitJaw(mesh);
+    if(giant)giant.userData.lip=fitJaw(giant,true);
+  }
   const {blending,hasClip}=playback;
   function applyPose(pose,t){
     const retract=shellRetraction(pose);
@@ -551,10 +560,29 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       fist?.update({},t);
       return 'idle';
     }
-    const pose=selectBossPose(boss,t,previewClip),water=boss.water,target=worldExtras?.opponent;
+    const contest=worldExtras?.contest,down=worldExtras?.downed;
+    const water=boss.water,target=worldExtras?.opponent;
+    let pose,fall=0,bank=0;
+    if(contest&&(!contest.won||contest.finish<strikeAt)){
+      const h=clipMeta.hydro_pump||{};
+      const u=piecewise(contest.release,[[-2,.23],[-1.04,.34],[-.42,h.roar??.44],[-.08,.46],[0,h.blast??.53],[.14,.617],[6,.58]]);
+      pose={clip:'hydro_pump',u:u+.009*Math.sin(t*16),blend:.06};
+    }else if(contest||down){
+      const f=contest?.finish??(burstSeconds+5-down);
+      const k=T.MathUtils.smoothstep(f,strikeAt,dropAt);
+      const bounce=Math.sin(Math.PI*clamp01((f-dropAt)/(skipAt-dropAt)));
+      // The far shoulder gives first. The shell takes the impact, rolls
+      // onto its flank, rebounds, then the nearer forearm pushes it upright.
+      const rise=contest?0:1-T.MathUtils.smoothstep(down,0,.8);
+      const rock=T.MathUtils.smoothstep(f,dropAt+.49,2.27);
+      const release=T.MathUtils.smoothstep(f,dropAt+.29,2.08);
+      fall=(k-.19*bounce)*(1-release);
+      bank=(1.68*k+.085*bounce)*(1-rock);
+      pose={clip:'stun',u:.03+.48*k+.49*rise,fall,blend:.085};
+    }else pose=selectBossPose(boss,t,previewClip);
     const enlarged=giant&&water?.giant&&(!water.growing||water.clock.time>=swapTime);
     const bodyScale=bossScale*(water?.scale??1)*(enlarged?giant.userData.ratio:1);
-    if(!previewClip&&water?.active&&target&&!water.growing&&!water.rushing&&!water.artillery&&!water.clock.move.fortress){
+    if(!contest&&!down&&!previewClip&&water?.active&&target&&!water.growing&&!water.rushing&&!water.artillery&&!water.clock.move.fortress){
       const {x,z}=localOffset(boss,target.position);
       if(water.boxing&&z>0&&Math.abs(x)<1)pose.nearTarget=z;
       pose.cannons=cannonAim(water,target);
@@ -581,6 +609,7 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
         recoil.age=boss.hitAge;
         pose.hit=recoil;
       }
+      phrase(pose,clipMeta[pose.clip],water);
       const salvo=enlarged&&water.clock.move===arsenal.salvo&&water.fire;
       // Sample the actual hand plant even if two stepped poses straddle contact.
       const plant=enlarged&&water.fort&&water.clock.move.id==='gauntlet'
@@ -592,22 +621,35 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
       const yaw=salvo&&!nextPose?worldGroup.rotation.y:boss.yaw;
       if(enlarged){
         worldGroup.position.copy(boss.position);
-        worldGroup.rotation.y=yaw;
+        worldGroup.rotation.set(0,yaw,0,'YXZ');
         worldGroup.updateWorldMatrix(true,false);
       }
       if(!enlarged)applyPose(pose,t);
       else if(nextPose)poseGiant(giant,water,pose,t);
       else if(salvo)alignPorts(giant,water,giant.userData.deployment);
+      express(enlarged?giant:mesh,pose,t,water,boss.hitAge,contest);
       // No silhouette from the edge-only pass can leak out of the opaque water.
       worldGroup.userData.activeVisible=!(water?.growing&&water.clock.time>1.59&&water.clock.time<2.49);
       const rattle=(boss.rattle??0)*.005;
       worldGroup.position.set(
         boss.position.x+rattle,
-        water?.height??0,
+        boss.position.y+(water?.height??0),
         boss.position.z
       );
       // Smooth 360 deg real 3D boss yaw (or quantized to 5-deg slider steps relative to camera!)
-      worldGroup.rotation.y=water?.active?yaw+(enlarged?0:pose.spin??0):snapCameraAngle(boss.yaw,worldExtras?.az,style.angleStep);
+      const turn=contest||down||water?.active?yaw+(enlarged?0:pose.spin??0):snapCameraAngle(boss.yaw,worldExtras?.az,style.angleStep);
+      worldGroup.rotation.set(-fall*(enlarged?.58:.53),turn+.30*bank,bank,'YXZ');
+      if(fall>0||bank>0){
+        // Rotate around the loaded shell, not the origin between the feet.
+        // At full extension a foot pivot throws the head several metres
+        // outside the impact decal and into cover in phase two.
+        const center=bodyScale*(enlarged?.36:.405);
+        const {x:pitch,y:heading}=worldGroup.rotation;
+        const dx=center*Math.sin(bank),dz=-center*Math.cos(bank)*Math.sin(pitch);
+        worldGroup.position.x+=Math.cos(heading)*dx+Math.sin(heading)*dz;
+        worldGroup.position.z+=Math.cos(heading)*dz-Math.sin(heading)*dx;
+        groundImpact(worldGroup,enlarged?giant:mesh,boss.position.y);
+      }
       const ex=(enlarged?giant.material:worldMat).userData.extra;
       syncStyle(ex);
       ex.uSteel.value=worldExtras?.steel??-1;
@@ -654,7 +696,9 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
     pose={...pose,u:heroPhase(pose,clipMeta[pose.clip])};
     pose.cannons=heroCannons(pose);
     if(worldGroup&&worldMat){
+      phrase(pose,clipMeta[pose.clip]);
       applyPose(pose,t);
+      express(mesh,pose,t);
       worldGroup.visible=true;
       worldGroup.userData.activeVisible=true;
       worldGroup.renderOrder=4;
@@ -716,5 +760,20 @@ export async function blastoiseField(renderer,caster,style,worldScene=null,world
   }
 
   renderHero.strides={walk:strollLength,run:2.65,sideWalk:strollLength,sheetClock:false,sheetRoll:false,pace:{walk:2.35,run:3.65}};
+  // Capture the last posed surface once. Motes leave the actual mesh, including
+  // the fortress turrets, in the same world coordinates as the battle.
+  renderBoss.samples=()=>{
+    const active=giant?.visible?giant:mesh;
+    const n=active.geometry.attributes.position.count,cloud=[],point=new T.Vector3();
+    worldGroup.updateMatrixWorld(true);
+    let bottom=Infinity,top=-Infinity;
+    for(let i=0;i<n;i+=Math.max(1,Math.floor(n/1200))){
+      active.getVertexPosition(i,point).applyMatrix4(active.matrixWorld);
+      bottom=Math.min(bottom,point.y);top=Math.max(top,point.y);
+      cloud.push({x:point.x,y:point.y,z:point.z,seed:(i*313+17)%397});
+    }
+    for(const p of cloud)p.go=.75+.78*((top-p.y)/Math.max(.01,top-bottom)+.34*p.seed/397)/1.34;
+    return cloud;
+  };
   return {renderBoss,renderHero,strides:renderHero.strides,fist};
 }

@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "project": "PoketSoul",
+  "cue": "3D 전장 포획 종료",
+  "feedback": [
+    {
+      "request": "몬스터볼이 바닥에 떨어져 3번 흔들린 뒤 딸칵 하고 멈추며 “포획 성공!” 이라는 글자와 함께 끝나도록 해줘."
+    },
+    {
+      "request": "몬스터볼의 움직임을 조금 더 텀을 주어서 (포켓몬고 포획처럼) 긴장감을 줘"
+    }
+  ],
+  "current": {
+    "accepted": null,
+    "resume_from": "capture-2"
+  },
+  "versions": {
+    "capture-1": {
+      "source": "SynthDive 646085d287668636a51b1bff9b4af6686e0644ad, seed 72. 내장 폴리와 사인파. --cc0-only, 표기 의무 없음.",
+      "purpose": "빠르게 높아지는 흡수음 뒤 가벼운 착지와 세 번의 작은 흔들림을 들려준다. 두꺼운 스위치 소리와 짧은 고음으로 마지막 잠금을 구분한다.",
+      "scores": [
+        "ball-in.json",
+        "ball-drop.json",
+        "ball-shake.json",
+        "ball-lock.json"
+      ],
+      "output": [
+        "../../../sounds/temple/ball-in.mp3",
+        "../../../sounds/temple/ball-drop.mp3",
+        "../../../sounds/temple/ball-shake.mp3",
+        "../../../sounds/temple/ball-lock.mp3"
+      ],
+      "render": "synthdive render --cc0-only NAME.json -o NAME.wav && ffmpeg -n -i NAME.wav -af volume=-2dB -ar 44100 -ac 1 -b:a 128k NAME.mp3",
+      "clock": "../../../src/capture-time.js",
+      "half_peak_ms_at_normal_speed": {
+        "ball-in": 366,
+        "ball-drop": 10,
+        "ball-shake": 3,
+        "ball-lock": 4
+      },
+      "notes": "기존 승리 음악 last-tide는 승리 5.12초에 한 번 시작한다. 4.91초에 재생하는 잠금 소리와 0.21초를 둔다."
+    },
+    "capture-2": {
+      "source": "capture-1의 효과음 네 개와 기존 승리 음악을 그대로 사용한다.",
+      "purpose": "볼이 세 번 흔들릴 때마다 정지 시간을 늘려 포획 결과를 기다리게 한다.",
+      "clock": "../../../src/capture-time.js",
+      "notes": "24fps 기준 84, 110, 139장에서 흔들리기 시작한다. 한 번에 10장 움직이고 16, 19, 22장씩 멈춘다. 흔들림 효과음은 움직임이 보이는 첫 장에 맞춘다. 마지막 잠금과 별빛은 7.125초에 함께 나오고 7.5초에 성공 문구와 승리 음악이 시작된다."
+    }
+  },
+  "checks": [
+    "기본 속도에서 게임 출력, 효과 단독, 영상에 다시 섞은 소리를 확인했다. 가벼운 세 번의 흔들림과 마지막 잠금을 구분할 수 있다.",
+    "실제 휴대기기 및 사용자 선호는 미확인.",
+    "capture-2는 입력 후 브라우저에서 1배속으로 세 차례 흔들림과 잠금음, 이어지는 승리 음악을 들었다. 사용자 선호는 미확인이다."
+  ]
+}

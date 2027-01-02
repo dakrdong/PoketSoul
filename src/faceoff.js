@@ -1,3 +1,4 @@
+import {width as innerWidth,height as innerHeight} from './game-view.js';
 import {Vector3,MathUtils} from 'three';
 
 // Frame both actors in the arena. Only the lens travels, never the fighters.

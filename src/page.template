@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>피카츄 · 잿빛 성소</title>
 <style>
@@ -265,6 +265,82 @@ body.faceoff canvas{pointer-events:none}
 #linkKey kbd{font:bold 1em monospace;background:#ffe895;color:#241424;padding:2px 6px}
 #beamStage{position:fixed;inset:0;z-index:30;cursor:pointer;touch-action:none}
 body.clashing > :not(canvas,#error,script){visibility:hidden!important}
+/* Landscape play surface, including the browsers that reject orientation.lock(). */
+body.handheld{
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+  --edge:clamp(8px,2.6vmin,18px);--vitals:min(calc(var(--wide)*.33),calc(var(--high)*.57),336px);
+  --diam:clamp(48px,min(calc(var(--high)*.157),calc(var(--wide)*.094)),76px);
+  --small:max(44px,calc(var(--diam)*.8));
+  --inset:max(var(--edge),calc(var(--sb) + 4px));
+  position:fixed;inset:0 auto auto 0;width:var(--wide);height:var(--high);
+  overscroll-behavior:none;-webkit-touch-callout:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent
+}
+body.handheld.turned{
+  --sl:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-bottom,0px);
+  --st:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-left,0px);
+  transform-origin:0 0;transform:translateX(var(--high)) rotate(90deg)
+}
+.handheld>canvas{width:100%;height:100%}
+.handheld #faceoff .ink{width:min(85%,calc(var(--high)*1.02),910px)}
+.handheld :is(#vitals,#resources,#power){left:calc(var(--sl) + var(--edge));top:calc(var(--st) + var(--edge))}
+.handheld :is(#gear,#slots,#souls,#hints,#turtleHints,#lockKey,#linkKey kbd,#again kbd){display:none}
+.handheld #helpToggle{right:calc(var(--sr) + var(--edge));top:calc(var(--st) + var(--edge));width:44px;height:44px;z-index:6}
+.handheld #help{right:calc(var(--sr) + var(--edge));top:calc(var(--st) + var(--edge) + 52px);width:min(330px,72%);max-height:calc(100% - var(--st) - var(--sb) - 82px);overscroll-behavior:contain;touch-action:pan-y}
+.handheld #power{top:calc(var(--st) + var(--edge) + var(--vitals)*.24 + 5px);font-size:11px;padding:5px 8px;width:calc(var(--vitals)*.85)}
+.handheld #powerPhase,.handheld:has(#help:not([hidden])) #paused{display:none}
+.handheld #enemy.boss{width:min(42%,calc(100% - var(--diam)*6 - var(--sl) - var(--sr)));bottom:var(--inset)}
+.handheld #enemy.boss .meterTitle{font-size:clamp(11px,2.8vmin,16px)}
+.handheld #enemy.boss .rail{height:6px;margin-top:3px}
+.handheld #deluge{top:calc(var(--st) + var(--edge) + var(--vitals)*.25);font-size:12px;gap:6px;padding:5px 9px}
+.handheld #linkKey{min-height:44px}
+.handheld #sealKey:not([data-mode=wall]) kbd{font-size:0}
+.handheld #sealKey:not([data-mode=wall]) kbd:before{content:'ϟ';font:900 16px/1 system-ui}
+.handheld #touchPad{position:absolute;inset:var(--st) var(--sr) var(--inset) var(--sl);pointer-events:none;z-index:4;--gap:clamp(12px,3vmin,28px)}
+#thumb,#touchPad button{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;box-sizing:border-box}
+#thumb{
+  bottom:calc(var(--diam)*.22);left:calc(var(--gap) + var(--diam)*.14);
+  width:calc(var(--diam)*2.12);aspect-ratio:1;border:2px solid #ffe6ac99;
+  background:radial-gradient(circle,#100f1b77 41%,#fbe4ad59 42% 43%,#100d19a8 44%,#1d1520a8 68%,#f3cd7788 69%);
+  box-shadow:inset 0 0 0 3px #14101c78,0 2px 5px #100c1566;cursor:grab
+}
+#thumb:before{content:"";position:absolute;inset:5%;background:#fff0bece;clip-path:polygon(45% 6%,50% 0,55% 6%,45% 6%,94% 45%,100% 50%,94% 55%,94% 45%,55% 94%,50% 100%,45% 94%,55% 94%,6% 55%,0 50%,6% 45%,6% 55%,55% 94%,94% 45%,45% 6%)}
+#thumb i{position:absolute;inset:29%;border-radius:50%;border:2px solid #f0d8a6;background:radial-gradient(circle at 45% 32%,#806448,#41333b 59%,#1a1520 65%);box-shadow:0 2px 5px #0d081997,inset 0 0 0 2px #17111a}
+#thumb.moving{border-color:#ffe3a5;cursor:grabbing}
+#thumb.sprint{border-color:#ffcf55;box-shadow:inset 0 0 0 5px #ffbf397d,0 0 12px #ffc43996}
+#thumb.sprint i{background:radial-gradient(circle,#ffeba0,#cd8e35 59%,#382018 65%)}
+#cluster{position:absolute;right:var(--gap);bottom:4px;width:calc(2.74*var(--diam));aspect-ratio:1}
+#touchPad button{
+  --tone:#ffe6a0;--rim:#d5ae74;
+  padding:0;width:var(--diam);height:var(--diam);color:#fff1d7;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  background:radial-gradient(ellipse at 50% 0,#4b3846d9,#15121fee 72%);
+  border:1.5px solid var(--rim);box-shadow:0 0 0 2px #16111caa,0 3px 5px #09071080,inset 0 0 0 2px #1b1320,inset 0 0 0 3px #b68c594d;
+  font:750 clamp(10px,calc(var(--diam)*.19),14px)/1 system-ui,sans-serif;letter-spacing:-.04em;text-shadow:0 1px 2px #0b0810
+}
+#touchPad button svg{width:43%;height:43%;color:var(--tone);filter:drop-shadow(0 1px 1px #160a16);pointer-events:none}
+#touchPad button>*{pointer-events:none}
+#touchPad [data-pad=heavy]{top:0;left:calc(.87*var(--diam));--tone:#ffad70}
+#touchPad [data-pad=light]{bottom:0;left:calc(.87*var(--diam));--rim:#ffe299;--tone:#ffdf69;background:radial-gradient(ellipse at 50% 0,#936034ef,#38201bf5 78%)}
+#touchPad [data-pad=dodge]{right:0;top:calc(.87*var(--diam));--tone:#b2eacf}
+#touchPad [data-pad=parry]{left:0;top:calc(.87*var(--diam));--tone:#a6ddff;--rim:#8fbbd4}
+#touchPad [data-pad=parry].cooling{background:linear-gradient(0deg,#843532 var(--miss),#171523 var(--miss));--tone:#b89995}
+#touchPad [data-pad=flask]{right:var(--gap);top:max(62px,min(24%,calc(100% - var(--diam)*3.25)));--rim:#e7ad90}
+#touchPad [data-pad=flask] b{position:absolute;right:-4%;bottom:0;min-width:1.4em;line-height:1.4;border-radius:50%;border:1px solid #ddb483;color:#ffecc1;background:#361624}
+#touchPad [data-pad=flask].empty{filter:grayscale(1);opacity:.65}
+#touchPad :is([data-pad=lock],[data-pad=charge]){width:var(--small);height:var(--small);font-size:clamp(10px,calc(var(--small)*.2),13px)}
+#touchPad [data-pad=lock]{left:calc(var(--gap) + var(--diam)*.36);bottom:calc(var(--diam)*2.49)}
+#touchPad [data-pad=charge]{left:calc(var(--gap) + var(--diam)*1.57);bottom:calc(var(--diam)*2.39);--tone:#ffe353}
+#touchPad button[aria-pressed=true],#touchPad button.down{background:#80501eed;box-shadow:0 0 0 2px #301d10,0 0 12px #ffbf49c0,inset 0 0 0 2px #ffe9a7}
+#touchPad button.down{transform:scale(.93)}
+#touchPad button:active:not(.down){transform:none}
+.handheld:not(.duel) #touchPad [data-pad=flask],body:not(.handheld) #touchGuide,.turtle #touchGuide,
+.handheld.mouse #keys,.handheld #renderModes kbd,.handheld #drill>div:has(>.caps){display:none}
+#touchGuide h3{color:#cdb48d;font-size:12px;margin-bottom:6px}
+#touchGuide div{display:flex;justify-content:space-between;align-items:center;min-height:28px}
+#touchGuide span+span{color:#ffe19f;font-size:13px}
+.handheld #volumes input{height:28px;touch-action:none}
+.handheld #drill summary{padding:7px 0}
 </style>
 </head>
 <body>
@@ -423,6 +499,12 @@ body.clashing > :not(canvas,#error,script){visibility:hidden!important}
   <label for="musicVolume">음악</label><input id="musicVolume" name="music" type="range" min="0" max="1" step="0.05">
   <label for="effectVolume">효과음</label><input id="effectVolume" name="effects" type="range" min="0" max="1" step="0.05">
 </div>
+<section id="touchGuide">
+  <h3>터치 조작</h3>
+  <div><span>걷기 · 달리기</span><span>스틱 안쪽 · 바깥쪽</span></div>
+  <div><span>시점</span><span>빈 화면 드래그</span></div>
+  <div><span>기 모으기</span><span>제자리에서 충전 길게</span></div>
+</section>
 <section id="keys">
   <h3>조작</h3>
   <div><span>이동</span><span class="caps"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>

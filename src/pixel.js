@@ -1,3 +1,4 @@
+import {width as innerWidth,height as innerHeight} from './game-view.js';
 import * as T from 'three';
 
 export function pixelRenderer(canvas) {

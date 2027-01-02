@@ -1,3 +1,6 @@
+import {width as innerWidth,height as innerHeight,handheld,sizeView,preferLandscape,viewPoint} from './game-view.js';
+import {DriveKeys} from './drive.js';
+import {touchPad} from './touch.js';
 import {faceoff} from './faceoff.js';
 import {phaseHealth,fortressMoves} from './fortress.js';
 import {arenaRadius,between} from './giant-arena.js';
@@ -61,7 +64,8 @@ import {electricFX} from './electric.js';
 import {electric,pilot} from './attacks.js';
 
 const canvas=document.querySelector('canvas'), help=document.querySelector('#help');
-const button=document.querySelector('#helpToggle'), keys=new Set();
+const button=document.querySelector('#helpToggle'), keys=new DriveKeys();
+sizeView();
 for(const [id,url] of Object.entries({vitals:vitalsArt,gear:gearArt,souls:currencyArt})){
   document.getElementById(id).src=url;
 }
@@ -291,10 +295,11 @@ function invokeClash(){
 addEventListener('pointermove',e=>{
   if(!clash.active||document.pointerLockElement===canvas)return;
   if(e.pointerType==='mouse'&&e.target===canvas&&mouseLook.active)return;
-  if(e.pointerType==='mouse')lens.turn(e.movementX,e.movementY);
+  if(e.pointerType==='mouse'&&!handheld)lens.turn(e.movementX,e.movementY);
   else if(clashDrag?.id===e.pointerId){
-    lens.turn((e.clientX-clashDrag.x)*2,(e.clientY-clashDrag.y)*2);
-    clashDrag.x=e.clientX;clashDrag.y=e.clientY;
+    const {x,y}=viewPoint(e);
+    lens.turn((x-clashDrag.x)*2,(y-clashDrag.y)*2);
+    clashDrag.x=x;clashDrag.y=y;
   }
 },true);
 for(const event of ['pointerup','pointercancel'])addEventListener(event,e=>{
@@ -304,7 +309,7 @@ linkKey.onpointerdown=e=>{if(e.button===0){e.preventDefault();invokeClash();}};
 addEventListener('pointerdown',e=>{
   if(!clash.active)return;
   e.preventDefault();e.stopImmediatePropagation();
-  if(e.pointerType!=='mouse'&&!clashDrag)clashDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  if((handheld||e.pointerType!=='mouse')&&!clashDrag)clashDrag={id:e.pointerId,...viewPoint(e)};
   if(e.button===0&&e.isPrimary&&!document.hidden&&clashStamp!==null)
     clash.tap(Math.max(0,e.timeStamp-clashStamp)/1000);
 },true);
@@ -406,7 +411,9 @@ function positionRuler(dir){
   ruler.style.bottom=Math.round((1-y)*canvas.height)/canvas.height*100+'%';
   ruler.style.height=height*100+'%';
 }
+let pad=null;
 function resize(){
+  if(handheld&&!turtle&&!pad)pad=touchPad(keys,touchAction);
   // Match the camera pullback in portrait windows. At the default zoom
   // every dot of the live face must have at least one screen sample.
   const samples=turtle&&mode===3?Math.min(864,Math.ceil(392*Math.max(1,(tracking?1.16:framingWidth)*innerHeight/innerWidth))):0;
@@ -452,7 +459,7 @@ function toggleLock(){
   if(player.lockTarget){
     orbit=false;
     if(!heroTurtle)player.followCamera=true;
-    tell('락온');
+    if(!handheld)tell('락온');
   }else if(heroTurtle)tell('락온 해제');
 }
 function practice(){
@@ -638,6 +645,23 @@ function strike(){
   if(heroTurtle){heroTurtle.lightAttack(keys,az);return;}
   player.lightAttack(keys,az);
 }
+function touchAction(action){
+  if(opening?.active||frozen||clash.active||duel.state!=='fight'||!help.hidden||!ruler.hidden)return;
+  sound.open();
+  if(sheet)reset();
+  if(previewClip){previewClip=null;if(motionSelect)motionSelect.value='';}
+  switch(action){
+    case 'light':strike();break;
+    case 'heavy':player.heavyAttack(keys,az);break;
+    case 'dodge':player.dodge(keys,az);break;
+    case 'parry':if(player.attemptParry())previewCombo=0;break;
+    case 'flask':if(dueling)player.drinkFlask();break;
+    case 'lock':toggleLock();break;
+    case 'charge':
+      if(!invokeClash()){targetCheer=0;keys.charging=true;}
+      break;
+  }
+}
 const mousePlay=(useWorld3D||dueling)&&!demo&&!bossDemo;
 if(mousePlay){
   document.querySelector('#lookHint').textContent='클릭 후 이동';
@@ -647,7 +671,8 @@ const opening=dueling&&useWorld3D&&!giantPreview&&!bossDemo&&!query.has('pattern
   ?faceoff(camera,player,boss,calm,()=>{
     keys.clear();
     sound.engage();
-    if(mousePlay&&matchMedia('(pointer:fine)').matches)mouseLook.request();
+    if(handheld)preferLandscape();
+    else if(mousePlay&&matchMedia('(pointer:fine)').matches)mouseLook.request();
   },sound.prepare()):null;
 // A direct practice link can start in phase two. Only a live transformation
 // in the actual fight should switch the score to the phase-two theme.
@@ -660,7 +685,7 @@ if(opening){
   addEventListener('keydown',unlock,{once:true,capture:true});
 }
 function canLook(){
-  if(opening?.active||clash.active)return false;
+  if(handheld||opening?.active||clash.active)return false;
   return mousePlay&&help.hidden&&ruler.hidden&&!sheet&&!frozen&&duel.state==='fight';
 }
 function turnView(dx,dy){
@@ -671,6 +696,7 @@ function turnView(dx,dy){
   elevation=T.MathUtils.clamp(elevation+dy*.0021,T.MathUtils.degToRad(Math.max(-22,heights[0])),Math.PI/3);
 }
 function leavePlay(){
+  pad?.clear();
   mouseLook.release();
   heroTurtle?.endGuard();
   player.endGuard();
@@ -830,7 +856,7 @@ addEventListener('keyup',e=>{
 addEventListener('blur',leavePlay);
 canvas.addEventListener('pointerdown',e=>{
   sound.open();
-  const mouse=e.pointerType==='mouse';
+  const mouse=e.pointerType==='mouse'&&!handheld;
   if(!help.hidden){
     e.preventDefault();
     toggle(false);
@@ -850,10 +876,11 @@ canvas.addEventListener('pointerdown',e=>{
     if(e.button===0&&!entering)strike();
     return;
   }
-  if(e.button===2||mouseLook.active||frozen)return;
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,btn:e.button,moved:false};
+  if(e.button===2||mouseLook.active||frozen||(handheld&&drag))return;
+  const {x,y}=viewPoint(e);
+  drag={id:e.pointerId,x,y,sx:x,sy:y,btn:e.button,moved:false};
   orbit=false;
-  canvas.setPointerCapture(e.pointerId);
+  if(e.isTrusted)canvas.setPointerCapture(e.pointerId);
   if(e.button===0) canvas.classList.add('moving');
 });
 // A second button pressed during the first sends no pointerdown of its own.
@@ -869,19 +896,21 @@ canvas.addEventListener('mousedown',e=>{
 });
 canvas.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return;
-  if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6) drag.moved=true;
+  const {x,y}=viewPoint(e);
+  if(Math.hypot(x-drag.sx,y-drag.sy)>6) drag.moved=true;
   if(drag.btn===0 && drag.moved&&!player.lockTarget){
-    az-=(e.clientX-drag.x)*.008;
-    elevation=T.MathUtils.clamp(elevation+(e.clientY-drag.y)*.005,T.MathUtils.degToRad(heights[0]),Math.PI/3);
+    az-=(x-drag.x)*.008;
+    elevation=T.MathUtils.clamp(elevation+(y-drag.y)*.005,T.MathUtils.degToRad(heights[0]),Math.PI/3);
   }
-  drag.x=e.clientX;drag.y=e.clientY;
+  drag.x=x;drag.y=y;
 });
 canvas.addEventListener('pointerup',e=>{
   if(!drag||drag.id!==e.pointerId)return;
-  if(!frozen&&(!turtle||heroTurtle)&&!drag.moved&&ruler.hidden&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=6&&drag.btn===0)strike();
+  const {x,y}=viewPoint(e);
+  if(!handheld&&!frozen&&(!turtle||heroTurtle)&&!drag.moved&&ruler.hidden&&Math.hypot(x-drag.sx,y-drag.sy)<=6&&drag.btn===0)strike();
   drag=null;canvas.classList.remove('moving');
 });
-canvas.addEventListener('lostpointercapture',()=>{drag=null;canvas.classList.remove('moving');});
+canvas.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId){drag=null;canvas.classList.remove('moving');}});
 canvas.addEventListener('wheel',e=>{
   e.preventDefault();
   if(sheet) reset();
@@ -890,7 +919,10 @@ canvas.addEventListener('wheel',e=>{
   if(!ruler.hidden)measureRange=T.MathUtils.clamp(measureRange*zoom,10.2,17);
   else range=T.MathUtils.clamp(range*zoom,turtle?9:3.65,turtle?24:12.5);
 },{passive:false});
-addEventListener('resize',resize);
+addEventListener('resize',()=>{
+  if(sizeView()&&pad){pad.clear();drag=clashDrag=null;canvas.classList.remove('moving');}
+  resize();
+});
 resize();
 const tanHalfFov=Math.tan(T.MathUtils.degToRad(camera.fov*.5));
 // Everything the fight puts over the picture, in real time.
@@ -1396,6 +1428,7 @@ function tick(now){
   else output.render(scene,camera);
   if(entering)opening.ready();
   cinematic?.draw(clash,shot);
+  pad?.sync(handheld&&!opening?.active&&duel.state==='fight'&&!clash.active&&!frozen&&help.hidden&&ruler.hidden&&!sheet,player);
   probe?.end();
   requestAnimationFrame(tick);
 }

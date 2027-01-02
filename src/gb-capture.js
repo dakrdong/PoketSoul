@@ -1,3 +1,4 @@
+import {width as innerWidth,height as innerHeight} from './game-view.js';
 import ball from './gb-ball.json';
 import glyphs from './gb-type.json';
 import {hex} from '../vendor/pixelfx/src/core/index.js';
